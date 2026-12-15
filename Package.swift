@@ -10,7 +10,7 @@ let package = Package(
         .target(name: "SpookCore", path: ".",
                 exclude: ["Daemon/main.swift", "MyTool/main.swift", "Tests", "Service",
                           "vendor", "build", "fastlane", "README.md", "ROADMAP.md", "Gemfile", "Gemfile.lock",
-                          "AGENTS.md", "CITATION.cff", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md",
+                          "ACCESSIBILITY.md", "AGENTS.md", "CITATION.cff", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md",
                           "LICENSE", "SECURITY.md", "docs",
                           "spooktacular.xcodeproj"],
                 sources: ["Shared", "MyTool", "Daemon"]),

@@ -167,6 +167,6 @@ Rehearse the hosted release with workflow_dispatch on main. A plain vX.Y.Z tag b
 
 ## 🤝 Community
 
-[Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
+[Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
 
 [MIT License](LICENSE) © 2026 Spooky Labs Inc.
