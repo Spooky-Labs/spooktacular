@@ -42,6 +42,7 @@
         "ENABLE_HARDENED_RUNTIME": "YES",
         "EXECUTABLE_NAME": "spookd",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.developer-tools",
         "INFOPLIST_KEY_LSBackgroundOnly": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",

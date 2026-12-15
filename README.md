@@ -32,8 +32,12 @@ The first boot prompts for a guest password. The default account is `developer`.
 
 Use Xcode 27 on Apple silicon, Ruby 3.3 and Bundler. Run `bundle install` and `bundle exec fastlane mac build` to build the CLI and archive the daemon without distribution credentials.
 
-Push a version tag such as `v0.1.0` on a reviewed commit to publish a GitHub release automatically. The workflow checks the tag format, sets the CLI and app versions, exports both binaries with Developer ID signing, verifies their identities and the daemon's entitlements, then notarizes and staples the app. GitHub publishes the ZIP and checksum only after validation succeeds.
+For local signing, set the version in `Shared/Protocol.swift`, commit and push the reviewed code, then run `bundle exec fastlane mac release`. Check the ZIP, then run `bash fastlane/stage.sh` with GitHub CLI authenticated. This stages the two assets and pushes an annotated tag containing the ZIP digest. Actions checks the digest, installer, signatures, app version and notarization ticket before publishing the draft.
+
+For hosted signing, push a version tag such as `v0.1.0` on a reviewed commit to publish a GitHub release automatically. The workflow checks the tag format, sets the CLI and app versions, exports both binaries with Developer ID signing, verifies their identities and the daemon's entitlements, then notarizes and staples the app. GitHub publishes the ZIP and checksum only after validation succeeds.
 
 The signing job needs the team App Store Connect API credentials in `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` and `APPLE_API_KEY_P8` (PEM or base64). The key must be authorized for cloud-managed Developer ID signing, provisioning and notarization. Restrict version tag creation to trusted maintainers.
 
 Run the Spooktacular workflow manually on main to rehearse signing and notarization. A manual run saves a short-lived artifact and does not publish a release.
+
+With an authorized account signed in to Xcode, run `bundle exec fastlane mac release` locally to submit to Apple and create a verified ZIP in `build/release`. The local lane does not publish to GitHub.

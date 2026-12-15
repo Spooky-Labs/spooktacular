@@ -9,7 +9,7 @@ mkdir "$work/src"
 cp -R Daemon MyTool Service Shared spooktacular.xcodeproj "$work/src/"
 cd "$work/src"
 version=$(sed -n 's/^let spookVersion = "\(.*\)"/\1/p' Shared/Protocol.swift)
-if [[ $mode == release ]]; then
+if [[ $mode == release && -n ${GITHUB_ACTIONS:-} ]]; then
     if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then GITHUB_REF_NAME="v$version"; fi
     [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 2
     version=$(echo "$GITHUB_REF_NAME" | cut -c2-)
@@ -37,17 +37,33 @@ if [[ $mode == build ]]; then exit 0; fi
 [[ $mode == release ]] || exit 2
 
 umask 077
-key="$work/AuthKey_$APPLE_API_KEY_ID.p8"
-if [[ $APPLE_API_KEY_P8 == *"BEGIN PRIVATE KEY"* ]]; then
-    printf '%b\n' "$APPLE_API_KEY_P8" > "$key"
+if [[ -z ${GITHUB_ACTIONS:-} ]]; then
+    # Use the signed-in Xcode account locally. Never publish from the Mac.
+    cp "$root/fastlane/ExportOptions.plist" "$work/upload.plist"
+    plutil -replace destination -string upload "$work/upload.plist"
+    xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/upload" \
+        -exportOptionsPlist "$work/upload.plist" -allowProvisioningUpdates
+    for attempt in {1..60}; do
+        if xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$work/export" \
+            -allowProvisioningUpdates >"$work/ticket.log" 2>&1; then
+            break
+        fi
+        if [[ $attempt == 60 ]]; then cat "$work/ticket.log"; exit 1; fi
+        sleep 20
+    done
 else
-    printf '%s' "$APPLE_API_KEY_P8" | base64 -D > "$key"
+    key="$work/AuthKey_$APPLE_API_KEY_ID.p8"
+    if [[ $APPLE_API_KEY_P8 == *"BEGIN PRIVATE KEY"* ]]; then
+        printf '%b\n' "$APPLE_API_KEY_P8" > "$key"
+    else
+        printf '%s' "$APPLE_API_KEY_P8" | base64 -D > "$key"
+    fi
+    unset APPLE_API_KEY_P8
+    xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/export" \
+        -exportOptionsPlist "$root/fastlane/ExportOptions.plist" -allowProvisioningUpdates \
+        -authenticationKeyPath "$key" -authenticationKeyID "$APPLE_API_KEY_ID" \
+        -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID"
 fi
-unset APPLE_API_KEY_P8
-xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/export" \
-    -exportOptionsPlist "$root/fastlane/ExportOptions.plist" -allowProvisioningUpdates \
-    -authenticationKeyPath "$key" -authenticationKeyID "$APPLE_API_KEY_ID" \
-    -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID"
 cd "$work"
 app=export/Spooktacular.app
 cli="$app/Contents/Helpers/spook"
@@ -61,11 +77,13 @@ codesign -d --entitlements - --xml "$app" > entitlements.plist
 for entitlement in com.apple.security.virtualization com.apple.developer.networking.vmnet; do
     [[ $(/usr/libexec/PlistBuddy -c "Print :$entitlement" entitlements.plist) == true ]]
 done
-ditto -c -k --keepParent "$app" submission.zip
-xcrun notarytool submit submission.zip --key "$key" --key-id "$APPLE_API_KEY_ID" \
-    --issuer "$APPLE_API_ISSUER_ID" --wait --timeout 30m --output-format json > result.json
-[[ $(plutil -extract status raw result.json) == Accepted ]] || { cat result.json; exit 1; }
-xcrun stapler staple "$app"
+if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+    ditto -c -k --keepParent "$app" submission.zip
+    xcrun notarytool submit submission.zip --key "$key" --key-id "$APPLE_API_KEY_ID" \
+        --issuer "$APPLE_API_ISSUER_ID" --wait --timeout 30m --output-format json > result.json
+    [[ $(plutil -extract status raw result.json) == Accepted ]] || { cat result.json; exit 1; }
+    xcrun stapler staple "$app"
+fi
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose "$app"
 umask 022
