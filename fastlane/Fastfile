@@ -1,13 +1,225 @@
+require "base64"
+require "digest"
+require "fileutils"
+require "tmpdir"
+require "shellwords"
+require "json"
+
 default_platform(:mac)
+ROOT = File.expand_path("..", __dir__)
+REPO = "Spooky-Labs/spooktacular"
+VERSION_PATTERN = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\z/
+
+def release_version
+  version = File.read("#{ROOT}/Shared/Protocol.swift")[/^let spookVersion = "([^"]+)"/, 1]
+  if ENV["GITHUB_ACTIONS"] && ENV["GITHUB_REF_TYPE"] == "tag"
+    tag = ENV.fetch("GITHUB_REF_NAME")
+    UI.user_error!("Expected a vX.Y.Z tag") unless tag.start_with?("v")
+    version = tag.delete_prefix("v")
+  end
+  UI.user_error!("Invalid release version") unless VERSION_PATTERN.match?(version)
+  version
+end
+
+def distribution(version)
+  "#{ROOT}/build/release/Spooktacular-#{version}-macos-arm64.zip"
+end
 
 platform :mac do
-  desc "Build and check the CLI and daemon without signing credentials"
-  lane :build do
-    sh("bash", "release.sh", "build")
+  private_lane :compile_products do |options|
+    work = options.fetch(:work)
+    version = options.fetch(:version)
+    src = "#{work}/source"
+    FileUtils.mkdir_p(src)
+    %w[Daemon MyTool Service Shared spooktacular.xcodeproj].each { |f| FileUtils.cp_r("#{ROOT}/#{f}", src) }
+    protocol = "#{src}/Shared/Protocol.swift"
+    File.write(protocol, File.read(protocol).sub(/^let spookVersion = .*/, "let spookVersion = \"#{version}\""))
+    project = "#{src}/spooktacular.xcodeproj"
+    archive = "#{work}/Spooktacular.xcarchive"
+    xcodebuild(project: project, target: "MyTool", configuration: "Release", build: true,
+               raw_buildlog: true, build_settings: { CODE_SIGNING_ALLOWED: "NO", SYMROOT: "#{work}/out", OBJROOT: "#{work}/obj" })
+    xcodebuild(project: project, scheme: "Spooktacular", destination: "generic/platform=macOS",
+               configuration: "Release", archive: true, archive_path: archive, raw_buildlog: true,
+               build_settings: { CODE_SIGNING_ALLOWED: "NO", MARKETING_VERSION: version,
+                                 CURRENT_PROJECT_VERSION: ENV.fetch("GITHUB_RUN_NUMBER", "1") })
+    app = "#{archive}/Products/Applications/Spooktacular.app"
+    cli = "#{app}/Contents/Helpers/spook"
+    FileUtils.mkdir_p(File.dirname(cli))
+    FileUtils.cp("#{work}/out/Release/spook", cli)
+    sh("codesign", "-f", "-s", "-", "--options", "runtime", "--identifier", "com.spooktacular.app.cli", cli)
+    sh("codesign", "-f", "-s", "-", "--options", "runtime", "--entitlements", "#{src}/Service/Spook.entitlements", app)
+    UI.user_error!("CLI version mismatch") unless sh(cli, "--version").start_with?("spook #{version} ")
+    UI.user_error!("Missing CLI help") unless sh(cli, "--help").include?("spook create")
+    archive
   end
 
-  desc "Cloud sign, notarize, and package a version tag for GitHub"
+  private_lane :verify_identity do |options|
+    app = options.fetch(:app)
+    { app => "com.spooktacular.app", "#{app}/Contents/Helpers/spook" => "com.spooktacular.app.cli" }.each do |path, id|
+      rule = %(anchor apple generic and certificate leaf[subject.OU] = "4AM5US9G8B" and identifier "#{id}")
+      sh("codesign", "--verify", "--strict", "--deep", "-R=#{rule}", path)
+      details = sh("codesign", "-dv", "--verbose=2", path)
+      UI.user_error!("Expected Developer ID") unless details.include?("Authority=Developer ID Application:")
+    end
+    plist = "#{File.dirname(app)}/entitlements.plist"
+    sh("codesign -d --entitlements - --xml #{app.shellescape} > #{plist.shellescape}")
+    %w[com.apple.security.virtualization com.apple.developer.networking.vmnet].each do |key|
+      UI.user_error!("Missing #{key}") unless get_info_plist_value(path: plist, key: key) == true
+    end
+    UI.user_error!("Bundle version mismatch") unless sh("plutil", "-extract", "CFBundleShortVersionString", "raw", "#{app}/Contents/Info.plist").strip == options.fetch(:version)
+  end
+
+  private_lane :verify_distribution do |options|
+    archive = options[:archive] || distribution(options.fetch(:version))
+    digest = Digest::SHA256.file(archive).hexdigest
+    UI.user_error!("Checksum mismatch") unless File.read("#{archive}.sha256") == "#{digest}  #{File.basename(archive)}\n"
+    Dir.mktmpdir("spook-check") do |work|
+      sh("ditto", "-x", "-k", archive, work)
+      app = "#{work}/Spooktacular/Spooktacular.app"
+      verify_identity(app: app, version: options[:version])
+      sh("cmp", "#{work}/Spooktacular/spook", "#{app}/Contents/Helpers/spook")
+      sh("cmp", "#{work}/Spooktacular/install.sh", "#{ROOT}/Service/install.sh")
+      sh("xcrun", "stapler", "validate", app)
+      sh("spctl", "--assess", "--type", "execute", "--verbose", app)
+    end
+    digest
+  end
+
+  desc "Compile the CLI, archive the daemon and check the command interface"
+  lane :build do
+    Dir.mktmpdir("spook-build") { |work| compile_products(work: work, version: release_version) }
+  end
+
+  desc "Verify the ZIP, installer, signatures, entitlements and ticket"
+  lane :verify do
+    verify_distribution(version: release_version)
+  end
+
+  desc "Initialize encrypted Developer ID storage once, without revoking existing certificates"
+  lane :bootstrap_match do
+    UI.user_error!("Set the private repository's MATCH_PASSWORD") if ENV["MATCH_PASSWORD"].to_s.empty?
+    options = { type: "developer_id", platform: "macos", readonly: false,
+                git_full_name: "Spooky Labs Signing", git_user_email: "github-actions[bot]@users.noreply.github.com" }
+    if is_ci
+      UI.user_error!("Use manual dispatch for signing setup") unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+      UI.user_error!("Missing Match Git authentication") if ENV["MATCH_GIT_BASIC_AUTHORIZATION"].to_s.empty?
+      setup_ci(set_default_keychain: false)
+      key = ENV.fetch("APPLE_API_KEY_P8")
+      options[:api_key] = app_store_connect_api_key(
+        key_id: ENV.fetch("APPLE_API_KEY_ID"), issuer_id: ENV.fetch("APPLE_API_ISSUER_ID"),
+        key_content: key, is_key_content_base64: !key.include?("BEGIN PRIVATE KEY"), in_house: false
+      )
+    else
+      options[:username] = ENV.fetch("FASTLANE_USER")
+    end
+    match(**options)
+  end
+
+  desc "Install the encrypted Developer ID identity and macOS profile from Match"
+  lane :signing do
+    setup_ci(set_default_keychain: false) if is_ci
+    match(type: "developer_id", platform: "macos", readonly: true)
+  end
+
+  desc "Export with Match or Xcode, notarize, staple and package"
   lane :release do
-    sh("bash", "release.sh", "release")
+    version = release_version
+    Dir.mktmpdir("spook-release") do |work|
+      mode = ENV.fetch("SPOOK_SIGNING", "match")
+      UI.user_error!("Choose match or xcode for SPOOK_SIGNING") unless %w[match xcode].include?(mode)
+      use_match = mode == "match"
+      args = use_match ? [] : ["-allowProvisioningUpdates"]
+      export_options = "#{ROOT}/fastlane/ExportOptions.plist"
+      auth = {}
+      if !ENV["APPLE_API_KEY_P8"].to_s.empty?
+        key_id = ENV.fetch("APPLE_API_KEY_ID")
+        issuer = ENV.fetch("APPLE_API_ISSUER_ID")
+        key = ENV.delete("APPLE_API_KEY_P8")
+        key = key.include?("BEGIN PRIVATE KEY") ? key.gsub('\\n', "\n") : Base64.decode64(key)
+        unless use_match
+          path = "#{work}/AuthKey.p8"
+          File.write(path, key, perm: 0600)
+          args += ["-authenticationKeyPath", path, "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer]
+        end
+        auth[:api_key] = { key_id: key_id, issuer_id: issuer, key: key }
+      elsif !ENV["FL_NOTARIZE_KEYCHAIN_PROFILE"].to_s.empty?
+        auth[:keychain_profile] = ENV.fetch("FL_NOTARIZE_KEYCHAIN_PROFILE")
+      else
+        UI.user_error!("Set FL_NOTARIZE_KEYCHAIN_PROFILE or configure the App Store Connect API key.")
+      end
+      archive = compile_products(work: work, version: version)
+      if use_match
+        signing
+        mapping = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
+        profile = mapping.fetch("com.spooktacular.app")
+        UI.user_error!("Match returned no Developer ID profile") if profile.to_s.empty?
+        export_options = { method: "developer-id", teamID: "4AM5US9G8B", signingStyle: "manual",
+                           signingCertificate: "Developer ID Application", provisioningProfiles: mapping }
+      end
+      xcodebuild(export_archive: true, archive_path: archive, export_path: "#{work}/export",
+                 export_options_plist: export_options, raw_buildlog: true, xcargs: args.shelljoin)
+      app = "#{work}/export/Spooktacular.app"
+      verify_identity(app: app, version: version)
+      notarize(package: app, **auth)
+      folder = "#{work}/Spooktacular"
+      FileUtils.mkdir_p(folder)
+      sh("ditto", app, "#{folder}/Spooktacular.app")
+      FileUtils.cp("#{app}/Contents/Helpers/spook", "#{folder}/spook")
+      FileUtils.cp("#{ROOT}/Service/install.sh", folder)
+      zip_path = distribution(version)
+      FileUtils.mkdir_p(File.dirname(zip_path))
+      sh("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", folder, "#{work}/release.zip")
+      FileUtils.mv("#{work}/release.zip", zip_path)
+      File.write("#{zip_path}.sha256", "#{Digest::SHA256.file(zip_path).hexdigest}  #{File.basename(zip_path)}\n")
+      verify_distribution(version: version)
+    end
+  end
+
+  desc "Stage verified assets on GitHub and push only the annotated release tag"
+  lane :stage do
+    ensure_git_status_clean
+    ensure_git_branch(branch: "main")
+    head = last_git_commit[:commit_hash]
+    UI.user_error!("Push reviewed main first") unless head == sh("git", "ls-remote", "origin", "refs/heads/main").split.first
+    version = release_version
+    digest = verify_distribution(version: version)
+    tag = "v#{version}"
+    path = distribution(version)
+    token = ENV["GH_TOKEN"] || sh("gh", "auth", "token", log: false).strip
+    add_git_tag(tag: tag, message: "Spooktacular #{tag}\n\nSHA256 #{digest}")
+    draft = set_github_release(repository_name: REPO, api_token: token, tag_name: tag, commitish: head,
+                       name: "Spooktacular #{tag}", description: File.read("#{ROOT}/fastlane/notes.md"),
+                       is_draft: true, upload_assets: [path, "#{path}.sha256"])
+    UI.user_error!("Expected two draft assets") unless draft && draft["draft"] && draft.fetch("assets").size == 2
+    sh("git", "push", "origin", "refs/tags/#{tag}")
+  end
+
+  desc "Verify the tagged draft and publish from GitHub Actions"
+  lane :publish_staged do
+    tag = ENV.fetch("GITHUB_REF_NAME")
+    version = release_version
+    UI.user_error!("Expected release tag") unless tag == "v#{version}" && ENV.fetch("GITHUB_REPOSITORY") == REPO
+    annotation = sh("git", "tag", "--list", tag, "--format=%(contents)", log: false)
+    digest = annotation[/^SHA256 ([0-9a-f]{64})$/, 1]
+    if digest
+      head = last_git_commit[:commit_hash]
+      releases = JSON.parse(sh("gh", "api", "repos/#{REPO}/releases?per_page=100", log: false))
+      draft = releases.find { |r| r["draft"] && r["tag_name"] == tag && r["target_commitish"] == head }
+      UI.user_error!("Expected a matching draft with two assets") unless draft && draft.fetch("assets").size == 2
+      Dir.mktmpdir("spook-assets") do |work|
+        archive = File.join(work, File.basename(distribution(version)))
+        [archive, "#{archive}.sha256"].each do |path|
+          asset = draft.fetch("assets").find { |a| a["name"] == File.basename(path) }
+          UI.user_error!("Missing release asset") unless asset
+          sh("gh api -H 'Accept: application/octet-stream' repos/#{REPO}/releases/assets/#{Integer(asset.fetch('id'))} > #{path.shellescape}")
+        end
+        UI.user_error!("Tag digest mismatch") unless Digest::SHA256.file(archive).hexdigest == digest
+        verify_distribution(version: version, archive: archive)
+      end
+      sh("gh", "api", "--method", "PATCH", "repos/#{REPO}/releases/#{draft.fetch('id')}", "-F", "draft=false", "--jq", ".html_url")
+    elsif annotation.match?(/^SHA256 /)
+      UI.user_error!("Malformed release digest")
+    end
+    File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |f| f.puts("staged=#{!digest.nil?}") }
   end
 end
