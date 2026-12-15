@@ -37,7 +37,7 @@ jobs:
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
-        run: bundle exec fastlane mac signing
+        run: bundle exec fastlane mac verify_signing
 
   staged:
     if: github.event_name == 'push' && github.ref_type == 'tag'

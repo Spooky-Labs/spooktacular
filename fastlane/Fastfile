@@ -103,13 +103,42 @@ platform :mac do
   desc "Initialize encrypted Developer ID storage once, without revoking existing certificates"
   lane :bootstrap_match do
     UI.user_error!("Initialize signing locally with the Apple Account Holder") if is_ci
-    match(type: "developer_id", platform: "macos", username: ENV.fetch("FASTLANE_USER"), readonly: false)
+    match(type: "developer_id", platform: "macos", username: ENV.fetch("FASTLANE_USER"), readonly: false,
+          skip_set_partition_list: true)
   end
 
   desc "Install the encrypted Developer ID identity and macOS profile from Match"
   lane :signing do
     setup_ci(set_default_keychain: false) if is_ci
-    match(type: "developer_id", platform: "macos", readonly: true)
+    match(type: "developer_id", platform: "macos", readonly: true, skip_set_partition_list: !is_ci)
+  end
+
+  private_lane :signed_products do |options|
+    work = options.fetch(:work)
+    version = options.fetch(:version)
+    archive = compile_products(work: work, version: version)
+    if options[:use_match]
+      signing
+      mapping = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
+      profile = mapping.fetch("com.spooktacular.app")
+      UI.user_error!("Match returned no Developer ID profile") if profile.to_s.empty?
+      export_options = { method: "developer-id", teamID: "4AM5US9G8B", signingStyle: "manual",
+                         signingCertificate: "Developer ID Application", provisioningProfiles: mapping }
+    else
+      export_options = "#{ROOT}/fastlane/ExportOptions.plist"
+    end
+    xcodebuild(export_archive: true, archive_path: archive, export_path: "#{work}/export",
+               export_options_plist: export_options, raw_buildlog: true, xcargs: options.fetch(:args, []).shelljoin)
+    app = "#{work}/export/Spooktacular.app"
+    verify_identity(app: app, version: version)
+    app
+  end
+
+  desc "Exercise Match and verify both signed binaries without submitting or publishing"
+  lane :verify_signing do
+    Dir.mktmpdir("spook-signing") do |work|
+      signed_products(work: work, version: release_version, use_match: true)
+    end
   end
 
   desc "Export with Match or Xcode, notarize, staple and package"
@@ -120,7 +149,6 @@ platform :mac do
       UI.user_error!("Choose match or xcode for SPOOK_SIGNING") unless %w[match xcode].include?(mode)
       use_match = mode == "match"
       args = use_match ? [] : ["-allowProvisioningUpdates"]
-      export_options = "#{ROOT}/fastlane/ExportOptions.plist"
       auth = {}
       if !ENV["APPLE_API_KEY_P8"].to_s.empty?
         key_id = ENV.fetch("APPLE_API_KEY_ID")
@@ -138,19 +166,7 @@ platform :mac do
       else
         UI.user_error!("Set FL_NOTARIZE_KEYCHAIN_PROFILE or configure the App Store Connect API key.")
       end
-      archive = compile_products(work: work, version: version)
-      if use_match
-        signing
-        mapping = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
-        profile = mapping.fetch("com.spooktacular.app")
-        UI.user_error!("Match returned no Developer ID profile") if profile.to_s.empty?
-        export_options = { method: "developer-id", teamID: "4AM5US9G8B", signingStyle: "manual",
-                           signingCertificate: "Developer ID Application", provisioningProfiles: mapping }
-      end
-      xcodebuild(export_archive: true, archive_path: archive, export_path: "#{work}/export",
-                 export_options_plist: export_options, raw_buildlog: true, xcargs: args.shelljoin)
-      app = "#{work}/export/Spooktacular.app"
-      verify_identity(app: app, version: version)
+      app = signed_products(work: work, version: version, use_match: use_match, args: args)
       notarize(package: app, **auth)
       folder = "#{work}/Spooktacular"
       FileUtils.mkdir_p(folder)

@@ -84,6 +84,7 @@ Use Xcode 27 on Apple silicon, Ruby 3.3 and Bundler. Run `bundle install` follow
 | `mac test` | Run Swift Testing with code coverage. |
 | `mac bootstrap_match` | Initialize signing locally as the Apple Account Holder. |
 | `mac signing` | Read the Developer ID Application certificate, key and profile from private encrypted Match storage. |
+| `mac verify_signing` | Export both products with Match and validate Developer ID signatures and entitlements without notarizing or publishing. |
 | `mac release` | Build, export, verify, notarize, staple and package locally under build/release. |
 | `mac verify` | Check an existing ZIP, checksum, installer, Developer ID team and identifiers, entitlements, version, ticket and Gatekeeper assessment. |
 | `mac stage` | Stage the verified ZIP and checksum on GitHub and push one annotated version tag from a clean, reviewed main branch. |

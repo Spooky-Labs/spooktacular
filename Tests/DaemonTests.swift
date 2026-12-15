@@ -91,6 +91,37 @@ private final class Host {
 @MainActor
 @Suite("spookd public XPC interface")
 struct DaemonTests {
+    @Test func cliToDaemonRoundTrip() async throws {
+        let h = try Host([sample(firstBoot: true)])
+        let destination = h.listener.endpoint
+        let lines: [String] = try await withCheckedThrowingContinuation { result in
+            DispatchQueue.global().async {
+                result.resume(with: Result {
+                    var cli = CLI()
+                    var lines = [String]()
+                    cli.output = { lines.append($0) }
+                    cli.transport = { request, image in
+                        let connection = NSXPCConnection(listenerEndpoint: destination)
+                        return try exchange(request, image: image, over: connection, timeout: .now() + 10)
+                    }
+                    try cli.run(["template", "create", "gold", "--from", "dev"])
+                    try cli.run(["create", "ci", "--from", "gold", "--user", "worker", "--full-name", "CI Worker"])
+                    try cli.run(["inspect", "ci"])
+                    try cli.run(["rm", "ci", "--yes"])
+                    try cli.run(["template", "rm", "gold", "--yes"])
+                    return lines
+                })
+            }
+        }
+        #expect(lines.count == 5)
+        let json = try #require(lines.first(where: { $0.hasPrefix("{") }))
+        let status = try JSONDecoder().decode(Status.self, from: Data(json.utf8))
+        #expect(status.machine.user == "worker")
+        #expect(status.machine.account?.fullName == "CI Worker")
+        #expect(status.machine.firstBoot)
+        #expect(try await h.call(Request(command: .ps)).machines.map(\.machine.name) == ["dev"])
+    }
+
     @Test func infoImageAndDiscovery() async throws {
         let h = try Host([sample("zulu"), sample("alpha")])
         let info = try await h.call(Request(command: .info))
