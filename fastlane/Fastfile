@@ -1,0 +1,13 @@
+default_platform(:mac)
+
+platform :mac do
+  desc "Build and check the CLI and daemon without signing credentials"
+  lane :build do
+    sh("bash", "release.sh", "build")
+  end
+
+  desc "Cloud sign, notarize, and package a version tag for GitHub"
+  lane :release do
+    sh("bash", "release.sh", "release")
+  end
+end

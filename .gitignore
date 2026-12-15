@@ -10,3 +10,4 @@ fastlane/report.xml
 *.p12
 *.provisionprofile
 .env*
+fastlane/README.md
