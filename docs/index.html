@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spooktacular · Run macOS and Linux VMs on Apple silicon</title>
+  <meta name="description" content="Create macOS guests, import ARM64 Linux disks and run virtual machines in the background from your Mac terminal. A Swift CLI from Spooky Labs.">
+  <meta property="og:title" content="Spooktacular · Spooky Labs">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="Run macOS and Linux virtual machines from the command line on Apple silicon.">
+  <meta property="og:image" content="https://spooky-labs.github.io/spooktacular/assets/social.png">
+  <meta property="og:image:alt" content="Two Spooky Labs agents in overlapping terminal windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root { color-scheme:dark; font: 18px/1.6 system-ui,sans-serif; background:#09090d; color:#dddde3 }
+    body { max-width: 1000px; margin: auto; padding: clamp(18px,4vw,48px) }
+    img { display:block; width:100%; height:auto; border-radius:14px }
+    h1,h2 { color:white; line-height:1.16; letter-spacing:-.035em; margin:1.45em 0 .55em }
+    h1 { font-size:clamp(32px,5vw,52px) }
+    a { color:#c2baff; text-underline-offset:4px }
+    a:hover { color:#2bffe8 }
+    nav,footer { display:flex; align-items:center; flex-wrap:wrap; gap:1.4rem; margin:2rem 0 }
+    nav a:first-child { color:white; background:#4f22ff; padding:12px 20px; font-weight:600; border-radius:8px; text-decoration:none }
+    p { max-width: 72ch }
+    pre { padding:1.25rem; border:1px solid #36363c; overflow:auto; border-radius:12px; background:#101016 }
+    code { font: .9em/1.65 ui-monospace,monospace; color:#6bfff0 }
+    footer { border-top:1px solid #36363c; padding-top:1.5rem; font-size:.9rem }
+  </style>
+</head>
+<body>
+  <header><img src="assets/banner.png" alt="Spooktacular by Spooky Labs. macOS and Linux VMs for Apple silicon." width="1280" height="400"></header>
+  <main>
+    <h1>Start a VM. Keep your shell.</h1>
+    <p>Run up to two macOS guests alongside ARM64 Linux VMs on an Apple silicon Mac running macOS 27 or later. The local daemon keeps your machines running when you close Terminal or disconnect from the host.</p>
+    <nav>
+      <a href="https://github.com/Spooky-Labs/spooktacular/releases/latest">Download for Mac ↓</a>
+      <a href="https://github.com/Spooky-Labs/spooktacular#readme">Command guide</a>
+      <a href="https://github.com/Spooky-Labs/spooktacular">GitHub ↗</a>
+    </nav>
+    <img src="assets/terminal.svg" alt="Example spook ps output with two running macOS guests" width="1120" height="284">
+    <h2>Install on a clean host</h2>
+    <p>Download the ZIP and its checksum into a new directory. Run the following there as the Mac user who will manage the VMs. The installer requires administrator access and refuses to overwrite an existing installation.</p>
+    <pre><code>shasum -a 256 -c Spooktacular-*.zip.sha256 &amp;&amp; \
+  ditto -x -k Spooktacular-*.zip . &amp;&amp; \
+  cd Spooktacular &amp;&amp; sudo ./install.sh "$PWD" "$USER"
+spook info
+spook service status</code></pre>
+    <h2>Boot your first Mac</h2>
+    <p>The first command downloads a compatible restore image from Apple and installs macOS. On first boot, set a guest password for <code>developer</code>. The optional <code>--wait</code> flag waits for the SSH port to respond.</p>
+    <pre><code>spook create dev
+spook run dev --wait
+spook ps
+spook exec dev -- sw_vers
+spook stop dev --ssh</code></pre>
+    <p>Use <code>spook run dev</code> for a background start. Each VM gets a separate NAT subnet. Review host and VPN routes before running untrusted workloads.</p>
+  </main>
+  <footer><span>Spooky Labs Inc.</span>
+    <a href="https://github.com/Spooky-Labs/spooktacular/blob/main/LICENSE">MIT license</a>
+    <a href="https://github.com/Spooky-Labs/spooktacular/issues">Help</a>
+    <a href="https://github.com/Spooky-Labs/spooktacular/security/policy">Security</a>
+  </footer>
+</body>
+</html>

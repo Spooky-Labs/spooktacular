@@ -79,6 +79,7 @@ platform :mac do
       verify_identity(app: app, version: options[:version])
       sh("cmp", "#{work}/Spooktacular/spook", "#{app}/Contents/Helpers/spook")
       sh("cmp", "#{work}/Spooktacular/install.sh", "#{ROOT}/Service/install.sh")
+      sh("cmp", "#{work}/Spooktacular/LICENSE", "#{ROOT}/LICENSE")
       sh("xcrun", "stapler", "validate", app)
       sh("spctl", "--assess", "--type", "execute", "--verbose", app)
     end
@@ -173,6 +174,7 @@ platform :mac do
       sh("ditto", app, "#{folder}/Spooktacular.app")
       FileUtils.cp("#{app}/Contents/Helpers/spook", "#{folder}/spook")
       FileUtils.cp("#{ROOT}/Service/install.sh", folder)
+      FileUtils.cp("#{ROOT}/LICENSE", folder)
       zip_path = distribution(version)
       FileUtils.mkdir_p(File.dirname(zip_path))
       sh("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", folder, "#{work}/release.zip")

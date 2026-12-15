@@ -1,32 +1,101 @@
-# Spooktacular
+![Spooktacular by Spooky Labs — macOS and Linux VMs for Apple silicon](docs/assets/banner.png)
 
-Spooky Labs' command-line VM manager for Apple silicon Macs running macOS 27 or later.
+[![Build on main](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml?query=branch%3Amain+event%3Apush)
+[![Documentation deployment](https://github.com/Spooky-Labs/spooktacular/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/pages/pages-build-deployment)
+[![Latest release](https://img.shields.io/github/v/release/Spooky-Labs/spooktacular?color=6e52ff)](https://github.com/Spooky-Labs/spooktacular/releases/latest)
+[![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=007c70)](LICENSE)
 
-## Install
+**Spooktacular** runs macOS and Linux virtual machines from your Mac’s terminal. Start a VM with `spook run dev`, close your shell, and come back later with `spook ssh dev`. One local daemon keeps the guests running.
 
-Download a notarized ZIP from GitHub Releases and compare its SHA-256 digest with the accompanying checksum. Extract the archive, open its Spooktacular directory in Terminal and run the following commands.
+[Download for Mac](https://github.com/Spooky-Labs/spooktacular/releases/latest) · [Command guide](#commands) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-```sh
-sudo ./install.sh "$PWD" "$USER"
-spook info
-spook service status
-```
+![Example spook ps session showing dev and build running on separate NAT subnets](docs/assets/terminal.svg)
 
-The installer sets up a system LaunchDaemon under your non-root account. To use a separate existing service account, pass its name as the final argument. The installer handles first installations only.
+## 📦 Install
 
-## Run macOS
+You need an **Apple silicon Mac running macOS 27 or later**, an administrator account for installation, and space for a restore image and guest disks. Each new macOS VM defaults to a 64 GiB virtual disk.
+
+1. Download the notarized ZIP and matching `.zip.sha256` file from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder.
+2. Open Terminal in that folder. Verify the checksum and extract the package.
+
+   ```sh
+   shasum -a 256 -c Spooktacular-*.zip.sha256 && ditto -x -k Spooktacular-*.zip .
+   ```
+
+3. After verification succeeds, run the installer as the Mac user who will manage the guests.
+
+   ```sh
+   cd Spooktacular
+   sudo ./install.sh "$PWD" "$USER"
+   spook info
+   spook service status
+   ```
+
+The installer handles first installations only. It registers a system LaunchDaemon that runs under your non-root account. To run it under a separate existing service account, append that username to the install command.
+
+## 🚀 Run your first macOS VM
 
 ```sh
 spook create dev
 spook run dev --wait
-spook ps
-spook network list
-spook ssh dev
 spook exec dev -- sw_vers
+```
+
+`create` downloads a compatible macOS restore image from Apple and installs the guest. To use a local image, run `spook create dev --ipsw /path/to/restore.ipsw` instead. On first boot, choose a password for the guest’s `developer` account. Verify the SSH host key when you connect.
+
+Omit `--wait` to get your prompt back after startup. With the flag, the CLI waits for TCP port 22 to respond. Authentication happens when you run `ssh` or `exec`.
+
+```sh
+spook ssh dev
+# Run exit inside the guest to return to your Mac.
 spook stop dev --ssh
 ```
 
-The first boot prompts for a guest password. The default account is `developer`. The SSH shutdown option runs the guest's shutdown command with sudo. Guest networks use separate NAT subnets. Verify route compatibility and enforce access rules before running untrusted guests.
+Up to **two macOS guests** can be active on a host. Linux guests can run alongside them as host resources and available networks permit.
+
+### Import a Linux guest
+
+Start with an installed ARM64 EFI raw disk with SSH enabled. Use the name of an existing user on the disk. The import copies the disk and preserves its size and accounts.
+
+```sh
+spook create worker --os linux --image ./worker.raw --user ubuntu
+spook run worker --wait
+spook exec worker -- uname -a
+```
+
+<a id="commands"></a>
+
+## ⌨️ Command guide
+
+| Task | Command |
+| --- | --- |
+| Check the host and service | `spook info` · `spook service status` |
+| Cache a compatible Apple restore image | `spook image pull` |
+| Set CPU, memory and disk size | `spook create build --cpus 4 --memory 8G --disk 64G` |
+| List active guests or all machines | `spook ps` · `spook ps -a --json` |
+| Inspect configuration and runtime state | `spook inspect dev` |
+| Find subnets and reserved addresses | `spook network list` · `spook ip dev` |
+| Pause and resume | `spook pause dev` · `spook resume dev` |
+| Request shutdown or restart | `spook stop dev` · `spook restart dev --wait` |
+| Remove a stopped guest and its disk | `spook rm dev` |
+
+Run `spook --help` for all options. A guest may ignore a shutdown request. Use `--ssh` for shutdown through the guest OS with sudo. Reserve `--force` for emergencies because it cuts power and can lose data.
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    cli["spook CLI"] -->|Local XPC| daemon["spookd · LaunchDaemon"]
+    daemon -->|Virtualization.framework| vm1["macOS guest · subnet A"]
+    daemon -->|Virtualization.framework| vm2["macOS or Linux · subnet B"]
+    cli -.->|OpenSSH| vm1
+    cli -.->|OpenSSH| vm2
+```
+
+The CLI and daemon check each other’s code signatures. The daemon checks the operator’s user ID and manages VM lifetimes. The CLI uses OpenSSH for guest sessions and commands. To work remotely, SSH to the Mac first and run `spook` there.
+
+> [!IMPORTANT]
+> Each guest gets a separate NAT subnet through vmnet. Host routing can still allow traffic between networks. Check local routes, VPNs and firewall rules before running untrusted guests.
 
 ## Unattended setup (development version)
 
@@ -95,3 +164,9 @@ Use Xcode 27 on Apple silicon, Ruby 3.3 and Bundler. Run `bundle install` follow
 [Fastlane notarize](https://docs.fastlane.tools/actions/notarize/) requires either FL_NOTARIZE_KEYCHAIN_PROFILE naming a stored notarytool profile or APPLE_API_ISSUER_ID, APPLE_API_KEY_ID and APPLE_API_KEY_P8 (PEM or base64). An Xcode login alone cannot authenticate this action.
 
 Rehearse the hosted release with workflow_dispatch on main. A plain vX.Y.Z tag builds and publishes on GitHub. For a locally signed package, set the version in Shared/Protocol.swift before building, push the reviewed source, then use `bundle exec fastlane mac stage` with authenticated GitHub CLI or GH_TOKEN. Protect main and version tag creation. Keep the signing and publication permissions separate.
+
+## 🤝 Community
+
+[Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
+
+[MIT License](LICENSE) © 2026 Spooky Labs Inc.
