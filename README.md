@@ -113,6 +113,6 @@ With an authorized account signed in to Xcode, run `bundle exec fastlane mac rel
 
 ## 🤝 Community
 
-[Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
+[Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Accessibility](ACCESSIBILITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability privately](SECURITY.md)
 
 [MIT License](LICENSE) © 2026 Spooky Labs Inc.
