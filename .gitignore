@@ -1,0 +1,12 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+.build/
+build/
+.bundle/
+vendor/bundle/
+fastlane/report.xml
+*.p8
+*.p12
+*.provisionprofile
+.env*
