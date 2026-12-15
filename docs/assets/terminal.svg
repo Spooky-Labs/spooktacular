@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="284" viewBox="0 0 1120 284" role="img" aria-labelledby="title desc">
+  <title id="title">Two macOS VMs in spook ps</title>
+  <desc id="desc">Example output shows dev and build running with four CPUs and eight GiB of memory each on two different subnets.</desc>
+  <rect width="1120" height="284" rx="20" fill="#101016"/>
+  <path d="M0 52H1120" stroke="#3a3a43"/>
+  <g fill="#9585ff"><circle cx="35" cy="26" r="6"/><circle cx="57" cy="26" r="6"/><circle cx="79" cy="26" r="6"/></g>
+  <g font-family="Menlo,Consolas,monospace" font-size="24" fill="#fafafa">
+    <text x="560" y="33" font-size="18" fill="#cfcfcf" text-anchor="middle">spook · example session</text>
+    <text x="38" y="99"><tspan fill="#2bffe8">$</tspan> spook ps</text>
+    <g fill="#b9afff">
+      <text x="38" y="147">NAME</text><text x="198" y="147">OS</text><text x="355" y="147">STATE</text>
+      <text x="552" y="147">CPUS</text><text x="686" y="147">MEMORY</text><text x="853" y="147">RESERVED IP</text>
+    </g>
+    <g>
+      <text x="38" y="192">dev</text><text x="198" y="192">macos</text><text x="355" y="192" fill="#2bffe8">running</text>
+      <text x="552" y="192">4</text><text x="686" y="192">8G</text><text x="853" y="192">192.168.64.10</text>
+      <text x="38" y="237">build</text><text x="198" y="237">macos</text><text x="355" y="237" fill="#2bffe8">running</text>
+      <text x="552" y="237">4</text><text x="686" y="237">8G</text><text x="853" y="237">192.168.65.10</text>
+    </g>
+  </g>
+</svg>

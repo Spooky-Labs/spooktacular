@@ -23,6 +23,7 @@ codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[
 codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "4AM5US9G8B" and identifier "com.spooktacular.app.cli"' unpacked/Spooktacular/spook
 cmp unpacked/Spooktacular/spook "$app/Contents/Helpers/spook"
 cmp unpacked/Spooktacular/install.sh Service/install.sh
+cmp unpacked/Spooktacular/LICENSE LICENSE
 [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]]
 xcrun stapler validate "$app"
 spctl -a -t exec -vv "$app"

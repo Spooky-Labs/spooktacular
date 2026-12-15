@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Spooktacular in your research, please cite the software."
+type: software
+title: Spooktacular
+authors:
+  - name: Spooky Labs Inc.
+    website: https://github.com/Spooky-Labs
+repository-code: https://github.com/Spooky-Labs/spooktacular
+license: MIT
+abstract: Run and manage macOS and Linux virtual machines from the command line on Apple silicon Macs.
+keywords:
+  - virtualization
+  - macOS
+  - Linux
+  - Apple silicon
+  - Swift

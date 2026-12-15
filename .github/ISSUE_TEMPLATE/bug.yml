@@ -1,0 +1,35 @@
+name: Bug report
+description: Report unexpected behavior in the CLI, daemon or installer.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities, [report privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new). Redact credentials, personal details and private addresses."
+  - type: input
+    id: version
+    attributes:
+      label: Spooktacular version or commit
+      description: Run `spook --version` if installed.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Host chip, macOS version and guest OS
+      placeholder: M4, macOS 27.3, ARM64 Linux
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the commands and flags you used with safe example values.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+      description: Include relevant redacted errors and note whether the guest was still running.
+    validations:
+      required: true

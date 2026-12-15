@@ -91,6 +91,7 @@ mkdir Spooktacular
 ditto "$app" Spooktacular/Spooktacular.app
 cp "$cli" Spooktacular/spook
 cp "$root/Service/install.sh" Spooktacular/install.sh
+cp "$root/LICENSE" Spooktacular/LICENSE
 mkdir -p "$root/build/release"
 zipname="Spooktacular-$version-macos-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent Spooktacular "$root/build/release/$zipname"

@@ -1,0 +1,21 @@
+# Contributing to Spooktacular
+
+Use [issues](https://github.com/Spooky-Labs/spooktacular/issues) for reproducible bugs and proposals. For a vulnerability, follow the [security policy](SECURITY.md).
+
+## Build locally
+
+Use an Apple silicon Mac with macOS 27 or later, Xcode 27, Ruby 3.3 and Bundler. Fork the repository and create a branch for your change. From the checkout, run the following commands.
+
+```sh
+xcodebuild -version
+bundle install
+bundle exec fastlane mac build
+```
+
+The build checks both products without distribution credentials. Running a VM also requires a properly signed daemon with virtualization and vmnet entitlements. You can use the [published package](https://github.com/Spooky-Labs/spooktacular/releases/latest) for a first installation on a clean host.
+
+## Submit a change
+
+Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Include tests for public behavior when working on a branch with the SwiftPM test suite. Run `swift test` there. Identify any live VM checks separately.
+
+Update CLI help and README examples when a command changes. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
