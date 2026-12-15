@@ -19,3 +19,13 @@ The build checks both products without distribution credentials. Running a VM al
 Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Include tests for public behavior when working on a branch with the SwiftPM test suite. Run `swift test` there. Identify any live VM checks separately.
 
 Update CLI help and README examples when a command changes. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Documentation and website
+
+Open `docs/index.html` locally to try the simulated shell and network map. The demo runs entirely in the browser. Check keyboard navigation, a narrow screen and reduced motion if you change it. Run the same local checks as the Docs workflow with Ruby and Node.js.
+
+```sh
+ruby .github/scripts/check-docs.rb
+node --check docs/design/components.js
+node --check docs/playground.js
+```

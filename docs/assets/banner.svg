@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">
+  <title id="title">Spooktacular by Spooky Labs</title>
+  <desc id="desc">macOS VMs on Apple Silicon. One white Spooky Labs ghost floats on a dark green grid.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .ghost { animation: float 3.8s ease-in-out infinite }
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(6px) }
+      50% { transform: translateY(-12px) }
+    }
+  </style>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M1 1h2v2H1z" fill="#163e30"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="400" fill="#010805"/>
+  <rect x="720" width="560" height="400" fill="url(#dots)"/>
+  <g transform="translate(0 22)">
+    <path d="M72 63l13 12-13 12M95 89h21" stroke="#59ffd7" stroke-width="6" fill="none"/>
+    <text x="139" y="84" font-family="Menlo,Consolas,monospace" letter-spacing="4" font-size="22" fill="#59ffd7">SPOOKY LABS</text>
+    <g font-family="Helvetica Neue,Arial,sans-serif">
+      <text x="62" y="211" font-size="99" font-weight="bold" letter-spacing="-4" fill="#f0f5f4">Spooktacular</text>
+      <text x="69" y="277" font-size="37" fill="#c6d5d1">macOS VMs on Apple Silicon</text>
+    </g>
+    <g transform="translate(1000 178)">
+      <path d="M-185-119h16m-8-8v16M169-119h16m-8-8v16M-185 119h16m-8-8v16M169 119h16m-8-8v16" fill="none" stroke="#84af9e" stroke-width="2"/>
+      <image class="ghost" x="-112" y="-112" width="224" height="224" style="image-rendering:pixelated" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAxklEQVR4nNVXSw5EIQgDYrj/ednMrEwmExHqJ8SuXnzQIvUTiYrBaIKZffq3qnI0HkHopQ7YzywzyHRCqBjyhAUGth6xQagYfGPWSDe42oJ2kmyl8HaaEIWcJrxagA4s8MaydslO27vITDCyjRHh3UU4ypcdwllcNlaoGBwFoFag8RLXOBY5dSbwTCRK/p9ZlLO9CG9ArrA+X4BduHSO3IYedgpuK0nokQxboIBAdrt6nJwV6mLecywqwPvHWeEV8ie2IVXjC7IrbDu+CqlCAAAAAElFTkSuQmCC"/>
+    </g>
+  </g>
+</svg>

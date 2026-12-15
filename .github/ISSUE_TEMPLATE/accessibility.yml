@@ -1,0 +1,28 @@
+name: Accessibility barrier
+description: Report an obstacle in the CLI, documentation or interactive demo.
+labels: [accessibility]
+body:
+  - type: dropdown
+    id: location
+    attributes:
+      label: Where did you encounter the barrier?
+      options:
+        - Command line
+        - Installation or download
+        - Documentation
+        - Interactive demo
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: What were you trying to do?
+      description: Include a command or page, what happened and what would have helped. Remove personal data and secrets.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (optional)
+      description: Share relevant OS, terminal, browser or assistive technology versions if useful.

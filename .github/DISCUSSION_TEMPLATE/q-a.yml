@@ -1,0 +1,16 @@
+body:
+  - type: markdown
+    attributes:
+      value: "Check the [troubleshooting guide](https://github.com/Spooky-Labs/spooktacular/blob/main/SUPPORT.md) first. Keep secrets and private addresses out of public questions."
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Describe your goal, what you tried and where you got stuck.
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Versions and hardware
+      placeholder: spook 0.1.0, M4, macOS 27 host and guest

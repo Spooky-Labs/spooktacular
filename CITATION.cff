@@ -6,11 +6,13 @@ authors:
   - name: Spooky Labs Inc.
     website: https://github.com/Spooky-Labs
 repository-code: https://github.com/Spooky-Labs/spooktacular
+url: https://spooky-labs.github.io/spooktacular/
+version: "0.1.0"
+date-released: 2026-12-15
 license: MIT
-abstract: Run and manage macOS and Linux virtual machines from the command line on Apple silicon Macs.
+abstract: Run macOS VMs on Apple Silicon from the command line with Spooktacular.
 keywords:
   - virtualization
   - macOS
-  - Linux
   - Apple silicon
   - Swift

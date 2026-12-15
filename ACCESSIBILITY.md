@@ -16,4 +16,4 @@ The [README](README.md) includes text equivalents for the terminal illustration 
 
 ## Report a barrier
 
-[Open an issue](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) with the command or page, what you expected, and what prevented you from continuing. If relevant, include the terminal, browser or assistive technology you used. Omit private information and credentials. For sensitive security findings, follow the [security policy](SECURITY.md).
+[Open an issue](https://github.com/Spooky-Labs/spooktacular/issues/new?template=accessibility.yml) with the command or page, what you expected, and what prevented you from continuing. If relevant, include the terminal, browser or assistive technology you used. Omit private information and credentials. For sensitive security findings, follow the [security policy](SECURITY.md).

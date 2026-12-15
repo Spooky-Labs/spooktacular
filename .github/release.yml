@@ -6,5 +6,9 @@ changelog:
       labels: [bug]
     - title: Documentation
       labels: [documentation]
+    - title: Accessibility
+      labels: [accessibility]
+    - title: Dependencies
+      labels: [dependencies]
     - title: Other changes
       labels: ['*']

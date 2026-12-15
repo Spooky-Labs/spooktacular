@@ -3,60 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spooktacular · Run macOS and Linux VMs on Apple silicon</title>
-  <meta name="description" content="Create macOS guests, import ARM64 Linux disks and run virtual machines in the background from your Mac terminal. A Swift CLI from Spooky Labs.">
+  <title>Spooktacular · macOS VMs on Apple Silicon</title>
+  <meta name="description" content="Start up to two macOS VMs on Apple Silicon, close your shell and reconnect over SSH. Try the Spooktacular CLI in a simulated terminal.">
   <meta property="og:title" content="Spooktacular · Spooky Labs">
+  <link rel="canonical" href="https://spooky-labs.github.io/spooktacular/">
+  <meta property="og:url" content="https://spooky-labs.github.io/spooktacular/">
   <meta property="og:type" content="website">
-  <meta property="og:description" content="Run macOS and Linux virtual machines from the command line on Apple silicon.">
+  <meta property="og:description" content="macOS VMs on Apple Silicon. Start a VM. Keep your shell.">
   <meta property="og:image" content="https://spooky-labs.github.io/spooktacular/assets/social.png">
-  <meta property="og:image:alt" content="Two Spooky Labs agents in overlapping terminal windows">
+  <meta property="og:image:alt" content="Spooktacular by Spooky Labs. A white pixel ghost on a dark green background.">
   <meta name="twitter:card" content="summary_large_image">
-  <style>
-    :root { color-scheme:dark; font: 18px/1.6 system-ui,sans-serif; background:#09090d; color:#dddde3 }
-    body { max-width: 1000px; margin: auto; padding: clamp(18px,4vw,48px) }
-    img { display:block; width:100%; height:auto; border-radius:14px }
-    h1,h2 { color:white; line-height:1.16; letter-spacing:-.035em; margin:1.45em 0 .55em }
-    h1 { font-size:clamp(32px,5vw,52px) }
-    a { color:#c2baff; text-underline-offset:4px }
-    a:hover { color:#2bffe8 }
-    nav,footer { display:flex; align-items:center; flex-wrap:wrap; gap:1.4rem; margin:2rem 0 }
-    nav a:first-child { color:white; background:#4f22ff; padding:12px 20px; font-weight:600; border-radius:8px; text-decoration:none }
-    p { max-width: 72ch }
-    pre { padding:1.25rem; border:1px solid #36363c; overflow:auto; border-radius:12px; background:#101016 }
-    code { font: .9em/1.65 ui-monospace,monospace; color:#6bfff0 }
-    footer { border-top:1px solid #36363c; padding-top:1.5rem; font-size:.9rem }
-  </style>
+  <link rel="icon" href="design/assets/mark-inverse-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="design/components.css">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="design/components.js"></script>
+  <script defer src="playground.js"></script>
 </head>
 <body>
-  <header><img src="assets/banner.png" alt="Spooktacular by Spooky Labs. macOS and Linux VMs for Apple silicon." width="1280" height="400"></header>
-  <main>
-    <h1>Start a VM. Keep your shell.</h1>
-    <p>Run up to two macOS guests alongside ARM64 Linux VMs on an Apple silicon Mac running macOS 27 or later. The local daemon keeps your machines running when you close Terminal or disconnect from the host.</p>
-    <nav>
-      <a href="https://github.com/Spooky-Labs/spooktacular/releases/latest">Download for Mac ↓</a>
-      <a href="https://github.com/Spooky-Labs/spooktacular#readme">Command guide</a>
-      <a href="https://github.com/Spooky-Labs/spooktacular">GitHub ↗</a>
-    </nav>
-    <img src="assets/terminal.svg" alt="Example spook ps output with two running macOS guests" width="1120" height="284">
-    <h2>Install on a clean host</h2>
-    <p>Download the ZIP and its checksum into a new directory. Run the following there as the Mac user who will manage the VMs. The installer requires administrator access and refuses to overwrite an existing installation.</p>
-    <pre><code>shasum -a 256 -c Spooktacular-*.zip.sha256 &amp;&amp; \
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html"><img src="design/assets/mark-inverse-32.png" width="32" height="32" alt="">Spooktacular</a>
+      <nav class="row" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#network">Network demo</a>
+        <a href="https://github.com/Spooky-Labs/spooktacular#commands">Docs</a>
+        <a href="https://github.com/Spooky-Labs/spooktacular/releases">Releases</a>
+        <a class="btn" href="https://github.com/Spooky-Labs/spooktacular">GitHub <span data-icon="external"></span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="hero"><div class="wrap">
+      <div>
+        <div class="label">Spooktacular CLI &nbsp; / &nbsp; v0.1.0</div>
+        <h1>Start a VM.<br><span class="mint">Keep your<br>shell.</span></h1>
+        <p class="lead">Run macOS VMs on Apple Silicon. Close Terminal, reconnect over SSH and pick up where you left off.</p>
+        <div class="row">
+          <a class="btn primary large" href="https://github.com/Spooky-Labs/spooktacular/releases/latest"><span data-icon="download"></span>Download for Mac</a>
+          <a class="link" href="#install">Quick start →</a>
+        </div>
+        <span class="caption">Apple Silicon &nbsp; / &nbsp; macOS 27+ &nbsp; / &nbsp; MIT</span>
+      </div>
+      <div class="demo" id="demo">
+        <div class="view" role="group" aria-label="Simulated guests">
+          <p class="hint">Select a VM to pause or resume it</p>
+          <div class="guests">
+            <button class="agent" data-vm="dev" aria-label="Pause dev">
+              <span class="strip">dev<span data-icon="paused"></span></span>
+            </button>
+            <button class="agent" data-vm="build" aria-label="Pause build">
+              <span class="strip">build<span data-icon="paused"></span></span>
+            </button>
+          </div>
+        </div>
+        <div class="window" role="group" aria-label="Simulated terminal">
+          <div class="window-bar">spook — zsh</div>
+          <div class="shell" tabindex="0" aria-label="Terminal scrollback">
+            <div id="output" role="log" aria-label="Command output">Enable JavaScript to try the simulated terminal.</div>
+            <form id="prompt" autocomplete="off">
+              <span class="mint" aria-hidden="true">❯</span>
+              <input aria-label="Simulated terminal command" aria-describedby="help" id="command" maxlength="96" placeholder=" " autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
+            </form>
+          </div>
+        </div>
+        <div class="demo-tools">
+          <button id="help">Type <strong>help</strong> for demo commands</button>
+          <button id="motion" aria-pressed="true" title="Toggle animation">Motion on</button>
+        </div>
+      </div>
+    </div></div>
+    <div class="wrap">
+      <section class="features" id="features" aria-label="Features">
+        <article><span class="label">01 / Compute</span><h3>Two macOS guests</h3><p>Keep a clean test Mac alongside your development VM. Add ARM64 Linux guests as resources allow.</p></article>
+        <article><span class="label">02 / Control</span><h3>Runs in the background</h3><p>Close Terminal or end your SSH session. The local daemon keeps your VMs running.</p></article>
+        <article><span class="label">03 / Network</span><h3>A subnet for each VM</h3><p>List reserved IPs and NAT subnets with one command, then connect over OpenSSH.</p></article>
+      </section>
+      <section class="lab" id="network" aria-labelledby="network-title">
+        <div class="lab-copy">
+          <div class="label">Network demo</div>
+          <h2 id="network-title">One host.<br><span class="mint">Two subnets.</span></h2>
+          <p>Send a command from the Mac to either guest. Watch the request cross its subnet and the hostname come back.</p>
+          <div class="row">
+            <button data-route="dev" class="btn"><span data-icon="terminal"></span><span>Ask dev</span></button>
+            <button data-route="build" class="btn"><span data-icon="terminal"></span><span>Ask build</span></button>
+          </div>
+          <pre id="reply" aria-live="polite" aria-atomic="true"><i>❯</i> spook exec dev -- hostname
+dev.local</pre>
+          <p class="caption">Simulated locally · No traffic</p>
+        </div>
+        <div class="scene">
+          <svg viewBox="0 0 600 380" aria-hidden="true" class="diagram">
+            <defs>
+              <pattern id="iso" patternUnits="userSpaceOnUse" width="64" height="32">
+                <path d="M0 16 32 0 64 16 32 32Z" fill="none" stroke="#47786b" stroke-width="0.85"/>
+              </pattern>
+              <g id="device" stroke-linejoin="round">
+                <path d="M-88 8 0 52 88 8V32L0 76-88 32Z" fill="#020907" opacity=".65" stroke="none"/>
+                <path d="M-88 0 0 44 88 0V22L0 66-88 22Z" fill="#10342a" stroke="currentColor"/>
+                <path d="M0 44V66L88 22V0Z" fill="#0a1a18" stroke="currentColor"/>
+                <path d="M-88 0 0-44 88 0 0 44Z" fill="#153e32" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M-74 12l16 8v5l-16-8zm26 13 5 2.5v5l-5-2.5z" fill="currentColor"/>
+                <path d="M18 42v10m6-13v10m6-13v10m6-13v10m6-13v10m6-13v10m6-13v10m6-13v10m6-13v10" stroke="currentColor" opacity=".58" stroke-width="2"/>
+              </g>
+              <g id="guest">
+                <use href="#device" y="26"/>
+                <use href="#device"/>
+                <path d="M-60 0 0-30 60 0 0 30Z" fill="none" stroke="currentColor" opacity=".4"/>
+                <path d="M-20 0 0-10 20 0 0 10Z" fill="currentColor" opacity=".7"/>
+              </g>
+            </defs>
+            <rect width="600" height="380" fill="url(#iso)" opacity=".22"/>
+            <g class="lane" id="lane-dev">
+              <path class="route" d="M300 282 114 189 144 174 144 132"/>
+              <use href="#guest" x="144" y="95"/>
+              <rect class="packet" width="10" height="10" x="-5" y="-5" fill="currentColor"/>
+            </g>
+            <g class="lane" id="lane-build">
+              <path class="route" d="M300 282 486 189 456 174 456 132"/>
+              <use href="#guest" x="456" y="95"/>
+              <rect class="packet" width="10" height="10" x="-5" y="-5" fill="currentColor"/>
+            </g>
+            <g transform="translate(300 271) scale(1.16)" color="#98fbe0">
+              <use href="#device"/>
+              <path d="M-20-15 1-5-20 6M-4 12 16 2" fill="none" stroke="#a6ffe3" stroke-width="6"/>
+            </g>
+          </svg>
+          <button class="destination" data-route="dev"><strong>dev</strong><span>192.168.64.10</span></button>
+          <button class="destination" data-route="build"><strong>build</strong><span>192.168.65.10</span></button>
+          <span class="host">Mac host</span>
+        </div>
+      </section>
+      <section class="step" id="install">
+        <div><h2>Install on a clean host</h2>
+          <p>Download the <a href="https://github.com/Spooky-Labs/spooktacular/releases/latest">ZIP and checksum</a> into an empty folder. Run these commands there as the Mac user who will manage the VMs.</p>
+          <p>The installer requires administrator access and refuses to overwrite an existing installation.</p>
+        </div>
+    <div class="snippet"><pre tabindex="0">shasum -a 256 -c Spooktacular-*.zip.sha256 &amp;&amp; \
   ditto -x -k Spooktacular-*.zip . &amp;&amp; \
   cd Spooktacular &amp;&amp; sudo ./install.sh "$PWD" "$USER"
 spook info
-spook service status</code></pre>
-    <h2>Boot your first Mac</h2>
-    <p>The first command downloads a compatible restore image from Apple and installs macOS. On first boot, set a guest password for <code>developer</code>. The optional <code>--wait</code> flag waits for the SSH port to respond.</p>
-    <pre><code>spook create dev
+spook service status</pre></div>
+      </section>
+      <section class="step">
+        <div><h2>Boot your first Mac</h2>
+          <p>Download a compatible restore image from Apple and install macOS with <code>spook create</code>. Set a password for <code>developer</code> on first boot. Use <code>--wait</code> to wait for the SSH port or omit it to return to your shell.</p>
+          <p>Separate NAT subnets can still allow routed traffic. Check host and VPN routes before running untrusted workloads.</p>
+        </div>
+        <div class="snippet"><pre tabindex="0">spook create dev
 spook run dev --wait
 spook ps
 spook exec dev -- sw_vers
-spook stop dev --ssh</code></pre>
-    <p>Use <code>spook run dev</code> for a background start. Each VM gets a separate NAT subnet. Review host and VPN routes before running untrusted workloads.</p>
+spook stop dev --ssh</pre></div>
+      </section>
+    </div>
   </main>
-  <footer><span>Spooky Labs Inc.</span>
+  <footer class="wrap foot">
+    <span>© 2026 Spooky Labs Inc.<br>Made with 🌲🌲🌲 in Cascadia</span>
+    <a href="https://github.com/Spooky-Labs/spooktacular/discussions">Discussions</a>
     <a href="https://github.com/Spooky-Labs/spooktacular/blob/main/LICENSE">MIT license</a>
-    <a href="https://github.com/Spooky-Labs/spooktacular/issues">Help</a>
+    <a href="https://github.com/Spooky-Labs/spooktacular/blob/main/SUPPORT.md">Help</a>
     <a href="https://github.com/Spooky-Labs/spooktacular/security/policy">Security</a>
   </footer>
 </body>

@@ -1,0 +1,32 @@
+# Getting help with Spooktacular
+
+[Try the simulated terminal](https://spooky-labs.github.io/spooktacular/#demo) or follow the [installation guide](README.md#install) on an Apple Silicon Mac.
+
+## First checks
+
+Run these on the **host Mac** using the account that manages the VMs.
+
+```sh
+spook --version
+spook info
+spook service status
+spook ps -a
+```
+
+| What you see | What to check |
+| --- | --- |
+| `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
+| The installer refuses to replace files | It only supports fresh installs. Keep the existing service and VM storage intact. Include the error in a support request. |
+| A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |
+| `--wait` times out | Run `spook ps` before retrying. The guest can still be running. Check its state with `spook inspect NAME` and the reserved subnet with `spook network list`. |
+| SSH connects but authentication fails | Check the guest username and credentials. Linux imports retain the accounts on the original disk. A reachable port only confirms that the guest accepted a TCP connection. |
+| A shutdown request times out | On a running macOS guest with SSH access, use `spook stop NAME --ssh`. It may prompt for the guest’s sudo password. Forced power-off can lose data. |
+
+## Where to ask
+
+- [Ask a question](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) for help with installation, networking and VM workflows.
+- [Report a reproducible bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) or [suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml).
+- [Report a documentation problem](https://github.com/Spooky-Labs/spooktacular/issues/new?template=documentation.md) or [an accessibility barrier](https://github.com/Spooky-Labs/spooktacular/issues/new?template=accessibility.yml).
+- [Report a vulnerability privately](SECURITY.md). Keep sensitive details out of public threads.
+
+For public reports, include the CLI version, Mac chip, host and guest OS versions, a minimal command and the error. Replace real names, paths and addresses with examples. Keep credentials, host keys, machine identifiers, raw diagnostic output and VM images private.

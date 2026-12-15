@@ -1,0 +1,82 @@
+/* Spooktacular · Console. Apply data-theme="light" to any container. */
+:root {
+  --sp-sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --sp-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sp-display: clamp(46px, 5.9vw, 96px);
+  --sp-title: clamp(32px, 3.4vw, 54px);
+  --sp-subtitle: 24px;
+  --sp-lead: clamp(18px, 1.48vw, 22px);
+  --sp-body: 16px;
+  --sp-code: 14px;
+  --sp-label: 12px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  --sp-24: 96px;
+  --sp-radius-control: 6px;
+  --sp-radius-card: 10px;
+  --sp-radius-window: 14px;
+  --sp-fast: 120ms;
+  --sp-slow: 200ms;
+  --sp-ease: cubic-bezier(.2,.75,.3,1);
+  --sp-width: 1280px;
+  --sp-gutter: clamp(20px, 7.3vw, 140px);
+}
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --sp-canvas: #010805;
+  --sp-panel: #0c1111;
+  --sp-raised: #121a19;
+  --sp-rule: #26302e;
+  --sp-border: #39504b;
+  --sp-control: #617e78;
+  --sp-text: #f0f5f4;
+  --sp-muted: #a6b3b1;
+  --sp-faint: #8fa39e;
+  --sp-mint: #59ffd7;
+  --sp-action: #60fcd1;
+  --sp-hover: #91ffdf;
+  --sp-pressed: #34dfb5;
+  --sp-on-action: #061510;
+  --sp-focus: #abffeb;
+  --sp-glow: #103c32;
+  --sp-running: #44eebd;
+  --sp-paused: #f8ca76;
+  --sp-busy: #8ecaff;
+  --sp-failed: #ff979f;
+  --sp-stopped: #a6b3b1;
+  --sp-shadow: 0 18px 60px #0006;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --sp-canvas: #f7fbfa;
+  --sp-panel: #ffffff;
+  --sp-raised: #edf5f2;
+  --sp-rule: #d4e3de;
+  --sp-border: #b7cdc6;
+  --sp-control: #647e76;
+  --sp-text: #0a1e19;
+  --sp-muted: #445d56;
+  --sp-faint: #516962;
+  --sp-mint: #00674f;
+  --sp-action: #006b53;
+  --sp-hover: #005a46;
+  --sp-pressed: #004033;
+  --sp-on-action: #ffffff;
+  --sp-focus: #007458;
+  --sp-glow: #cdf9eb;
+  --sp-running: #00664d;
+  --sp-paused: #804900;
+  --sp-busy: #005c9c;
+  --sp-failed: #a41c36;
+  --sp-stopped: #445d56;
+  --sp-shadow: 0 18px 60px #00342714;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --sp-fast: 0ms; --sp-slow: 0ms; }
+}

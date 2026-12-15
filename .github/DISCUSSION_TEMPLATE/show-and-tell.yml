@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: project
+    attributes:
+      label: What did you build with Spooktacular?
+      description: Share your workflow and the problem it solves.
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: How can someone try it?
+      description: Include a link or short recipe with sample names. Remove credentials, private paths and host details.
