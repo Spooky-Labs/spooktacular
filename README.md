@@ -35,3 +35,5 @@ Use Xcode 27 on Apple silicon, Ruby 3.3 and Bundler. Run `bundle install` and `b
 Push a version tag such as `v0.1.0` on a reviewed commit to publish a GitHub release automatically. The workflow checks the tag format, sets the CLI and app versions, exports both binaries with Developer ID signing, verifies their identities and the daemon's entitlements, then notarizes and staples the app. GitHub publishes the ZIP and checksum only after validation succeeds.
 
 The signing job needs the team App Store Connect API credentials in `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` and `APPLE_API_KEY_P8` (PEM or base64). The key must be authorized for cloud-managed Developer ID signing, provisioning and notarization. Restrict version tag creation to trusted maintainers.
+
+Run the Spooktacular workflow manually on main to rehearse signing and notarization. A manual run saves a short-lived artifact and does not publish a release.

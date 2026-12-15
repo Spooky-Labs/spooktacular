@@ -9,28 +9,86 @@ enum Network {
         Unmanaged<AnyObject>.fromOpaque(UnsafeRawPointer(handle)).release()
     }
 
-    // Reject candidate subnets containing a local address. vmnet also checks
-    // resource conflicts when reserving the network at startup.
-    static func allocate(excluding taken: Set<String>) throws -> String {
-        var addresses: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&addresses) == 0 else { throw Failure("Cannot enumerate network interfaces.") }
-        defer { freeifaddrs(addresses) }
-        var prefixes = taken
-        var cursor = addresses
-        while let entry = cursor?.pointee {
-            cursor = entry.ifa_next
-            guard let address = entry.ifa_addr, address.pointee.sa_family == AF_INET else { continue }
-            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer,
-                           socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
-                prefixes.insert(String(cString: buffer).split(separator: ".").prefix(3).joined(separator: "."))
+    struct ReservationFailure: LocalizedError {
+        let subnet: String
+        let code: UInt32
+        var errorDescription: String? {
+            "Cannot reserve \(subnet).0/24 (\(code)). Check vmnet signing and subnet conflicts."
+        }
+    }
+
+    // A tunnel can route a different network from its own interface address.
+    // Read the numeric destination column, including abbreviated IPv4 CIDRs.
+    static func routes() throws -> [String] {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/sbin/netstat")
+        task.arguments = ["-rn", "-f", "inet"]
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        try task.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else { throw Failure("Cannot read IPv4 routes.") }
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap {
+            $0.split(whereSeparator: { $0.isWhitespace }).first.map(String.init)
+        }
+    }
+
+    struct Route {
+        let base: UInt32
+        let mask: UInt32
+
+        init?(_ destination: String) {
+            let parts = destination.split(separator: "/")
+            guard let first = parts.first else { return nil }
+            let octets = first.split(separator: ".")
+            guard (1...4).contains(octets.count) else { return nil }
+            var address: UInt32 = 0
+            for (index, value) in octets.enumerated() {
+                guard let byte = UInt8(value) else { return nil }
+                address |= UInt32(byte) << (24 - 8 * index)
+            }
+            let length = parts.count == 2 ? Int(parts[1]) ?? 0 : octets.count * 8
+            // Full-tunnel VPNs can express the default as two /1 routes.
+            guard (2...32).contains(length) else { return nil }
+            mask = UInt32.max << (32 - min(length, 24))
+            base = address & mask
+        }
+
+        func intersects(_ prefix: String) -> Bool {
+            var ip = in_addr()
+            guard inet_pton(AF_INET, prefix + ".0", &ip) == 1 else { return true }
+            return UInt32(bigEndian: ip.s_addr) & mask == base
+        }
+    }
+
+    static func allocate(excluding taken: Set<String>, destinations: [String]? = nil) throws -> String {
+        let used = try (destinations ?? routes()).compactMap(Route.init)
+        for pool in ["192.168", "172.30", "10.231"] {
+            for index in 64...254 {
+                let candidate = "\(pool).\(index)"
+                if !taken.contains(candidate) && !used.contains(where: { $0.intersects(candidate) }) {
+                    return candidate
+                }
             }
         }
-        for index in 64...254 {
-            let candidate = "192.168.\(index)"
-            if !prefixes.contains(candidate) { return candidate }
+        throw Failure("No free guest subnet in the configured address pools.")
+    }
+
+    // Reservations can exist before a route appears. Only new machines may
+    // change address. Bound attempts because vmnet reports a generic failure.
+    static func reserve<T>(_ machine: inout Machine, excluding taken: Set<String>,
+                           destinations: [String], make: (Machine) throws -> T) throws -> T {
+        var excluded = taken
+        for _ in 0..<7 {
+            do {
+                return try make(machine)
+            } catch let error as ReservationFailure where error.code == vmnet_return_t.VMNET_FAILURE.rawValue {
+                excluded.insert(machine.subnet)
+                machine.subnet = try allocate(excluding: excluded, destinations: destinations)
+            }
         }
-        throw Failure("No free guest subnet in the configured address pool.")
+        return try make(machine)
     }
 
     static func device(for machine: Machine) throws -> VZVirtioNetworkDeviceConfiguration {
@@ -53,7 +111,7 @@ enum Network {
         var hardware = mac.ethernetAddress
         try check(vmnet_network_configuration_add_dhcp_reservation(config, &hardware, &guest))
         guard let network = vmnet_network_create(config, &result) else {
-            throw Failure("Cannot reserve \(machine.subnet).0/24 (\(result.rawValue)). Check vmnet signing and subnet conflicts.")
+            throw ReservationFailure(subnet: machine.subnet, code: result.rawValue)
         }
         // The attachment retains its network for the lifetime of the VM.
         defer { release(network) }

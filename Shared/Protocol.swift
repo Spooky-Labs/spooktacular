@@ -41,7 +41,7 @@ struct Machine: Codable {
     let memory: UInt64
     let disk: UInt64
     let mac: String
-    let subnet: String
+    var subnet: String
     var ip: String { subnet + ".10" }
     var firstBoot: Bool
 }

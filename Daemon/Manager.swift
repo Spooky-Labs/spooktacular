@@ -124,11 +124,15 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             disk = size.uint64Value
             _ = try VZEFIVariableStore(creatingVariableStoreAt: hardware.variables)
         }
-        let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
+        let destinations = try Network.routes()
+        let excluded = Set(records.values.map(\.subnet))
+        var record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
-                             subnet: try Network.allocate(excluding: Set(records.values.map(\.subnet))),
+                             subnet: try Network.allocate(excluding: excluded, destinations: destinations),
                              firstBoot: request.guest == .macos)
-        let vm = try hardware.makeVM(record)
+        let vm = try Network.reserve(&record, excluding: excluded, destinations: destinations) {
+            try hardware.makeVM($0)
+        }
         if let restore {
             let installer = VZMacOSInstaller(virtualMachine: vm, restoringFromImageAt: restore)
             try await installer.install()

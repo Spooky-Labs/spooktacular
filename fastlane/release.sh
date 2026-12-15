@@ -10,6 +10,7 @@ cp -R Daemon MyTool Service Shared spooktacular.xcodeproj "$work/src/"
 cd "$work/src"
 version=$(sed -n 's/^let spookVersion = "\(.*\)"/\1/p' Shared/Protocol.swift)
 if [[ $mode == release ]]; then
+    if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then GITHUB_REF_NAME="v$version"; fi
     [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 2
     version=$(echo "$GITHUB_REF_NAME" | cut -c2-)
     sed -i '' "s/^let spookVersion = .*/let spookVersion = \"$version\"/" Shared/Protocol.swift
