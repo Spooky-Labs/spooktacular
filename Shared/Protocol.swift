@@ -19,8 +19,8 @@ struct Failure: LocalizedError, Sendable {
 enum Guest: String, Codable { case macos, linux }
 
 struct Request: Codable {
-    enum Command: String, Codable {
-        case info, create, run, ps, inspect, stop, pause, resume, rm, image
+    enum Command: String, Codable, CaseIterable {
+        case info, create, run, ps, inspect, stop, pause, resume, rm, image, templateCreate, templateList, templateRemove, snapshotCreate, snapshotList, snapshotRestore, snapshotRemove
     }
     var command: Command
     var name = ""
@@ -30,7 +30,17 @@ struct Request: Codable {
     var memory: UInt64?
     var disk: UInt64?
     var password: String?
+    var source: String?
+    var account: Account?
+    var ephemeral: Bool?
     var force = false
+}
+
+struct Account: Codable {
+    var fullName: String?
+    var remoteLogin: Bool
+    var autoLogin: Bool
+    var keys: [String]
 }
 
 struct Machine: Codable {
@@ -44,6 +54,12 @@ struct Machine: Codable {
     var subnet: String
     var ip: String { subnet + ".10" }
     var firstBoot: Bool
+    var account: Account?
+    var layers: Int?
+    var template: String?
+    var ephemeral: Bool?
+    var instanceID: UUID?
+    var hostAlias: String { "spook-" + (instanceID?.uuidString ?? name) }
 }
 
 struct Status: Codable {

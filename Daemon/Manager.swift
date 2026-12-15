@@ -7,18 +7,29 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let root: URL
     private var images: URL { root.appendingPathComponent("images") }
     private var machines: URL { root.appendingPathComponent("machines") }
+    private var templates: URL { root.appendingPathComponent("templates") }
+    private var snapshots: URL { root.appendingPathComponent("snapshots") }
     private var records = [String: Machine]()
-    private var live = [String: VZVirtualMachine]()
+    private var live = [String: any GuestRuntime]()
+    private let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
+    private let fetchImage: (URL) async throws -> URL
+    private let routes: () throws -> [String]
     private var busy = Set<String>()
     private var errors = [String: String]()
     private var installing: Guest?
     private var fetching = false
 
-    init(root: URL) throws {
+    init(root: URL,
+         makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
+         fetchImage: @escaping (URL) async throws -> URL = Images.latest,
+         routes: @escaping () throws -> [String] = Network.routes) throws {
+        self.makeGuest = makeGuest
+        self.fetchImage = fetchImage
+        self.routes = routes
         self.root = root
         super.init()
         let fm = FileManager.default
-        for directory in [images, machines] {
+        for directory in [images, machines, templates, snapshots] {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         for folder in try fm.contentsOfDirectory(at: machines, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
@@ -71,7 +82,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         guard !fetching else { throw Failure("An image download is already in progress.") }
         fetching = true
         defer { fetching = false }
-        return try await Images.latest(in: images)
+        return try await fetchImage(images)
     }
 
     private func create(_ request: Request, image: FileHandle?) async throws -> Response {
@@ -80,6 +91,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             throw Failure("Machine already exists or another installation is in progress.")
         }
         guard Self.validName(request.user) else { throw Failure("Invalid guest username.") }
+        if let account = request.account {
+            guard request.guest == .macos, account.remoteLogin || account.keys.isEmpty,
+                  account.fullName.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.contains("\0") }) ?? true
+            else { throw Failure("Check macOS account options. SSH keys require Remote Login.") }
+        }
+        if let source = request.source { return try instantiate(request, source: source, image: image) }
         try checkCapacity(request.guest)
         installing = request.guest
         defer { installing = nil }
@@ -124,18 +141,17 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             disk = size.uint64Value
             _ = try VZEFIVariableStore(creatingVariableStoreAt: hardware.variables)
         }
-        let destinations = try Network.routes()
+        let destinations = try routes()
         let excluded = Set(records.values.map(\.subnet))
         var record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
                              subnet: try Network.allocate(excluding: excluded, destinations: destinations),
-                             firstBoot: request.guest == .macos)
+                             firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
         let vm = try Network.reserve(&record, excluding: excluded, destinations: destinations) {
-            try hardware.makeVM($0)
+            try makeGuest(hardware, $0)
         }
         if let restore {
-            let installer = VZMacOSInstaller(virtualMachine: vm, restoringFromImageAt: restore)
-            try await installer.install()
+            try await vm.install(from: restore)
             if image != nil { try fm.removeItem(at: restore) }
         }
         try save(record, to: stage)
@@ -160,6 +176,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             Active machines  \(live.count)
             Storage          \(root.path)
             """)
+        case .templateList:
+            return try catalog(templates)
         case .ps:
             return Response(machines: records.values.sorted { $0.name < $1.name }.map(status))
         case .image:
@@ -168,16 +186,22 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         guard Self.validName(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
         if request.command == .create { return try await create(request, image: image) }
+        if request.command == .templateRemove {
+            guard request.force else { throw Failure("Confirm with --yes.") }
+            try discard(templates.appendingPathComponent(name))
+            return Response(message: "Removed template \(name).")
+        }
         guard var record = records[name] else { throw Failure("Unknown machine '\(name)'.") }
         if request.command == .inspect { return Response(machines: [status(record)]) }
         guard busy.insert(name).inserted else { throw Failure("\(name) is busy.") }
         defer { busy.remove(name) }
         switch request.command {
+        case .templateCreate, .snapshotList, .snapshotCreate, .snapshotRemove, .snapshotRestore:
+            return try capture(request, machine: record)
         case .run:
             guard live[name] == nil else { throw Failure("\(name) is already active.") }
             try checkCapacity(record.guest)
-            let vm = try Hardware(folder: folder(name)).makeVM(record)
-            vm.delegate = self
+            let vm = try makeGuest(Hardware(folder: folder(name)), record)
             live[name] = vm
             errors[name] = nil
             do {
@@ -187,32 +211,26 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                     }
                     let setup = VZMacGuestProvisioningOptions()
                     setup.username = record.user
-                    setup.fullName = record.user
+                    setup.fullName = record.account?.fullName ?? record.user
                     setup.password = password
-                    setup.enablesRemoteLogin = true
-                    setup.logsInAutomatically = false
-                    let options = VZMacOSVirtualMachineStartOptions()
-                    try options.setGuestProvisioning(setup)
-                    try await vm.start(options: options)
+                    setup.enablesRemoteLogin = record.account?.remoteLogin ?? true
+                    setup.logsInAutomatically = record.account?.autoLogin ?? false
+                    try await vm.boot(delegate: self, setup: setup)
                     record.firstBoot = false
                     try save(record, to: folder(name))
                     records[name] = record
                 } else {
-                    try await vm.start()
+                    try await vm.boot(delegate: self, setup: nil)
                 }
             } catch {
                 if vm.state == .stopped || vm.state == .error { live[name] = nil }
                 throw error
             }
-            return Response(message: "Started \(name) (\(record.ip)). SSH may take a few minutes.")
+            let hint = record.account?.remoteLogin == false ? " Remote Login disabled." : " SSH may take a few minutes."
+            return Response(message: "Started \(name) (\(record.ip))." + hint)
         case .rm:
             guard live[name] == nil, request.force else { throw Failure("Stop the machine and confirm removal first.") }
-            // Remove from the catalog atomically before reclaiming the disk.
-            let removed = machines.appendingPathComponent(".removed-\(UUID().uuidString)")
-            try FileManager.default.moveItem(at: folder(name), to: removed)
-            records[name] = nil
-            errors[name] = nil
-            try FileManager.default.removeItem(at: removed)
+            try removeMachine(name)
             return Response(message: "Removed \(name).")
         case .pause, .resume, .stop:
             guard let vm = live[name] else { throw Failure("\(name) is stopped.") }
@@ -226,8 +244,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             }
             if request.force {
                 try await vm.stop()
-                live[name] = nil
-                return Response(message: "Stopped \(name).")
+                try stopped(name)
+                return Response(message: record.ephemeral == true ? "Removed \(name)." : "Stopped \(name).")
             }
             try vm.requestStop()
             return Response(message: "Requested shutdown of \(name).")
@@ -236,7 +254,9 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 
     func guestDidStop(_ virtualMachine: VZVirtualMachine) {
-        if let name = live.first(where: { $0.value === virtualMachine })?.key { live[name] = nil }
+        if let name = live.first(where: { $0.value === virtualMachine })?.key {
+            do { try stopped(name) } catch { errors[name] = error.localizedDescription }
+        }
     }
 
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
@@ -244,5 +264,111 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             errors[name] = error.localizedDescription
             live[name] = nil
         }
+    }
+}
+
+extension Manager {
+    private func discard(_ url: URL) throws {
+        let tomb = url.deletingLastPathComponent().appendingPathComponent(".removed-\(UUID())")
+        try FileManager.default.moveItem(at: url, to: tomb)
+        try FileManager.default.removeItem(at: tomb)
+    }
+
+    private func removeMachine(_ name: String) throws {
+        let history = snapshots.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: history.path) { try discard(history) }
+        try discard(folder(name))
+        records[name] = nil
+        errors[name] = nil
+    }
+
+    private func stopped(_ name: String) throws {
+        live[name] = nil
+        if records[name]?.ephemeral == true { try removeMachine(name) }
+    }
+
+    private func readRecord(_ url: URL) throws -> Machine {
+        try JSONDecoder().decode(Machine.self, from: Data(contentsOf: url.appendingPathComponent("config.json")))
+    }
+
+    private func catalog(_ directory: URL) throws -> Response {
+        let entries = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
+                                                                 options: .skipsHiddenFiles)
+        return Response(message: try entries.sorted { $0.path < $1.path }.map {
+            let machine = try readRecord($0)
+            return "\($0.lastPathComponent)\t\(machine.guest.rawValue)\t\(machine.firstBoot ? "unprovisioned" : "provisioned")"
+        }.joined(separator: "\n"))
+    }
+
+    private func capture(_ request: Request, machine: Machine) throws -> Response {
+        let fm = FileManager.default
+        let name = machine.name
+        let history = snapshots.appendingPathComponent(name)
+        try fm.createDirectory(at: history, withIntermediateDirectories: true)
+        if request.command == .snapshotList { return try catalog(history) }
+        guard let label = request.source, Self.validName(label) else { throw Failure("Invalid template or snapshot name.") }
+        let template = request.command == .templateCreate
+        let target = (template ? templates : history).appendingPathComponent(label)
+        if request.command == .snapshotRemove {
+            guard request.force else { throw Failure("Confirm with --yes.") }
+            try discard(target)
+            return Response(message: "Removed snapshot \(label).")
+        }
+        guard live[name] == nil else { throw Failure("Shut down \(name) before capturing or restoring it.") }
+        let staged = root.appendingPathComponent(".capture-\(UUID())")
+        defer { try? fm.removeItem(at: staged) }
+        if request.command == .snapshotRestore {
+            guard request.force else { throw Failure("Restore replaces the current disk. Confirm with --yes.") }
+            let restored = try readRecord(target)
+            guard restored.name == name, restored.instanceID == machine.instanceID, restored.mac == machine.mac else {
+                throw Failure("Snapshot belongs to another VM.")
+            }
+            try Disks.clone(target, to: staged)
+            _ = try Disks.attachment(staged, count: restored.layers ?? 0)
+            guard renamex_np(staged.path, folder(name).path, UInt32(RENAME_SWAP)) == 0 else {
+                throw Failure("Could not atomically restore snapshot.")
+            }
+            records[name] = restored
+            errors[name] = nil
+            return Response(message: "Restored \(name) from \(label).")
+        }
+        guard !fm.fileExists(atPath: target.path) else { throw Failure("That name is already in use.") }
+        try Disks.clone(folder(name), to: staged)
+        try fm.moveItem(at: staged, to: target)
+        return Response(message: "Created \(template ? "template" : "snapshot") \(label).")
+    }
+
+    private func instantiate(_ request: Request, source: String, image: FileHandle?) throws -> Response {
+        guard Self.validName(source), image == nil, request.disk == nil else {
+            throw Failure("Use a valid template name without an image or disk size.")
+        }
+        let template = templates.appendingPathComponent(source)
+        let base = try readRecord(template)
+        guard base.firstBoot || request.account == nil else {
+            throw Failure("A provisioned template inherits its existing account.")
+        }
+        let stage = machines.appendingPathComponent(".branch-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: stage) }
+        try Disks.clone(template, to: stage)
+        let count = base.layers ?? 0
+        try Disks.branch(stage, count: count)
+        let hardware = Hardware(folder: stage)
+        if base.guest == .macos {
+            try VZMacMachineIdentifier().dataRepresentation.write(to: hardware.identifier, options: .atomic)
+        }
+        let routes = try self.routes()
+        let used = Set(records.values.map(\.subnet))
+        var child = Machine(name: request.name, guest: base.guest,
+                            user: base.firstBoot && request.account != nil ? request.user : base.user,
+                            cpus: request.cpus ?? base.cpus, memory: request.memory ?? base.memory, disk: base.disk,
+                            mac: VZMACAddress.randomLocallyAdministered().string,
+                            subnet: try Network.allocate(excluding: used, destinations: routes),
+                            firstBoot: base.firstBoot, account: request.account ?? base.account,
+                            layers: count + 1, template: source, ephemeral: request.ephemeral, instanceID: UUID())
+        _ = try Network.reserve(&child, excluding: used, destinations: routes) { try makeGuest(hardware, $0) }
+        try save(child, to: stage)
+        try FileManager.default.moveItem(at: stage, to: folder(child.name))
+        records[child.name] = child
+        return Response(message: "Created \(child.name) from \(source).")
     }
 }

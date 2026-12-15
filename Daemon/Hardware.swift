@@ -51,7 +51,7 @@ struct Hardware {
             config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
             config.memoryBalloonDevices = [VZVirtioTraditionalMemoryBalloonDeviceConfiguration()]
         }
-        let storage = try VZDiskImageStorageDeviceAttachment(url: disk, readOnly: false)
+        let storage = try Disks.attachment(folder, count: machine.layers ?? 0)
         config.storageDevices = [VZVirtioBlockDeviceConfiguration(attachment: storage)]
         config.networkDevices = [try Network.device(for: machine)]
         try config.validate()

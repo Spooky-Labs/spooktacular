@@ -85,6 +85,11 @@ platform :mac do
     digest
   end
 
+  desc "Run Swift Testing suites for the CLI and the daemon XPC interface"
+  lane :test do
+    spm(command: "test", package_path: ROOT.shellescape, enable_code_coverage: true)
+  end
+
   desc "Compile the CLI, archive the daemon and check the command interface"
   lane :build do
     Dir.mktmpdir("spook-build") { |work| compile_products(work: work, version: release_version) }
@@ -97,22 +102,8 @@ platform :mac do
 
   desc "Initialize encrypted Developer ID storage once, without revoking existing certificates"
   lane :bootstrap_match do
-    UI.user_error!("Set the private repository's MATCH_PASSWORD") if ENV["MATCH_PASSWORD"].to_s.empty?
-    options = { type: "developer_id", platform: "macos", readonly: false,
-                git_full_name: "Spooky Labs Signing", git_user_email: "github-actions[bot]@users.noreply.github.com" }
-    if is_ci
-      UI.user_error!("Use manual dispatch for signing setup") unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-      UI.user_error!("Missing Match Git authentication") if ENV["MATCH_GIT_BASIC_AUTHORIZATION"].to_s.empty?
-      setup_ci(set_default_keychain: false)
-      key = ENV.fetch("APPLE_API_KEY_P8")
-      options[:api_key] = app_store_connect_api_key(
-        key_id: ENV.fetch("APPLE_API_KEY_ID"), issuer_id: ENV.fetch("APPLE_API_ISSUER_ID"),
-        key_content: key, is_key_content_base64: !key.include?("BEGIN PRIVATE KEY"), in_house: false
-      )
-    else
-      options[:username] = ENV.fetch("FASTLANE_USER")
-    end
-    match(**options)
+    UI.user_error!("Initialize signing locally with the Apple Account Holder") if is_ci
+    match(type: "developer_id", platform: "macos", username: ENV.fetch("FASTLANE_USER"), readonly: false)
   end
 
   desc "Install the encrypted Developer ID identity and macOS profile from Match"

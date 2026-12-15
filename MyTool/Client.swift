@@ -13,8 +13,8 @@ private final class Pending: @unchecked Sendable {
         done.signal()
     }
 
-    func receive(longOperation: Bool) throws -> Data {
-        guard done.wait(timeout: longOperation ? .distantFuture : .now() + 60) == .success else {
+    func receive(until deadline: DispatchTime) throws -> Data {
+        guard done.wait(timeout: deadline) == .success else {
             throw Failure("Timed out waiting for spookd. Check spook ps before retrying.")
         }
         lock.lock()
@@ -24,11 +24,16 @@ private final class Pending: @unchecked Sendable {
     }
 }
 
-func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
-    let data = try JSONEncoder().encode(request)
+func sendRequest(_ request: Request, image: FileHandle?) throws -> Response {
     let connection = NSXPCConnection(machServiceName: serviceName, options: .privileged)
-    connection.remoteObjectInterface = NSXPCInterface(with: SpookService.self)
     connection.setCodeSigningRequirement(requirement("com.spooktacular.app"))
+    return try exchange(request, image: image, over: connection)
+}
+
+func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConnection,
+              timeout: DispatchTime? = nil) throws -> Response {
+    let data = try JSONEncoder().encode(request)
+    connection.remoteObjectInterface = NSXPCInterface(with: SpookService.self)
     let pending = Pending()
     let disconnected = {
         pending.finish(.failure(Failure("Cannot connect to spookd. Check service installation, signing and user access.")))
@@ -41,33 +46,12 @@ func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
         pending.finish(.failure(Failure("Cannot contact spookd. \(error.localizedDescription)")))
     }) as? SpookService else { throw Failure("Cannot access spookd.") }
     proxy.perform(data, image: image) { pending.finish(.success($0)) }
-    let bytes = try pending.receive(longOperation: request.command == .create || request.command == .image)
+    let slow: [Request.Command] = [.create, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
+    let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + 60)
+    let bytes = try pending.receive(until: deadline)
     let response = try JSONDecoder().decode(Response.self, from: bytes)
     if let error = response.error { throw Failure(error) }
     return response
-}
-
-func inspect(_ name: String) throws -> Status {
-    guard let status = try send(Request(command: .inspect, name: name)).machines.first else {
-        throw Failure("No machine details returned.")
-    }
-    return status
-}
-
-func waitForSSH(_ machine: Machine) throws {
-    let deadline = Date().addingTimeInterval(600)
-    while Date() < deadline {
-        guard try inspect(machine.name).state == "running" else { throw Failure("Guest stopped before SSH became available.") }
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
-        probe.arguments = ["-z", "-G", "2", machine.ip, "22"]
-        probe.standardError = FileHandle.nullDevice
-        try probe.run()
-        probe.waitUntilExit()
-        if probe.terminationStatus == 0 { return }
-        sleep(2)
-    }
-    throw Failure("Guest started but SSH port 22 was not reachable within 10 minutes.")
 }
 
 func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
@@ -75,7 +59,7 @@ func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
     let machine = status.machine
     // OpenSSH joins the remote arguments with spaces before invoking the shell.
     let remote = command.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-    var arguments = ["/usr/bin/ssh", "-o", "HostKeyAlias=spook-\(machine.name)"]
+    var arguments = ["/usr/bin/ssh", "-o", "HostKeyAlias=\(machine.hostAlias)"]
     if shutdown { arguments.append("-t") }
     arguments += ["\(machine.user)@\(machine.ip)"] + remote
     var argv = arguments.map { strdup($0) }
@@ -101,24 +85,58 @@ func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
     throw Failure("Cannot start OpenSSH: \(String(cString: strerror(errno)))")
 }
 
-func shutdown(_ name: String, force: Bool, viaSSH: Bool) throws {
-    if viaSSH {
-        let guest = try inspect(name)
-        guard guest.machine.guest == .macos else { throw Failure("--ssh shutdown requires a macOS guest.") }
-        try ssh(guest, command: ["/usr/bin/sudo", "/sbin/shutdown", "-h", "now"], shutdown: true)
-    } else {
-        print(try send(Request(command: .stop, name: name, force: force)).message)
-        if force { return }
-    }
-    let deadline = Date().addingTimeInterval(120)
-    repeat {
-        let status = try inspect(name)
-        if status.state == "stopped" {
-            if let error = status.lastError { throw Failure(error) }
-            print("Stopped \(name).")
-            return
+func probeSSH(_ ip: String) throws -> Bool {
+    let probe = Process()
+    probe.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
+    probe.arguments = ["-z", "-G", "2", ip, "22"]
+    probe.standardError = FileHandle.nullDevice
+    try probe.run()
+    probe.waitUntilExit()
+    return probe.terminationStatus == 0
+}
+
+extension CLI {
+    func inspect(_ name: String) throws -> Status {
+        guard let status = try send(Request(command: .inspect, name: name)).machines.first else {
+            throw Failure("No machine details returned.")
         }
-        sleep(1)
-    } while Date() < deadline
-    throw Failure("Shutdown timed out. No power cut attempted. Try --ssh for macOS or --force to cut power.")
+        return status
+    }
+
+    func waitForSSH(_ machine: Machine, timeout: TimeInterval) throws {
+        guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            guard try inspect(machine.name).state == "running" else { throw Failure("Guest stopped before SSH became available.") }
+            if try portReady(machine.ip) { return }
+            sleep(2)
+        }
+        throw Failure("Guest started but SSH port 22 was not reachable within \(Int(timeout)) seconds. Retry with spook wait or spook provision.")
+    }
+
+    func shutdown(_ name: String, force: Bool, viaSSH: Bool) throws {
+        if viaSSH {
+            let guest = try inspect(name)
+            guard guest.machine.guest == .macos else { throw Failure("--ssh shutdown requires a macOS guest.") }
+            try connect(guest, ["/usr/bin/sudo", "/sbin/shutdown", "-h", "now"], true)
+        } else {
+            output(try send(Request(command: .stop, name: name, force: force)).message)
+            if force { return }
+        }
+        let deadline = Date().addingTimeInterval(120)
+        repeat {
+            let machines = try send(Request(command: .ps)).machines
+            guard let status = machines.first(where: { $0.machine.name == name }) else {
+                output("Removed \(name).")
+                return
+            }
+            if status.state == "stopped" {
+                if let error = status.lastError { throw Failure(error) }
+                output("Stopped \(name).")
+                return
+            }
+            sleep(1)
+        } while Date() < deadline
+        throw Failure("Shutdown timed out. No power cut attempted. Try --ssh for macOS or --force to cut power.")
+    }
 }

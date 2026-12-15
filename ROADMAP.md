@@ -1,0 +1,53 @@
+# Spooktacular roadmap
+
+The first target is a headless Apple silicon Mac running macOS 27 with two independent macOS builders. Keep the CLI usable over SSH, with a single per-host service and local XPC. Checkboxes track source changes. A checked item still needs release and host validation.
+
+## Unattended macOS provisioning
+
+- [x] Set username, full name, Remote Login and automatic login on first boot. Accept the initial password through standard input without saving it in machine records.
+- [x] Accept multiple SSH public keys and support a retry after a slow first boot.
+- [x] Provide a standalone `spook wait NAME` and configurable `--timeout` in seconds.
+- [x] Support additional standard accounts after the initial administrator. Keep each password out of command arguments, logs, profiles and templates.
+- [ ] Distinguish SSH port readiness, authenticated guest readiness and completion of optional setup steps. Report each state as JSON.
+
+Apple evaluates [guest provisioning](https://developer.apple.com/documentation/virtualization/vzmacguestprovisioningoptions) only at first boot after restoration. An existing guest needs an authenticated in-guest operation for account changes.
+
+## Templates and storage
+
+- [x] Capture stopped machines with `spook template create TEMPLATE --from NAME`. Preserve the disk, auxiliary storage or EFI variables, and hardware model. Assign a fresh Mac hardware identifier, MAC address, SSH alias and subnet to each child.
+- [x] Create disposable children with `--from TEMPLATE --ephemeral`. Keep templates independent of the source and allow removing them while children exist.
+- [x] Implement named offline snapshots, listing, atomic restore and removal. A rollback covers VM files and configuration. It excludes RAM and host shares.
+- [ ] Boot two children from the same fresh template and verify separate writes. Repeat with a prepared Xcode image. Document sanitization of guest SSH host keys, authorized keys, signing keychains, Apple IDs and CI secrets before reuse.
+- [ ] Evaluate compacting deep [DiskImageKit](https://developer.apple.com/documentation/diskimagekit) stacks. Benchmark an optional local cache against direct EBS reads before enabling one.
+
+## Shared folders and guest startup
+
+- [ ] Add explicit read-only [VirtioFS shares](https://developer.apple.com/documentation/virtualization/vzvirtiofilesystemdeviceconfiguration) and opt-in writable artifact directories. Restrict host access to paths approved by the operator and service account. Check automount under /Volumes.
+- [x] Add `--setup FILE` for one-time setup over authenticated SSH. Capture exit status and logs, support explicit retry, and keep the VM available for diagnosis on failure.
+- [ ] Add a separate recurring boot job. Install a reviewed copy of the script and a [LaunchDaemon](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) inside the guest. Use an unprivileged account by default. Wait for required mounts and network access. A LaunchAgent requires a login session. Mounting a share alone never executes a script.
+
+## Remote access and networking
+
+- [ ] Generate `spook ssh-config NAME` with ProxyJump through the EC2 Mac. Test host key pinning, SCP and host replacement.
+- [ ] Prototype opt-in `--publish 2221:22/tcp` and `spook network ports NAME` with [vmnet forwarding](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_add_port_forwarding_rule%28_%3A_%3A_%3A_%3A_%3A_%3A%29). Support TCP and UDP, reject duplicate ports and persist rules for network recreation. The API accepts an internal IPv4 or IPv6 address and two ports. It has no external bind address. Test loopback, LAN, VPC, VPN, security groups and host firewall behavior before promising private exposure.
+- [ ] Keep per-guest NAT by default. Explore named shared networks and host-only networks. Verify access to the host, peers and external destinations on each topology.
+- [ ] Check [EC2 metadata settings](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) with no credential retrieval. Verify guest access is blocked before using untrusted runners. Separate subnets alone provide no such guarantee.
+
+## Declarative configuration
+
+- [ ] Add `spook create --file spook.yaml` and a dry-run validator. Include template or image, CPU, memory, disk, initial account, public key paths, network rules, shares, setup and lifecycle. Reject unknown fields, conflicting flags and plaintext passwords. Keep stdin compatible with secret managers.
+- [ ] Document a reproducible two-builder example with distinct subnets and writable outputs.
+
+## EC2 M4 and M4 Pro operations
+
+- [ ] `spook doctor` checks macOS version, virtualization support, service access, entitlements, subnet conflicts, storage, headroom and metadata risk.
+- [ ] `spook stats [--json]` reports per-VM and host resource use. Account for the M4 host's 10 cores and 24 GiB or the M4 Pro's 14 cores and 48 GiB. Preserve capacity for the host.
+- [ ] `spook config set storage /Volumes/VMs` selects an encrypted APFS EBS volume. Verify volume identity before startup and refuse silent fallback if it is missing.
+- [ ] `--autostart` restores selected machines on host restart after storage is mounted. Skip disposable and unprovisioned guests. Respect the two-Mac limit and use bounded retries.
+- [ ] `spook system df` distinguishes logical size, allocated blocks and shared APFS extents. `spook system prune` previews candidates and requires confirmation. Protect active machines, templates and snapshots.
+- [ ] Run the readiness, storage, reboot, network, remote SSH and guest bootstrap checks on an approved [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html). Record AMI, instance type, EBS settings and timings. No EC2 allocation is part of local testing.
+
+## Distribution
+
+- [x] Use Fastlane for builds, Developer ID Match synchronization, notarization, artifact verification and draft staging. Keep signing credentials out of pull-request builds.
+- [ ] Populate the private encrypted Match store, rehearse with GitHub Actions, and verify a clean installation before the next release.
