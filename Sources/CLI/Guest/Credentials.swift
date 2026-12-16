@@ -1,19 +1,23 @@
 import Foundation
 
+/// Reads and confirms a nonempty guest password from the controlling terminal without echoing it.
 func password() throws -> String {
     func readSecret(_ prompt: String) throws -> String {
         var buffer = [CChar](repeating: 0, count: 1024)
         defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
         guard readpassphrase(prompt, &buffer, buffer.count, RPP_REQUIRE_TTY) != nil, buffer[0] != 0 else {
-            throw Failure("First boot needs a nonempty guest password and an interactive terminal.")
+            throw Failure("Enter a nonempty guest password in an interactive terminal or use --password-stdin.")
         }
         return String(cString: buffer)
     }
-    let secret = try readSecret("New guest password: ")
+    let secret = try readSecret("Guest password: ")
     guard try readSecret("Confirm guest password: ") == secret else { throw Failure("Passwords differ.") }
     return secret
 }
 
+/// Reads one nonempty password of at most 1,023 bytes from a pipe, or prompts in a terminal.
+///
+/// - Throws: An input error if piped mode receives a terminal or malformed input.
 func guestPassword(_ piped: Bool) throws -> String {
     if !piped { return try password() }
     guard isatty(STDIN_FILENO) == 0, let secret = readLine(), !secret.isEmpty, !secret.contains("\0"),
@@ -23,6 +27,7 @@ func guestPassword(_ piped: Bool) throws -> String {
     return secret
 }
 
+/// Validates a single OpenSSH public key file with ssh-keygen and returns its algorithm and data without the comment.
 func publicKey(_ path: String) throws -> String {
     let line = try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     let parts = line.split(separator: " ")

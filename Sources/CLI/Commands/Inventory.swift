@@ -2,6 +2,7 @@ import Foundation
 import Virtualization
 
 extension CLI {
+    /// Reports host resources, virtualization support, and daemon availability.
     func hostInfo() throws {
         let host = ProcessInfo.processInfo
         let virtualization = VZVirtualMachine.isSupported
@@ -23,6 +24,7 @@ extension CLI {
         catch { message("Service          \(error.localizedDescription)", .error) }
     }
 
+    /// Displays machine or network inventory, optionally including stopped guests.
     func listMachines(network: Bool, all: Bool) throws {
         let rows = try send(Request(command: .ps)).machines.filter { all || $0.state != "stopped" }
         if asJSON { try json(rows); return }

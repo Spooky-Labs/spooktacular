@@ -1,13 +1,33 @@
 import Foundation
 
+/// The operator's preference for ANSI terminal styling.
 enum ColorMode: String {
-    case auto, always, never
+    /// Detect support independently for each output stream.
+    case auto
+    /// Force ANSI styling even when redirected.
+    case always
+    /// Use plain text for every stream.
+    case never
 }
 
+/// Resolves semantic output colors against terminal capabilities and user preferences.
 struct TerminalColors {
+    /// The visual role of a piece of CLI output.
     enum Tone {
-        case heading, success, warning, progress, stopped, error
+        /// A heading or column label.
+        case heading
+        /// A successful operation or running machine.
+        case success
+        /// A caution or paused state.
+        case warning
+        /// Work in progress or a lifecycle transition.
+        case progress
+        /// A machine without an active runtime.
+        case stopped
+        /// A failure or unexpected state.
+        case error
 
+        /// Maps a known VM state to a color role and leaves unknown states unstyled.
         static func state(_ name: String) -> Self? {
             switch name {
             case "running": return .success
@@ -20,9 +40,13 @@ struct TerminalColors {
         }
     }
 
+    /// The selected color policy.
     var mode = ColorMode.auto
+    /// Environment values used to detect terminal support and color opt-outs.
     var environment = ProcessInfo.processInfo.environment
+    /// Whether standard output is attached to a terminal.
     var stdoutTTY = isatty(STDOUT_FILENO) == 1
+    /// Whether standard error is attached to a terminal.
     var stderrTTY = isatty(STDERR_FILENO) == 1
 
     private func enabled(tty: Bool) -> Bool {
@@ -45,6 +69,7 @@ struct TerminalColors {
         return term.contains("256color") ? "38;5;86" : "32"
     }
 
+    /// Wraps nonempty text with the requested ANSI style when the destination supports it.
     func paint(_ text: String, _ tone: Tone, stderr: Bool = false) -> String {
         guard !text.isEmpty, enabled(tty: stderr ? stderrTTY : stdoutTTY) else { return text }
         let code: String
@@ -59,10 +84,12 @@ struct TerminalColors {
         return "\u{1B}[\(code)m\(text)\u{1B}[0m"
     }
 
+    /// Formats an error for standard error with a program prefix and trailing newline.
     func diagnostic(_ error: Error) -> String {
         paint("spook: \(error.localizedDescription)", .error, stderr: true) + "\n"
     }
 
+    /// Highlights recognized service and entitlement states while preserving their wording.
     func serviceStatus(_ message: String) -> String {
         message.components(separatedBy: "\n").map { line in
             switch line.split(separator: " ").first {

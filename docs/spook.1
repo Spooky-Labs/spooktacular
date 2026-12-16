@@ -1,4 +1,4 @@
-.Dd December 15, 2026
+.Dd December 16, 2026
 .Dt SPOOK 1
 .Os Spooky Labs
 .Sh NAME
@@ -184,8 +184,10 @@ The default for new installations and imports is
 Set the first macOS user's display name.
 Defaults to the username.
 .It Fl -auto-login
-Enable automatic graphical login for the first macOS user.
+Request automatic graphical login for the first macOS user.
 The default is off.
+Setup Assistant can still own the console after SSH becomes available.
+Verify the console user before running work that requires a desktop session.
 .It Fl -no-remote-login
 Disable macOS Remote Login.
 By default SSH access is enabled.
@@ -221,7 +223,11 @@ Suspend execution while retaining memory and the active guest slot.
 Continue a paused guest.
 .It Cm stop Ar name Op Fl -ssh | Fl -force
 Request shutdown using Apple's Virtualization framework.
-The guest may ignore the request.
+Resume a paused VM first.
+The guest may ignore the request or ask for confirmation.
+On macOS, a confirmation dialog can remain open indefinitely, even at the login window.
+The service records the request as submitted and reports the VM as stopped
+when the guest confirms shutdown.
 With
 .Fl -ssh ,
 ask a running macOS guest to execute
@@ -229,7 +235,8 @@ ask a running macOS guest to execute
 over SSH.
 This can prompt for the guest administrator password.
 Both graceful paths wait up to 120 seconds for the service to confirm shutdown.
-A timeout leaves the guest alone.
+A timeout returns an error without escalating to SSH or cutting power.
+The guest can still finish shutting down later.
 .Pp
 .Fl -force
 cuts power immediately and can cause data loss.
@@ -248,6 +255,7 @@ The following options control startup and readiness.
 .Bl -tag -width Ds
 .It Fl -wait
 Wait for the guest SSH greeting after starting or restarting.
+This check alone neither verifies the host key nor authenticates the user.
 .It Fl -timeout Ar seconds
 Set the SSH readiness timeout to an integer from 1 to 86400 seconds
 (default 600).
@@ -353,16 +361,27 @@ Batch operations, timed commands and file transfers require a trusted host
 key and noninteractive SSH authentication.
 The timeout applies per guest and cannot guarantee remote termination.
 JSON captures up to 4 MiB of standard output per VM.
-.It Cm provision Ar name Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
-Wait for SSH and retry installing the public keys saved at creation.
+.It Cm provision Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
+Wait for SSH on a running macOS VM and install public keys for its configured user.
+Repeat
+.Fl -ssh-key
+to install multiple keys.
+With no files, retry the keys saved at creation.
+Supplying files adds only those keys to the guest and leaves the saved list unchanged.
+Use a trusted network because provisioning accepts a new host key on first contact.
 Supply the existing guest password interactively or on one line
 with
 .Fl -password-stdin .
 .It Cm account add Ar name Fl -user Ar user Fl -password-stdin
 Create a standard account in a running macOS guest.
+The guest's Remote Login policy controls whether this user can sign in over SSH.
+This command leaves that policy unchanged.
 Supply the guest administrator password on the first input line and the
 new user's password on the second.
 Requires a trusted guest host key and working public-key login.
+The guest must support sudo validation over standard input and cache
+authorization for the duration of the command.
+Spook invalidates the session's sudo credentials on exit.
 Choose an unused username of up to 31 characters using the naming rules above.
 The name
 .Cm root
@@ -410,7 +429,22 @@ It accepts the first host key for the VM's unique alias and rejects
 changed keys.
 Use this feature on a trusted network.
 Keep the corresponding private key available to OpenSSH or an SSH agent.
-Automated password prompts assume English guest prompts.
+OpenSSH invokes
+.Nm
+through
+.Ev SSH_ASKPASS
+for the first login.
+A private pipe supplies the password.
+The remote key installation command receives no password on standard input.
+.Pp
+Spook uses the OpenSSH
+.Cm HostKeyAlias
+option to identify a VM independently of its IP address.
+Trusting the IP address alone does not establish trust for the VM alias.
+If a VM was created without a key, use
+.Cm spook provision Ar name Fl -ssh-key Ar file
+with the current guest password.
+If a known key changes, verify the guest identity before proceeding.
 .Sh CONFIGURATION
 .Bl -tag -width Ds
 .It Cm config list
@@ -495,13 +529,13 @@ spook exec --all --timeout 30 -- uname -s
 spook cp ./build.sh builder:/tmp/build.sh
 .Ed
 .Pp
-Create a Mac, wait for SSH, check the guest OS and shut down cleanly.
+Create a Mac, wait for SSH, check the guest OS and request a native shutdown.
 .Bd -literal -offset indent
 spook create dev
 spook run dev --wait
 spook ps
 spook exec dev -- sw_vers
-spook stop dev --ssh
+spook stop dev
 .Ed
 .Pp
 Start an unattended build guest with a public key and a local setup script.

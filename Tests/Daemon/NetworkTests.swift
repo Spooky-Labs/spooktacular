@@ -1,37 +1,56 @@
 import Foundation
 import Testing
-import vmnet
 @testable import SpookCore
 
 @Suite("Guest network selection")
 struct NetworkTests {
-    @Test(arguments: [
-        ("192.168/16", "172.30.64"), ("192.168.64/23", "192.168.66"),
-        ("192.168.64.10/32", "192.168.65"), ("default", "192.168.64"),
-        ("0/1", "192.168.64"), ("128/1", "192.168.64")
-    ])
-    func routeOverlap(route: String, subnet: String) throws {
-        #expect(try Network.allocate(excluding: [], destinations: [route]) == subnet)
+    // Darwin omits zero octets from masks and pads each sockaddr to a four-byte boundary.
+    private func message(_ address: [UInt8], mask: [UInt8]? = nil, cached: Bool = false) -> Data {
+        var header = rt_msghdr()
+        header.rtm_version = UInt8(RTM_VERSION)
+        header.rtm_type = UInt8(RTM_GET)
+        header.rtm_addrs = RTA_DST | RTA_GATEWAY
+        if cached { header.rtm_flags |= RTF_WASCLONED }
+        var addresses: [UInt8] = [16, UInt8(AF_INET), 0, 0] + address + Array(repeating: 0, count: 8)
+        addresses += [6, UInt8(AF_LINK), 0, 0, 0, 0, 0, 0]
+        if let mask {
+            header.rtm_addrs |= RTA_NETMASK
+            addresses += [mask.isEmpty ? 0 : UInt8(4 + mask.count), 0, 0, 0] + mask
+            while addresses.count % 4 != 0 { addresses.append(0) }
+        } else {
+            header.rtm_flags |= RTF_HOST
+        }
+        header.rtm_msglen = UInt16(MemoryLayout<rt_msghdr>.size + addresses.count)
+        return withUnsafeBytes(of: header) { Data($0) } + Data(addresses)
     }
 
-    @Test func retriesOnlyConflicts() throws {
-        var machine = sample()
-        var attempts = [String]()
-        let selected = try Network.reserve(&machine, excluding: ["192.168.65"], destinations: []) { vm in
-            attempts.append(vm.subnet)
-            if attempts.count == 1 {
-                throw Network.ReservationFailure(subnet: vm.subnet, code: vmnet_return_t.VMNET_FAILURE.rawValue)
-            }
-            return vm.subnet
-        }
-        #expect(attempts == ["192.168.64", "192.168.66"])
-        #expect(selected == machine.subnet)
-        #expect(throws: Failure.self) {
-            try Network.reserve(&machine, excluding: [], destinations: []) { _ -> Bool in throw Failure("bad configuration") }
-        }
-        #expect(machine.subnet == selected)
-        #expect(throws: Failure.self) {
-            try Network.allocate(excluding: [], destinations: ["192.168/16", "172.30/16", "10/8"])
+    @Test func handlesVPNRoutesAndExplicitHosts() throws {
+        let dump = message([192,168,64,0], mask: [255,255,254]) + message([192,168,66,10])
+        let routes = try Network.decodeRoutes(dump)
+        #expect(try Network.allocate(excluding: [], destinations: routes) == "192.168.67")
+        #expect(try Network.allocate(excluding: ["192.168.67"], destinations: routes) == "192.168.68")
+    }
+
+    @Test func excludesDefaultsAndCachedRoutes() throws {
+        let dump = message([0,0,0,0], mask: []) + message([0,0,0,0], mask: [128])
+            + message([128,0,0,0], mask: [128]) + message([192,168,64,11], cached: true)
+        #expect(try Network.decodeRoutes(dump).isEmpty)
+    }
+
+    @Test func skipsOverlappingPools() throws {
+        let routes = try Network.decodeRoutes(message([192,168,0,0], mask: [255,255]))
+        #expect(try Network.allocate(excluding: [], destinations: routes) == "172.30.64")
+        let other = message([172,30,0,0], mask: [255,255]) + message([10,0,0,0], mask: [255])
+        let all = try routes + Network.decodeRoutes(other)
+        #expect(throws: Failure.self) { try Network.allocate(excluding: [], destinations: all) }
+    }
+
+    @Test func rejectsPartialOrMalformedMessages() {
+        let valid = message([192,168,64,0], mask: [255,255,255])
+        var badAddress = valid
+        badAddress[MemoryLayout<rt_msghdr>.size] = 255
+        for dump in [valid.dropLast(), valid + valid.dropLast(), Data(count: MemoryLayout<rt_msghdr>.size), badAddress] {
+            #expect(throws: Failure.self) { try Network.decodeRoutes(dump) }
         }
     }
 }

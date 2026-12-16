@@ -3,13 +3,11 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 [[ $3 == / && $(uname -m) == arm64 && $(sw_vers -productVersion | cut -d. -f1) -ge 27 ]] ||
     { echo "Spooktacular requires the startup disk of an Apple silicon Mac running macOS 27 or later." >&2; exit 1; }
-helper=/Library/PrivilegedHelperTools/com.spooktacular.app.service
 if pkgutil --pkg-info com.spooktacular.app.pkg >/dev/null 2>&1; then
-    [[ -f $helper && ! -L $helper && $(stat -f '%u:%Lp' "$helper") == 0:755 ]] || exit 1
-    "$helper" detach
+    /bin/bash "$(dirname "$0")/service-control" detach
 else
     for path in /Applications/Spooktacular.app /usr/local/bin/spook /usr/local/share/man/man1/spook.1 \
-        "$helper" /Library/LaunchDaemons/com.spooktacular.app.daemon.plist; do
+        /Library/PrivilegedHelperTools/com.spooktacular.app.service /Library/LaunchDaemons/com.spooktacular.app.daemon.plist; do
         if [[ -e $path || -L $path ]]; then
             echo "Refusing to overwrite $path. Check for an existing manual installation." >&2
             exit 1

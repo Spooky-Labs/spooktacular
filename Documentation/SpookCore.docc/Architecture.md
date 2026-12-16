@@ -1,0 +1,35 @@
+# Follow a command from the shell to a VM
+
+Trace how two signed processes share a versioned protocol while the service retains ownership of live guests.
+
+## Overview
+
+@Image(source: "Control.png", alt: "The spook client sends a signed XPC request to spookd. The daemon uses Virtualization for guest control. OpenSSH connects from the host directly to the guest over vmnet.")
+
+### 1. Parse the command
+
+For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:)``.
+
+### 2. Cross the process boundary
+
+The CLI opens the launchd Mach service and requires the daemon's signing identity. ``Service`` checks the effective user ID, sets the client signing requirement, and exports ``SpookService``. One encoded request produces one encoded ``Response``. Large input images cross as open file handles.
+
+``Service/perform(_:image:reply:)`` decodes the message and hands it to ``Manager/handle(_:image:)`` on the main actor. The CLI can exit after a successful start because the daemon retains the running VM.
+
+### 3. Build the hardware
+
+``Hardware/makeVM(_:)`` combines platform identity, storage, and networking. Each machine has a dedicated shared-mode vmnet network with a DHCP reservation.
+
+With the [default vmnet configuration](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_create(_:_:)), the system chooses a private /24. The host can read the subnet after creating the network. Spooktacular needs the guest’s address earlier to [reserve it for the guest’s MAC address](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_add_dhcp_reservation(_:_:_:)) and keep `spook ip` stable across starts.
+
+When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes through Darwin’s `sysctl` API. The allocator skips overlapping destinations, including VPN routes, and subnets assigned to stopped guests. For example, on `192.168.64.0/24`, the service gives vmnet the host gateway `192.168.64.1` and reserves `192.168.64.10` for the guest. If vmnet refuses the network, check the reported prefix, the vmnet entitlement and competing networks.
+
+> Important: Separate network reservations are not a firewall. Verify the host routing and filtering policy before running mutually untrusted guests.
+
+### 4. Observe the guest
+
+A successful launch allows the CLI to start probing for a greeting. SSH connections originate on the host and use the guest's reserved address. They bypass the XPC service. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
+
+### 5. Verify a change
+
+Change the argument declarations and their documentation together. Use the Swift Testing fixtures to exercise the CLI and an anonymous XPC listener. Run `swift test` and `bundle exec fastlane mac docc` from the checkout. Reserve live tests for disposable guests on a signed installation.

@@ -77,11 +77,11 @@ spook run dev --wait
 spook ps
 ```
 
-`--wait` waits for the SSH port to respond. Omit it to get your prompt back as soon as the VM starts. Look for `dev` in the list of running VMs. This example also shows a second guest named `build`.
+`--wait` waits for an SSH greeting from the guest. Omit it to get your prompt back as soon as the VM starts. Look for `dev` in the list of running VMs. This example also shows a second guest named `build`.
 
 [![spook ps lists build and dev as running on separate subnets, each with four CPUs and 8 GiB of memory.](docs/assets/terminal.svg)](https://spooky-labs.github.io/spooktacular/#demo)
 
-**3. Connect from any terminal on the host.** Verify the guest’s SSH host key on your first connection. Run one command to check the guest’s macOS version, then open a shell.
+**3. Connect from any terminal on the host.** Verify the guest’s SSH host key on your first connection. For unattended access, [provision an SSH key](#workflows) before running commands in CI. Run one command to check the guest’s macOS version, then open a shell.
 
 ```sh
 spook exec dev -- sw_vers
@@ -147,7 +147,9 @@ security find-generic-password -s spook-builder -w | \
 
 `--setup` waits for SSH and runs the script as the guest user with `/bin/sh -se`. It runs only when requested. A failed script leaves the VM running. If key installation timed out, check `spook wait builder --timeout 1800` and pipe the same password to `spook provision builder --password-stdin`.
 
-To add a standard account, pipe two lines to `spook account add builder --user tester --password-stdin`. Supply the guest administrator’s password first and the new password second. This requires a trusted host key and working public-key login. Provisioning prompts assume English macOS.
+To add a standard account, pipe two lines to `spook account add builder --user tester --password-stdin`. Supply the guest administrator’s password first and the new password second. This requires a trusted host key and working public-key login.
+
+For an existing guest without a saved public key, run `spook provision builder --ssh-key ~/.ssh/id_ed25519.pub` on a trusted network. Supply the current guest password interactively or use `--password-stdin`. OpenSSH uses `SSH_ASKPASS` to receive the password over a private pipe. For headless builds, leave graphical auto-login off. Setup Assistant can still appear on the guest console even when SSH works.
 
 </details>
 
@@ -232,9 +234,9 @@ Spooky Labs maintains Spooktacular. For community help, check the [troubleshooti
 
 [Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml) · [Report a vulnerability privately](SECURITY.md)
 
-## Live monitoring and automation · unreleased
+## Live monitoring and automation
 
-These commands need the development CLI and service. The development version also waits for an SSH greeting before reporting the guest ready with `--wait`. The published 0.2.0 package still shows a single snapshot with `spook ps`.
+In 0.3.0, `spook ps` still prints one snapshot by default. Use `--watch` to follow changes or `spook top` for an interactive view.
 
 ```sh
 spook top                             # Select a VM with the arrow keys
@@ -249,6 +251,8 @@ Use `spook create --interactive` for guided setup or save defaults with `spook c
 See the [command reference](docs/commands.md) and [manual](docs/spook.1) for file transfers, batch execution, storage, shell completion and exit codes.
 
 ## 📋 Changelog
+
+[v0.3.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.3.0) adds live monitoring, SSH key provisioning for existing guests, shell completions and [DocC guides](Documentation/README.md).
 
 [v0.2.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.2.0) added the Homebrew installer, unattended provisioning, templates, snapshots, terminal colors and `man spook`. See [all release notes](https://github.com/Spooky-Labs/spooktacular/releases) for the full history or [the roadmap](ROADMAP.md) for planned work.
 

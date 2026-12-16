@@ -1,10 +1,12 @@
 import Foundation
 
 // Restore the original tty before SSH takes over the foreground process.
+/// Owns the alternate terminal screen and restores input settings before returning control.
 final class DashboardScreen {
     private var saved = termios()
     private var active = false
 
+    /// Saves the current terminal mode and enables immediate key input.
     init() throws {
         guard tcgetattr(STDIN_FILENO, &saved) == 0 else { throw Failure("Cannot read terminal settings.") }
         var mode = saved
@@ -14,7 +16,9 @@ final class DashboardScreen {
         draw("\u{1b}[?1049h\u{1b}[?25l")
     }
 
+    /// Writes a prepared frame directly to standard output.
     func draw(_ text: String) { FileHandle.standardOutput.write(Data(text.utf8)) }
+    /// Restores the saved terminal state, cursor, and original screen once.
     func close() {
         guard active else { return }
         active = false
@@ -23,6 +27,7 @@ final class DashboardScreen {
     }
     deinit { close() }
 
+    /// Reads one available keystroke without waiting, or returns nil when idle.
     func key() throws -> UInt8? {
         var fd = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
         guard poll(&fd, 1, 0) > 0 else { return nil }
@@ -52,10 +57,12 @@ private actor SelectedUsage {
 }
 
 extension CLI {
+    /// Whether the terminal can display an interactive screen.
     var interactiveScreen: Bool {
         colors.stdoutTTY && colors.environment["TERM"] != "dumb" && !asJSON
     }
 
+    /// Lays out a bounded dashboard frame from an inventory snapshot and the current selection.
     func dashboardRows(_ rows: [Status], selected: Int, width: Int, height: Int, notice: String) -> [String] {
         let active = rows.filter { $0.machine.guest == .macos && $0.state != "stopped" }.count
         let host = ProcessInfo.processInfo
@@ -85,6 +92,7 @@ extension CLI {
         return lines.prefix(height).map { String($0.prefix(max(1,width-1))) }
     }
 
+    /// Displays an interactive inventory and handles selection, SSH, pause, resume, and shutdown requests.
     func dashboard(interval: Double, guest: Bool = false) async throws {
         guard interactiveScreen, !noInput, isatty(STDIN_FILENO) == 1 else {
             return try listMachines(network: false, all: true)

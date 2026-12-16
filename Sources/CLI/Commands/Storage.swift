@@ -2,6 +2,7 @@ import Foundation
 import ArgumentParser
 
 extension CLI {
+    /// Maps image, snapshot, template, and disk usage commands to service operations.
     func manageStorage(_ action: any ParsableCommand) throws {
         var request: Request
         switch action {
@@ -42,6 +43,7 @@ extension CLI {
         } else { try result(response.message) }
     }
 
+    /// Tracks an installation or image pull with a job identifier and clears its progress display on exit.
     func install(_ request: Request, image: FileHandle? = nil) throws {
         if dryRun { return try result("Would fetch the latest compatible restore image.") }
         var job = request
@@ -56,6 +58,7 @@ extension CLI {
     }
 }
 
+/// Formats a byte count using binary size units for terminal output.
 func formatSize(_ size: UInt64) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .binary)
 }

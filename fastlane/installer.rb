@@ -3,12 +3,12 @@ require "tmpdir"
 require "fileutils"
 
 # Build an unsigned test product or a signed release from the same payload.
-# The app is already sealed. Installer resources and scripts stay outside it.
+# The app is already sealed. Installer hooks run from the package's Scripts directory.
 module SpookInstaller
   TEAM = "4AM5US9G8B"
   RECEIPT = "com.spooktacular.app.pkg"
-  HELPER = "Library/PrivilegedHelperTools/com.spooktacular.app.service"
   APP = "Applications/Spooktacular.app"
+  CONTROL = "#{APP}/Contents/Resources/service-control"
   MANUAL = "usr/local/share/man/man1/spook.1"
   CLIENT = "usr/local/bin/spook"
   COMPONENT = "SpooktacularComponent.pkg"
@@ -29,18 +29,27 @@ module SpookInstaller
     path = "#{work}/Spooktacular-#{version}-macos-arm64.pkg"
     FileUtils.mkdir_p("#{payload}/Applications")
     run.call("ditto", app, "#{payload}/#{APP}")
-    { CLIENT => "#{app}/Contents/Helpers/spook", HELPER => "#{root}/Service/service-control",
+    # pkgbuild assigns root ownership. The unprivileged daemon still needs its embedded profile.
+    profile = "#{payload}/#{APP}/Contents/embedded.provisionprofile"
+    if File.exist?(profile)
+      raise "Unexpected profile link" if File.symlink?(profile)
+      FileUtils.chmod(0o644, profile)
+    end
+    { CLIENT => "#{app}/Contents/Helpers/spook",
       MANUAL => "#{root}/docs/spook.1" }.each do |dest, src|
       FileUtils.mkdir_p(File.dirname("#{payload}/#{dest}"))
       FileUtils.install(src, "#{payload}/#{dest}", mode: dest == MANUAL ? 0o644 : 0o755)
     end
     FileUtils.cp_r("#{root}/Service/resources", "#{work}/resources")
+    # Upgrades use this package's maintenance code, even on a host with an older installation.
+    FileUtils.cp_r("#{root}/Service/package", "#{work}/scripts")
+    FileUtils.install("#{payload}/#{CONTROL}", "#{work}/scripts/service-control", mode: 0o644)
     FileUtils.cp("#{root}/LICENSE", "#{work}/resources/License.txt")
     dist = File.read("#{root}/Service/Distribution.xml").gsub("VERSION_NUMBER", version)
     File.write("#{work}/Distribution.xml", dist)
     run.call("pkgbuild", "--root", payload, "--identifier", RECEIPT, "--version", version,
              "--install-location", "/", "--ownership", "recommended",
-             "--scripts", "#{root}/Service/package", "#{work}/#{COMPONENT}")
+             "--scripts", "#{work}/scripts", "#{work}/#{COMPONENT}")
     signing = signed ? ["--sign", identity(keychain), "--timestamp"] : []
     signing.concat(["--keychain", keychain]) if signed && keychain
     run.call("productbuild", "--distribution", "#{work}/Distribution.xml", "--resources", "#{work}/resources",
@@ -63,9 +72,18 @@ module SpookInstaller
       info = File.read("#{component}/PackageInfo")
       raise "Unexpected receipt" unless info.include?(%(identifier="#{RECEIPT}")) && info.include?(%(version="#{version}"))
       payload = "#{component}/Payload"
+      profile = "#{payload}/#{APP}/Contents/embedded.provisionprofile"
+      if File.exist?(profile) || signed
+        raise "Expected a readable embedded profile" unless File.file?(profile) && !File.symlink?(profile) &&
+                                                           (File.stat(profile).mode & 0o777) == 0o644
+      end
       run.call("cmp", "#{payload}/#{CLIENT}", "#{payload}/#{APP}/Contents/Helpers/spook")
       run.call("cmp", "#{payload}/#{MANUAL}", "#{root}/docs/spook.1")
-      run.call("cmp", "#{payload}/#{HELPER}", "#{root}/Service/service-control")
+      control = "#{payload}/#{CONTROL}"
+      raise "Expected a non-executable service resource" unless File.file?(control) && !File.symlink?(control) && !File.executable?(control)
+      raise "Unexpected standalone script" if File.exist?("#{payload}/Library/PrivilegedHelperTools/com.spooktacular.app.service")
+      run.call("cmp", control, "#{root}/Service/service-control")
+      run.call("cmp", control, "#{component}/Scripts/service-control")
       %w[preinstall postinstall].each do |script|
         run.call("cmp", "#{component}/Scripts/#{script}", "#{root}/Service/package/#{script}")
       end

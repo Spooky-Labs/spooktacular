@@ -24,12 +24,31 @@ private final class Pending: @unchecked Sendable {
     }
 }
 
+/// Sends a request to the privileged Mach service after setting the daemon signing requirement.
+///
+/// - Parameters:
+///   - request: The operation to encode.
+///   - image: An optional open image handle to pass over XPC.
+///   - timeout: An absolute deadline, or nil for the command's default.
+/// - Returns: A decoded reply without a service error.
+/// - Throws: An error if the connection, operation, or decoding fails.
 func sendRequest(_ request: Request, image: FileHandle?, timeout: DispatchTime? = nil) throws -> Response {
     let connection = NSXPCConnection(machServiceName: serviceName, options: .privileged)
     connection.setCodeSigningRequirement(requirement("com.spooktacular.app"))
     return try exchange(request, image: image, over: connection, timeout: timeout)
 }
 
+/// Performs a blocking exchange over a single-use XPC connection.
+///
+/// The connection is invalidated on return. Do not call this on the service's main actor. A client timeout does not cancel an operation already in progress.
+///
+/// - Parameters:
+///   - request: The operation to deliver.
+///   - image: A file handle for disk import, if needed.
+///   - connection: A configured connection that this call resumes and owns.
+///   - timeout: An absolute deadline. Installation and capture operations can wait indefinitely by default.
+/// - Returns: The decoded service response.
+/// - Throws: A transport, timeout, decoding, or service error.
 func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConnection,
               timeout: DispatchTime? = nil) throws -> Response {
     let data = try JSONEncoder().encode(request)

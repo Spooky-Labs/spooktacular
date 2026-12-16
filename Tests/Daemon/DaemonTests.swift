@@ -6,6 +6,10 @@ import Virtualization
 @MainActor
 private final class Runtime: GuestRuntime {
     var state = VZVirtualMachine.State.stopped
+    var canPause: Bool { state == .running }
+    var canResume: Bool { state == .paused }
+    var canRequestStop: Bool { state == .running }
+    var canStop: Bool { state == .running || state == .paused }
     var setup: VZMacGuestProvisioningOptions?
     var stopRequested = false
     var failBoot = false
@@ -42,6 +46,7 @@ private final class Host {
     let endpoint: Endpoint
     let listener = NSXPCListener.anonymous()
     let runtime: Runtime
+    let manager: Manager
 
     init(_ machines: [Machine] = [sample()]) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("spook-tests-\(UUID())")
@@ -55,7 +60,7 @@ private final class Host {
         }
         let runtime = Runtime()
         self.runtime = runtime
-        let manager = try Manager(root: root, makeGuest: { _, vm in
+        manager = try Manager(root: root, makeGuest: { _, vm in
             vm.name == "dev" ? runtime : Runtime()
         }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] })
         endpoint = Endpoint(manager)
@@ -153,6 +158,50 @@ struct DaemonTests {
         #expect(try await h.status("alpha").state == "stopped")
     }
 
+    @Test func respectsRuntimeCapabilities() async throws {
+        let host = try Host()
+        try await host.call(Request(command: .run, name: "dev"))
+        await #expect(throws: Failure.self) { try await host.call(Request(command: .resume, name: "dev")) }
+        try await host.call(Request(command: .pause, name: "dev"))
+        await #expect(throws: Failure.self) { try await host.call(Request(command: .pause, name: "dev")) }
+        #expect(try await host.status().state == "paused")
+    }
+
+    @Test func rejectsInvalidResourcesBeforeImageFetch() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try Manager(root: root, fetchImage: { _ in
+            Issue.record("Invalid resources must fail before fetching an IPSW.")
+            throw Failure("Unexpected image request.")
+        })
+        let limits = VZVirtualMachineConfiguration.self
+        var request = Request(command: .create, name: "dev")
+        request.cpus = limits.maximumAllowedCPUCount + 1
+        await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        request.cpus = nil
+        for bytes in [limits.minimumAllowedMemorySize - 1, 4 * gib + 1, limits.maximumAllowedMemorySize + 1] {
+            request.memory = bytes
+            await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        }
+        #expect(try await manager.handle(Request(command: .ps), image: nil).machines.isEmpty)
+    }
+
+    @Test func networkFailureDoesNotChangeSubnetOrPublishClone() async throws {
+        let host = try Host()
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "base"))
+        var attempts = [String]()
+        let manager = try Manager(root: host.root, makeGuest: { _, machine in
+            attempts.append(machine.subnet)
+            throw Failure("Network reservation failed.")
+        }, routes: { [] })
+        await #expect(throws: Failure.self) {
+            try await manager.handle(Request(command: .create, name: "job", source: "base"), image: nil)
+        }
+        #expect(attempts == ["192.168.65"])
+        #expect(try await manager.handle(Request(command: .ps), image: nil).machines.map(\.machine.name) == ["dev"])
+        #expect(!FileManager.default.fileExists(atPath: host.root.appendingPathComponent("machines/job").path))
+    }
+
     @Test func lifecycle() async throws {
         let h = try Host()
         try await h.call(Request(command: .run, name: "dev"))
@@ -173,6 +222,30 @@ struct DaemonTests {
         #expect(try await h.status().state == "stopped")
         try await h.call(Request(command: .rm, name: "dev", force: true))
         #expect(try await h.call(Request(command: .ps)).machines.isEmpty)
+    }
+
+    @Test func nativeShutdownWaitsForGuest() async throws {
+        let h = try Host()
+        try await h.call(Request(command: .run, name: "dev"))
+        try await h.call(Request(command: .pause, name: "dev"))
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .stop, name: "dev")) }
+        #expect(!h.runtime.stopRequested)
+        #expect(h.runtime.state == .paused)
+        try await h.call(Request(command: .resume, name: "dev"))
+        let reply = try await h.call(Request(command: .stop, name: "dev"))
+        #expect(reply.message.contains("confirmation"))
+        #expect(h.runtime.stopRequested)
+        #expect(try await h.status().state == "running")
+        let pending = try await h.call(Request(command: .events)).events?.last
+        #expect(pending?.action == "stop")
+        #expect(pending?.outcome == "submitted")
+        h.runtime.state = .stopped
+        #expect(try await h.status().state == "stopping")
+        h.manager.guestStopped(h.runtime)
+        #expect(try await h.status().state == "stopped")
+        let final = try await h.call(Request(command: .events)).events?.last
+        #expect(final?.action == "runtime")
+        #expect(final?.outcome == "stopped")
     }
 
     @Test func provisioningAndFailureRecovery() async throws {
@@ -236,6 +309,39 @@ struct DaemonTests {
         #expect(list.machines.map(\.machine.name) == ["dev", "two"])
     }
 
+    @Test func snapshotRestoresFirstBootWithoutChangingIdentity() async throws {
+        let host = try Host([sample(firstBoot: true)])
+        let before = try await host.status().machine
+        try await host.call(Request(command: .snapshotCreate, name: "dev", source: "clean"))
+        try await host.call(Request(command: .run, name: "dev", password: UUID().uuidString))
+        #expect(try await host.status().machine.firstBoot == false)
+        let restore = Request(command: .snapshotRestore, name: "dev", source: "clean", force: true)
+        await #expect(throws: Failure.self) { try await host.call(restore) }
+        try await host.call(Request(command: .stop, name: "dev", force: true))
+        try await host.call(restore)
+        let restored = try await host.status().machine
+        #expect(restored.firstBoot)
+        #expect(restored.hostAlias == before.hostAlias)
+        #expect(restored.ip == before.ip)
+        await #expect(throws: Failure.self) { try await host.call(Request(command: .run, name: "dev")) }
+    }
+
+    @Test func preparedCloneInheritsLoginAndRejectsAccountChanges() async throws {
+        let host = try Host()
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "prepared"))
+        var request = Request(command: .create, name: "job", source: "prepared")
+        request.account = Account(fullName: "Other", remoteLogin: true, autoLogin: false, keys: [])
+        await #expect(throws: Failure.self) { try await host.call(request) }
+        request.account = nil
+        try await host.call(request)
+        let original = try await host.status().machine
+        let clone = try await host.status("job").machine
+        #expect(!clone.firstBoot)
+        #expect(clone.user == original.user)
+        #expect(clone.hostAlias != original.hostAlias)
+        #expect(clone.ip != original.ip)
+    }
+
     @Test func fileHandleAcrossXPC() async throws {
         let h = try Host([])
         let url = try temporaryFile(String(repeating: "a", count: 4096))
@@ -253,6 +359,16 @@ struct DaemonTests {
         let h = try Host([sample("one"), sample("two"), sample("three")])
         try await h.call(Request(command: .run, name: "one"))
         try await h.call(Request(command: .run, name: "two"))
+        try await h.call(Request(command: .pause, name: "two"))
+        let disk = try temporaryFile(String(repeating: "a", count: 4096))
+        defer { try? FileManager.default.removeItem(at: disk) }
+        for name in ["linux1", "linux2", "linux3"] {
+            let image = try FileHandle(forReadingFrom: disk)
+            defer { try? image.close() }
+            try await h.call(Request(command: .create, name: name, guest: .linux), image: image)
+            try await h.call(Request(command: .run, name: name))
+            #expect(try await h.status(name).state == "running")
+        }
         await #expect(throws: Failure.self) { try await h.call(Request(command: .run, name: "three")) }
         try await h.call(Request(command: .stop, name: "two", force: true))
         try await h.call(Request(command: .run, name: "three"))
@@ -309,6 +425,33 @@ extension DaemonTests {
         try await host.call(Request(command:.stop, name:"dev", force:true))
     }
 
+    @Test func reopenPrivateLibraryAndRejectVolumeChanges() async throws {
+        let host = try Host([])
+        let directory = host.root.resolvingSymlinksInPath().appendingPathComponent("private", isDirectory: true)
+        let marker = host.root.appendingPathComponent("storage.json")
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let location = try LibraryLocation.validated(directory)
+        try JSONEncoder().encode(location).write(to: marker)
+        let reopened = try Manager(root: host.root)
+        let info = try await reopened.handle(Request(command: .info), image: nil)
+        #expect(info.storagePath == directory.path)
+        let link = host.root.appendingPathComponent("link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: directory)
+        #expect(throws: Failure.self) { try LibraryLocation.validated(link) }
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        await #expect(throws: Failure.self) { try await reopened.handle(Request(command: .ps), image: nil) }
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        let changed = LibraryLocation(url: directory, volume: UUID().uuidString)
+        try JSONEncoder().encode(changed).write(to: marker)
+        #expect(throws: Failure.self) { try Manager(root: host.root) }
+        try JSONEncoder().encode(location).write(to: marker)
+        _ = try await reopened.handle(Request(command: .storage), image: nil)
+        #expect(!fm.fileExists(atPath: marker.path))
+        let defaults = try await reopened.handle(Request(command: .info), image: nil)
+        #expect(defaults.storagePath == host.root.path)
+    }
+
     @Test func storageSafety() async throws {
         let host = try Host()
         let fm = FileManager.default
@@ -330,6 +473,11 @@ extension DaemonTests {
         #expect(fm.fileExists(atPath: dir.appendingPathComponent("macOS-9.ipsw").path))
         try await host.call(Request(command:.prune,force:true))
         #expect(!fm.fileExists(atPath: dir.appendingPathComponent("macOS-9.ipsw").path))
+        let name = "macOS-10.ipsw"
+        await #expect(throws: Failure.self) { try await host.call(Request(command: .imageRemove, name: name)) }
+        #expect(fm.fileExists(atPath: dir.appendingPathComponent(name).path))
+        try await host.call(Request(command: .imageRemove, name: name, force: true))
+        #expect(try await host.call(Request(command: .images)).files?.isEmpty == true)
         #expect(fm.fileExists(atPath: other.path))
         #expect(try await host.call(Request(command:.ps)).machines.count == 1)
     }

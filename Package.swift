@@ -26,7 +26,7 @@ let package = Package(
                 .product(name: "SystemPackage", package: "swift-system"),
             ],
             path: "Sources",
-            exclude: ["CLI/main.swift", "Daemon/main.swift"]
+            exclude: ["CLI/main.swift", "Daemon/main.swift", "Daemon/Spooktacular.icon"]
         ),
         .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests")
     ],

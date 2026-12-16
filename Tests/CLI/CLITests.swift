@@ -11,6 +11,7 @@ private final class Terminal {
     var output = [String]()
     var events = [String]()
     var input = [String]()
+    var installedKeys = [String]()
     var image: Data?
 
     func run(_ arguments: [String]) throws {
@@ -38,8 +39,9 @@ private final class Terminal {
         cli.setupScript = { file, _ in
             self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
         }
-        cli.authorize = { machine, secret in
+        cli.authorize = { machine, keys, secret in
             #expect(secret == "first")
+            self.installedKeys = keys
             self.events.append("keys \(machine.user)")
         }
         cli.createAccount = { _, user, admin, password in
@@ -243,12 +245,92 @@ struct CLITests {
         #expect(t.input.isEmpty)
     }
 
+    @Test func provisionAfterPasswordOnlyBoot() throws {
+        let t = Terminal()
+        t.vm.firstBoot = true
+        t.input = ["first", "first"]
+        try t.run(["run", "dev", "--password-stdin", "--wait"])
+        #expect(t.events == ["probe 192.168.64.10"])
+        #expect(t.output.joined().contains("spook provision dev --ssh-key"))
+        t.vm.firstBoot = false
+        t.requests = []
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        let pub = try temporaryFile(key + " test\n")
+        defer { try? FileManager.default.removeItem(at: pub) }
+        try t.run(["provision", "dev", "--ssh-key", pub.path, "--password-stdin", "--no-input"])
+        #expect(t.installedKeys == [key])
+        #expect(t.input.isEmpty)
+        #expect(t.requests.allSatisfy { $0.command == .inspect && $0.password == nil })
+        #expect(!t.output.joined().contains(key))
+        #expect(t.vm.account == nil)
+        t.vm.account = Account(remoteLogin: true, autoLogin: false, keys: ["saved"])
+        t.input = ["first", "first"]
+        try t.run(["provision", "dev", "--ssh-key", pub.path, "--ssh-key", pub.path, "--password-stdin"])
+        #expect(t.installedKeys == [key, key])
+        try t.run(["provision", "dev", "--password-stdin"])
+        #expect(t.installedKeys == ["saved"])
+    }
+
+    @Test func provisionRejectsInvalidInputsBeforeReadingPassword() throws {
+        let t = Terminal()
+        t.input = ["first"]
+        let invalid = try temporaryFile("invalid")
+        defer { try? FileManager.default.removeItem(at: invalid) }
+        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--password-stdin"]) }
+        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--ssh-key", invalid.path, "--password-stdin"]) }
+        t.vm.account = Account(remoteLogin: false, autoLogin: false, keys: ["public"])
+        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--password-stdin"]) }
+        #expect(t.input == ["first"])
+        #expect(t.events.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func provisioningStopsIfGuestWasReplaced(duringPrompt: Bool) throws {
+        var cli = CLI()
+        var guest = sample()
+        guest.account = Account(remoteLogin: true, autoLogin: false, keys: ["public"])
+        cli.transport = { _, _ in
+            if !duringPrompt { guest.instanceID = UUID() }
+            return Response(machines: [Status(machine: guest, state: "running")])
+        }
+        cli.sshReady = { _, _ in
+            #expect(duringPrompt)
+            return true
+        }
+        cli.readPassword = { _ in
+            #expect(duringPrompt)
+            guest.instanceID = UUID()
+            return "first"
+        }
+        cli.authorize = { _, _, _ in Issue.record("Provisioned a replaced VM") }
+        #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
+    }
+
     @Test func sshAndReadiness() throws {
         let t = Terminal()
         try t.run(["wait", "dev", "--timeout", "2"])
         try t.run(["ssh", "dev"])
         try t.run(["exec", "dev", "--", "printf", "a b", "--wait", "it's me"])
         #expect(t.events == ["probe 192.168.64.10", "ssh builder ", "ssh builder printf|a b|--wait|it's me"])
+    }
+
+    @Test func nativeShutdownTimeoutDoesNotEscalate() throws {
+        var cli = CLI()
+        cli.asJSON = true
+        var requests = [Request]()
+        cli.transport = { request, _ in
+            requests.append(request)
+            return Response(machines: [Status(machine: sample(), state: "running")])
+        }
+        cli.connect = { _, _, _ in Issue.record("Unexpected SSH connection") }
+        do {
+            try cli.shutdown("dev", force: false, viaSSH: false, timeout: 0)
+            Issue.record("Unexpected shutdown success")
+        } catch let error as Failure {
+            #expect(error.localizedDescription.contains("confirmation dialog"))
+        }
+        #expect(requests.map(\.command) == [.stop, .ps])
+        #expect(!requests.contains { $0.force })
     }
 
     @Test(arguments: ["stop", "stop --ssh", "restart", "restart --ssh", "restart --force"])

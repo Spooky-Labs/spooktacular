@@ -2,22 +2,39 @@ import Foundation
 import Subprocess
 import System
 
+/// The outcome of one noninteractive guest command or file transfer.
 struct RemoteResult: Codable, Sendable {
+    /// The machine that received the operation.
     let machine: String
+    /// The exit status, or 128 plus the terminating signal.
     let exitCode: Int32
+    /// Captured standard output when requested.
     let stdout: String?
 }
 
+/// Shared OpenSSH argument construction, quoting, and bounded subprocess execution.
 enum Remote {
+    /// Builds batch options that require an already trusted per-VM host key and a short connection timeout.
     static func arguments(_ machine: Machine) -> [String] {
         ["-o","HostKeyAlias=\(machine.hostAlias)", "-o","BatchMode=yes",
          "-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=10"]
     }
 
+    /// Quotes each argument as a literal shell word before joining the remote command.
     static func shell(_ words: [String]) -> String {
         words.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
     }
 
+    /// Runs a local subprocess for the selected guest, optionally racing a deadline.
+    ///
+    /// - Parameters:
+    ///   - machine: The guest associated with the result.
+    ///   - executable: The local executable path.
+    ///   - args: Arguments passed directly to the process.
+    ///   - timeout: A per-process limit in seconds, or nil to wait for completion.
+    ///   - capture: Whether to capture up to 4 MiB of standard output instead of streaming it.
+    /// - Returns: The process exit code and any captured output.
+    /// - Throws: A launch or capture error, or a timeout with code 124. A remote process can outlive the local timeout.
     static func run(_ machine: Machine, executable: String, args: [String],
                     timeout: Int?, capture: Bool) async throws -> RemoteResult {
         try await withThrowingTaskGroup(of: RemoteResult.self) { group in
@@ -55,12 +72,14 @@ enum Remote {
         }
     }
 
+    /// Executes one prepared command over noninteractive SSH without a pseudo-terminal.
     static func ssh(_ machine: Machine, command: String, timeout: Int?, capture: Bool) async throws -> RemoteResult {
         try await run(machine, executable: "/usr/bin/ssh",
                       args: arguments(machine) + ["-T", "\(machine.user)@\(machine.ip)", command],
                       timeout: timeout, capture: capture)
     }
 
+    /// Splits a valid VM name and path at the first colon, returning nil for a local operand.
     static func endpoint(_ value: String) -> (name: String, path: String)? {
         guard let colon = value.firstIndex(of: ":") else { return nil }
         let name = String(value[..<colon])
@@ -70,6 +89,7 @@ enum Remote {
 }
 
 extension CLI {
+    /// Runs a command sequentially on the selected guest or all running guests and reports the first nonzero exit code.
     func executeRemote(_ action: Spook.Exec) async throws {
         let seconds = try action.timeout.map { Int(try settings.timeout($0)) }
         let targets: [Status]
@@ -95,6 +115,7 @@ extension CLI {
         }
     }
 
+    /// Transfers files recursively between one host path and one running guest over authenticated SCP.
     func copyFiles(_ action: Spook.Cp) async throws {
         let from = Remote.endpoint(action.source), to = Remote.endpoint(action.destination)
         guard let endpoint = from ?? to, (from == nil) != (to == nil), !endpoint.path.isEmpty else {

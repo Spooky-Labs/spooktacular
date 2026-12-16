@@ -1,0 +1,69 @@
+@Tutorial(time: 5) {
+    @Intro(title: "Check a virtual Mac before a build") {
+        Use the CLI to separate a host problem from a guest login problem. Start on a Mac with Spooktacular installed. For the final section, use a running guest you own with an authorized SSH key.
+
+        @Image(source: "terminal.svg", alt: "Example terminal showing two running macOS guests.")
+    }
+    @Section(title: "Check the host") {
+        @ContentAndMedia {
+            Run these commands in a host shell. On an EC2 Mac, that means a shell on the instance, before opening a session inside a VM.
+
+            @Image(source: "Control.png", alt: "The local client talks to spookd over XPC. The daemon owns the guest.")
+        }
+        @Steps {
+            @Step {
+                Check the version and service. If the daemon is unavailable, verify that you are the operator selected during installation.
+
+                @Code(name: "Host checks", file: "Host.sh")
+            }
+            @Step {
+                Run the diagnostic checks and include stopped machines in the inventory. If it is empty, follow <doc:GettingStarted> before continuing.
+
+                @Code(name: "Host checks", file: "Inventory.sh", previousFile: "Host.sh")
+            }
+        }
+    }
+    @Section(title: "Verify guest access") {
+        @ContentAndMedia {
+            Replace `dev` with the name of a running machine. A valid greeting and a successful guest command answer different questions.
+
+            @Image(source: "Access.png", alt: "The CLI checks runtime state, the SSH greeting, and authenticated access separately.")
+        }
+        @Steps {
+            @Step {
+                Inspect the state and wait up to 60 seconds for an SSH greeting. This step does not add a host key.
+
+                @Code(name: "Guest checks", file: "Wait.sh")
+            }
+            @Step {
+                Run a read-only command in the guest without prompting. Look for a macOS version string. If OpenSSH rejects the connection, use <doc:GuestAccess> to check trust and credentials.
+
+                @Code(name: "Guest checks", file: "Verify.sh", previousFile: "Wait.sh")
+            }
+        }
+    }
+    @Assessments {
+        @MultipleChoice {
+            What does a successful `spook wait dev` confirm?
+
+            @Choice(isCorrect: false) {
+                The guest has accepted my private key.
+                @Justification {
+                    The readiness probe never attempts authentication. Use a guest command to check login.
+                }
+            }
+            @Choice(isCorrect: true) {
+                The guest sent an SSH identification line.
+                @Justification {
+                    The probe reads a greeting on port 22 without changing host trust.
+                }
+            }
+            @Choice(isCorrect: false) {
+                The guest host key is already trusted.
+                @Justification {
+                    Host key verification happens during an SSH connection after the greeting.
+                }
+            }
+        }
+    }
+}

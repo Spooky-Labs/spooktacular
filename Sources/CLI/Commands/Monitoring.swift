@@ -9,20 +9,32 @@ private actor TickCounter {
     }
 }
 
+/// The host resource and service information returned by the info command.
 struct HostReport: Encodable {
+    /// The host processor count.
     let cores: Int
+    /// Physical memory in bytes.
     let memory: UInt64
+    /// Whether Virtualization reports support on this host.
     let supported: Bool
+    /// The daemon's capability summary.
     let service: String
 }
 
+/// One host diagnostic and the next step when it fails.
 struct Check: Encodable {
+    /// The check's display label.
     let name: String
+    /// Whether the host passed this check.
     let ok: Bool
+    /// Suggested action for a failed check.
     let remedy: String
 }
 
 extension CLI {
+    /// Checks host support, the signed service, entitlements, storage, and SSH availability.
+    ///
+    /// - Throws: A failure with exit code 3 if any reported check fails.
     func doctor() throws {
         let info = ProcessInfo.processInfo
         let service = try? send(Request(command: .info))
@@ -52,11 +64,13 @@ extension CLI {
         if !checks.allSatisfy(\.ok) { throw Failure("Some host checks failed.", code: 3) }
     }
 
+    /// Validates a finite sampling interval from 0.25 to 3,600 seconds.
     func checkInterval(_ seconds: Double) throws {
         guard seconds.isFinite, (0.25...3600).contains(seconds) else { throw Failure("Interval must be 0.25–3600 seconds.", code: 2) }
     }
 
     // Pull the next sample only after the consumer finishes rendering the last one.
+    /// Produces an immediate tick and subsequent samples paced by the consumer until cancellation.
     func ticks(every seconds: Double) -> AsyncStream<Int> {
         let counter = TickCounter()
         return AsyncStream(unfolding: {
@@ -68,6 +82,7 @@ extension CLI {
         })
     }
 
+    /// Refreshes the VM inventory at the specified interval, emitting one array per sample in JSON mode.
     func watch(interval: Double, all: Bool) async throws {
         for await _ in ticks(every: interval) {
             if colors.stdoutTTY && !asJSON && colors.environment["TERM"] != "dumb" { output("\u{1b}[H\u{1b}[2J") }
@@ -76,6 +91,7 @@ extension CLI {
         }
     }
 
+    /// Converts a duration with an s, m, h, or d suffix into seconds.
     static func duration(_ text: String?) throws -> TimeInterval? {
         guard let text else { return nil }
         guard let unit = text.last, let scale = ["s":1,"m":60,"h":3600,"d":86400][String(unit)],
@@ -85,6 +101,7 @@ extension CLI {
         return Double(amount * scale)
     }
 
+    /// Reads the lifecycle journal, filtering by machine and age and deduplicating events when following.
     func history(_ name: String?, since: String?, follow: Bool) async throws {
         let cutoff = try Self.duration(since).map { Date().timeIntervalSinceReferenceDate - $0 } ?? -Double.infinity
         var seen = Set<UUID>()

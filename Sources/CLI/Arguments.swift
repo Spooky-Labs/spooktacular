@@ -1,8 +1,9 @@
 import ArgumentParser
 import Foundation
 
-// Argument Parser owns the command grammar, contextual help and shell completion.
+/// The root command and subcommand tree for the spook executable.
 struct Spook: AsyncParsableCommand {
+    /// The root command's name, version, examples, and registered subcommands.
     static let configuration = CommandConfiguration(
         commandName: "spook",
         abstract: "macOS VMs on Apple Silicon",
@@ -16,346 +17,536 @@ struct Spook: AsyncParsableCommand {
             Ssh.self, Exec.self, Cp.self, Pause.self, Resume.self,
             Stop.self, Rm.self, Logs.self, Events.self,
         ])
+    /// Flags shared by all command groups.
     @OptionGroup var options: CommonOptions
 }
 
+/// Output, interactivity, and preview settings shared across commands.
 struct CommonOptions: ParsableArguments {
+    /// The ANSI output policy for this invocation.
     @Option(help: "auto, always or never.") var color: ColorMode = .auto
+    /// Machine-readable results.
     @Flag(help: "Machine-readable results.") var json = false
+    /// Suppress progress and success messages.
     @Flag(name: .shortAndLong, help: "Suppress progress and success messages.") var quiet = false
+    /// Show request diagnostics on stderr.
     @Flag(name: .shortAndLong, help: "Show request diagnostics on stderr.") var verbose = false
+    /// Never ask for interactive input.
     @Flag(help: "Never ask for interactive input.") var noInput = false
+    /// Preview a change without applying it.
     @Flag(help: "Preview a change without applying it.") var dryRun = false
 }
 
 extension ColorMode: ExpressibleByArgument {}
 
 extension Spook {
+    /// Show host capabilities and the service status.
     struct Info: ParsableCommand {
+        /// Parser settings and help for the `info` command.
         static let configuration = CommandConfiguration(
             commandName: "info", abstract: "Show host capabilities and the service status.")
     }
 
+    /// Diagnose the host, service, entitlements and storage.
     struct Doctor: ParsableCommand {
+        /// Parser settings and help for the `doctor` command.
         static let configuration = CommandConfiguration(
             commandName: "doctor", abstract: "Diagnose the host, service, entitlements and storage.")
     }
 
+    /// Manage the local daemon.
     struct Service: ParsableCommand {
+        /// Parser settings and help for the `service` command.
         static let configuration = CommandConfiguration(
             commandName: "service", abstract: "Manage the local daemon.",
             subcommands: [StatusCommand.self])
     }
 
+    /// Manage cached restore images.
     struct Image: ParsableCommand {
+        /// Parser settings and help for the `image` command.
         static let configuration = CommandConfiguration(
             commandName: "image", abstract: "Manage cached restore images.",
             subcommands: [Pull.self, ImageList.self, ImageRemove.self])
     }
 
+    /// Show NAT reservations.
     struct Network: ParsableCommand {
+        /// Parser settings and help for the `network` command.
         static let configuration = CommandConfiguration(
             commandName: "network", abstract: "Show NAT reservations.",
             subcommands: [NetworkList.self])
     }
 
+    /// Manage reusable stopped VM templates.
     struct Template: ParsableCommand {
+        /// Parser settings and help for the `template` command.
         static let configuration = CommandConfiguration(
             commandName: "template", abstract: "Manage reusable stopped VM templates.",
             subcommands: [TemplateList.self, TemplateCreate.self, TemplateRemove.self])
     }
 
+    /// Capture and restore offline snapshots.
     struct Snapshot: ParsableCommand {
+        /// Parser settings and help for the `snapshot` command.
         static let configuration = CommandConfiguration(
             commandName: "snapshot", abstract: "Capture and restore offline snapshots.",
             subcommands: [SnapshotList.self, SnapshotCreate.self, SnapshotRestore.self, SnapshotRemove.self])
     }
 
+    /// Manage guest users.
     struct Account: ParsableCommand {
+        /// Parser settings and help for the `account` command.
         static let configuration = CommandConfiguration(
             commandName: "account", abstract: "Manage guest users.",
             subcommands: [Add.self])
     }
 
+    /// Set defaults and named profiles.
     struct Config: ParsableCommand {
+        /// Parser settings and help for the `config` command.
         static let configuration = CommandConfiguration(
             commandName: "config", abstract: "Set defaults and named profiles.",
             subcommands: [ConfigList.self, SetOption.self, Unset.self])
     }
 
+    /// Inspect and clean up VM storage.
     struct System: ParsableCommand {
+        /// Parser settings and help for the `system` command.
         static let configuration = CommandConfiguration(
             commandName: "system", abstract: "Inspect and clean up VM storage.",
             subcommands: [Df.self, Prune.self])
     }
 
+    /// Create a macOS VM or import an installed Linux disk.
     struct Create: ParsableCommand {
+        /// Parser settings and help for the `create` command.
         static let configuration = CommandConfiguration(
             commandName: "create", abstract: "Create a macOS VM or import an installed Linux disk.")
+        /// VM name. Optional in interactive mode.
         @Argument(help: "VM name. Optional in interactive mode.") var name: String?
+        /// Choose settings in the terminal.
         @Flag(help: "Choose settings in the terminal.") var interactive = false
+        /// Named configuration profile.
         @Option(help: "Named configuration profile.", completion: .profiles) var profile: String?
+        /// macos (default) or linux.
         @Option(help: "macos (default) or linux.", completion: .list(["macos","linux"])) var os: String?
+        /// Local macOS restore image.
         @Option(help: "Local macOS restore image.", completion: .file(extensions: ["ipsw"])) var ipsw: String?
+        /// Installed ARM64 EFI raw disk.
         @Option(help: "Installed ARM64 EFI raw disk.", completion: .file()) var image: String?
+        /// Source template.
         @Option(help: "Source template.", completion: .templates) var from: String?
+        /// Virtual CPU count.
         @Option(help: "Virtual CPU count.") var cpus: Int?
+        /// Memory in GiB, e.g. 8G.
         @Option(help: "Memory in GiB, e.g. 8G.") var memory: String?
+        /// Virtual disk size, e.g. 64G.
         @Option(help: "Virtual disk size, e.g. 64G.") var disk: String?
+        /// Guest login name.
         @Option(help: "Guest login name.") var user: String?
+        /// First administrator's display name.
         @Option(help: "First administrator's display name.") var fullName: String?
+        /// Public key file. Repeat for multiple keys.
         @Option(name: .customLong("ssh-key"), help: "Public key file. Repeat for multiple keys.", completion: .file()) var keys: [String] = []
+        /// Enable graphical automatic login.
         @Flag(help: "Enable graphical automatic login.") var autoLogin = false
+        /// Disable guest SSH.
         @Flag(help: "Disable guest SSH.") var noRemoteLogin = false
+        /// Delete the guest after shutdown.
         @Flag(help: "Delete the guest after shutdown.") var ephemeral = false
     }
 
+    /// Start a stopped machine.
     struct Run: ParsableCommand {
+        /// Parser settings and help for the `run` command.
         static let configuration = CommandConfiguration(
             commandName: "run", abstract: "Start a stopped machine.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
-        @Flag(help: "Wait for SSH.") var wait = false
+        /// Wait for an SSH greeting. Login requires separate credentials.
+        @Flag(help: "Wait for an SSH greeting. Login requires separate credentials.") var wait = false
+        /// Run a local script in the guest.
         @Option(help: "Run a local script in the guest.", completion: .file()) var setup: String?
+        /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
+        /// Read passwords from a pipe.
         @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
     }
 
+    /// Shut down and boot again.
     struct Restart: ParsableCommand {
+        /// Parser settings and help for the `restart` command.
         static let configuration = CommandConfiguration(
             commandName: "restart", abstract: "Shut down and boot again.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Wait for SSH.
         @Flag(help: "Wait for SSH.") var wait = false
+        /// Run a local script in the guest.
         @Option(help: "Run a local script in the guest.", completion: .file()) var setup: String?
+        /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
+        /// Request shutdown using SSH and guest sudo.
         @Flag(help: "Request shutdown using SSH and guest sudo.") var ssh = false
+        /// Cut power. Unsaved work can be lost.
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }
 
+    /// Wait for the guest SSH server to send its greeting.
     struct Wait: ParsableCommand {
+        /// Parser settings and help for the `wait` command.
         static let configuration = CommandConfiguration(
             commandName: "wait", abstract: "Wait for the guest SSH server to send its greeting.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
     }
 
+    /// Install SSH public keys on a running Mac or retry first-boot key setup.
     struct Provision: ParsableCommand {
+        /// Parser settings and help for the `provision` command.
         static let configuration = CommandConfiguration(
-            commandName: "provision", abstract: "Retry SSH key installation.")
+            commandName: "provision", abstract: "Install SSH public keys on a running Mac or retry first-boot key setup.",
+            discussion: "Use only on a trusted network. Provisioning accepts the first host key for this VM and rejects changed keys.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Install this public key instead of retrying the saved keys. Repeat for multiple files.
+        @Option(name: .customLong("ssh-key"), help: "Install this public key instead of retrying the saved keys. Repeat for multiple files.", completion: .file()) var keys: [String] = []
+        /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
-        @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
+        /// Read the existing guest password from a pipe.
+        @Flag(help: "Read the existing guest password from a pipe.") var passwordStdin = false
     }
 
+    /// List active VMs.
     struct Ps: AsyncParsableCommand {
+        /// Parser settings and help for the `ps` command.
         static let configuration = CommandConfiguration(
             commandName: "ps", abstract: "List active VMs.")
+        /// Include stopped guests.
         @Flag(name: .shortAndLong, help: "Include stopped guests.") var all = false
+        /// Refresh continuously. JSON writes one array per line.
         @Flag(help: "Refresh continuously. JSON writes one array per line.") var watch = false
+        /// Refresh interval in seconds (0.25–3600).
         @Option(help: "Refresh interval in seconds (0.25–3600).") var interval: Double = 2
     }
 
+    /// Monitor guests interactively. Arrow keys select, Return opens SSH, q quits.
     struct Top: AsyncParsableCommand {
+        /// Parser settings and help for the `top` command.
         static let configuration = CommandConfiguration(
             commandName: "top", abstract: "Monitor guests interactively. Arrow keys select, Return opens SSH, q quits.")
+        /// Show CPU and memory use for the selected guest through trusted SSH.
         @Flag(help: "Show CPU and memory use for the selected guest through trusted SSH.") var guest = false
+        /// Refresh interval in seconds (0.25–3600).
         @Option(help: "Refresh interval in seconds (0.25–3600).") var interval: Double = 2
     }
 
+    /// Show host load, VM allocations and uptime.
     struct Stats: AsyncParsableCommand {
+        /// Parser settings and help for the `stats` command.
         static let configuration = CommandConfiguration(
             commandName: "stats", abstract: "Show host load, VM allocations and uptime.")
+        /// Measure CPU, memory, network and disk inside guests over trusted SSH.
         @Flag(help: "Measure CPU, memory, network and disk inside guests over trusted SSH.") var guest = false
+        /// Refresh continuously.
         @Flag(help: "Refresh continuously.") var watch = false
+        /// Refresh interval in seconds (0.25–3600).
         @Option(help: "Refresh interval in seconds (0.25–3600).") var interval: Double = 2
     }
 
+    /// Show guest configuration and state as JSON.
     struct Inspect: ParsableCommand {
+        /// Parser settings and help for the `inspect` command.
         static let configuration = CommandConfiguration(
             commandName: "inspect", abstract: "Show guest configuration and state as JSON.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Print the guest address.
     struct Ip: ParsableCommand {
+        /// Parser settings and help for the `ip` command.
         static let configuration = CommandConfiguration(
             commandName: "ip", abstract: "Print the guest address.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Open an interactive SSH session.
     struct Ssh: ParsableCommand {
+        /// Parser settings and help for the `ssh` command.
         static let configuration = CommandConfiguration(
             commandName: "ssh", abstract: "Open an interactive SSH session.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Run a command after -- on one or all running guests.
     struct Exec: AsyncParsableCommand {
+        /// Parser settings and help for the `exec` command.
         static let configuration = CommandConfiguration(
             commandName: "exec", abstract: "Run a command after -- on one or all running guests.")
+        /// The target machine, omitted when selecting all running guests.
         @Argument(completion: .machines) var name: String?
+        /// Run sequentially on all running guests with key authentication.
         @Flag(help: "Run sequentially on all running guests with key authentication.") var all = false
+        /// Stop the local SSH process after this many seconds.
         @Option(help: "Stop the local SSH process after this many seconds.") var timeout: Int?
+        /// Guest command and arguments after --.
         @Argument(parsing: .postTerminator, help: "Guest command and arguments after --.") var command: [String] = []
     }
 
+    /// Copy a file or directory between this Mac and VM:path.
     struct Cp: AsyncParsableCommand {
+        /// Parser settings and help for the `cp` command.
         static let configuration = CommandConfiguration(
             commandName: "cp", abstract: "Copy a file or directory between this Mac and VM:path.")
+        /// The host path or VM-qualified path to read.
         @Argument(completion: .file()) var source: String
+        /// The host path or VM-qualified path to write.
         @Argument(completion: .file()) var destination: String
+        /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
     }
 
+    /// Pause execution.
     struct Pause: ParsableCommand {
+        /// Parser settings and help for the `pause` command.
         static let configuration = CommandConfiguration(
             commandName: "pause", abstract: "Pause execution.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Resume a paused VM.
     struct Resume: ParsableCommand {
+        /// Parser settings and help for the `resume` command.
         static let configuration = CommandConfiguration(
             commandName: "resume", abstract: "Resume a paused VM.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Request shutdown without cutting power.
     struct Stop: ParsableCommand {
+        /// Parser settings and help for the `stop` command.
         static let configuration = CommandConfiguration(
             commandName: "stop", abstract: "Request shutdown without cutting power.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Request shutdown using SSH and guest sudo.
         @Flag(help: "Request shutdown using SSH and guest sudo.") var ssh = false
+        /// Cut power. Unsaved work can be lost.
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }
 
+    /// Delete a stopped VM and its snapshots.
     struct Rm: ParsableCommand {
+        /// Parser settings and help for the `rm` command.
         static let configuration = CommandConfiguration(
             commandName: "rm", abstract: "Delete a stopped VM and its snapshots.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 
+    /// Read the daemon’s lifecycle log for a VM.
     struct Logs: AsyncParsableCommand {
+        /// Parser settings and help for the `logs` command.
         static let configuration = CommandConfiguration(
             commandName: "logs", abstract: "Read the daemon’s lifecycle log for a VM.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Restrict history, for example 30m, 1h or 2d.
         @Option(help: "Restrict history, for example 30m, 1h or 2d.") var since: String?
+        /// Follow new events.
         @Flag(name: .shortAndLong, help: "Follow new events.") var follow = false
     }
 
+    /// Stream daemon lifecycle events.
     struct Events: AsyncParsableCommand {
+        /// Parser settings and help for the `events` command.
         static let configuration = CommandConfiguration(
             commandName: "events", abstract: "Stream daemon lifecycle events.")
+        /// Restrict history, for example 30m, 1h or 2d.
         @Option(help: "Restrict history, for example 30m, 1h or 2d.") var since: String?
+        /// Follow new events.
         @Flag(name: .shortAndLong, help: "Follow new events.") var follow = false
+        /// Print the recent history and exit.
         @Flag(help: "Print the recent history and exit.") var once = false
     }
 
+    /// Check the local daemon.
     struct StatusCommand: ParsableCommand {
+        /// Parser settings and help for the `status` command.
         static let configuration = CommandConfiguration(
             commandName: "status", abstract: "Check the local daemon.")
     }
 
+    /// Download and verify the latest compatible macOS image.
     struct Pull: ParsableCommand {
+        /// Parser settings and help for the `pull` command.
         static let configuration = CommandConfiguration(
             commandName: "pull", abstract: "Download and verify the latest compatible macOS image.")
     }
 
+    /// List cached IPSWs.
     struct ImageList: ParsableCommand {
+        /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
             commandName: "list", abstract: "List cached IPSWs.")
     }
 
+    /// Remove an unused cached IPSW.
     struct ImageRemove: ParsableCommand {
+        /// Parser settings and help for the `rm` command.
         static let configuration = CommandConfiguration(
             commandName: "rm", abstract: "Remove an unused cached IPSW.")
+        /// The cached restore image name.
         @Argument(completion: .images) var image: String
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 
+    /// Show guest subnets and MAC addresses.
     struct NetworkList: ParsableCommand {
+        /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
             commandName: "list", abstract: "Show guest subnets and MAC addresses.")
     }
 
+    /// List reusable templates.
     struct TemplateList: ParsableCommand {
+        /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
             commandName: "list", abstract: "List reusable templates.")
     }
 
+    /// Capture a stopped VM.
     struct TemplateCreate: ParsableCommand {
+        /// Parser settings and help for the `create` command.
         static let configuration = CommandConfiguration(
             commandName: "create", abstract: "Capture a stopped VM.")
+        /// The template name in the service catalog.
         @Argument var template: String
+        /// The stopped machine to capture.
         @Option(completion: .machines) var from: String
     }
 
+    /// Remove a template.
     struct TemplateRemove: ParsableCommand {
+        /// Parser settings and help for the `rm` command.
         static let configuration = CommandConfiguration(
             commandName: "rm", abstract: "Remove a template.")
+        /// The template name in the service catalog.
         @Argument(completion: .templates) var template: String
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 
+    /// List snapshots for one VM.
     struct SnapshotList: ParsableCommand {
+        /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
             commandName: "list", abstract: "List snapshots for one VM.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
+    /// Capture a stopped guest.
     struct SnapshotCreate: ParsableCommand {
+        /// Parser settings and help for the `create` command.
         static let configuration = CommandConfiguration(
             commandName: "create", abstract: "Capture a stopped guest.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// The snapshot label within the selected machine.
         @Argument var label: String
     }
 
+    /// Replace the current disk and configuration.
     struct SnapshotRestore: ParsableCommand {
+        /// Parser settings and help for the `restore` command.
         static let configuration = CommandConfiguration(
             commandName: "restore", abstract: "Replace the current disk and configuration.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// The snapshot label within the selected machine.
         @Argument(completion: .snapshots) var label: String
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 
+    /// Permanently remove a snapshot.
     struct SnapshotRemove: ParsableCommand {
+        /// Parser settings and help for the `rm` command.
         static let configuration = CommandConfiguration(
             commandName: "rm", abstract: "Permanently remove a snapshot.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// The snapshot label within the selected machine.
         @Argument(completion: .snapshots) var label: String
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 
+    /// Create a standard account with two passwords on stdin.
     struct Add: ParsableCommand {
+        /// Parser settings and help for the `add` command.
         static let configuration = CommandConfiguration(
             commandName: "add", abstract: "Create a standard account with two passwords on stdin.")
+        /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// The new standard account's short name.
         @Option var user: String
+        /// Read passwords from a pipe.
         @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
     }
 
+    /// Print saved settings and defaults.
     struct ConfigList: ParsableCommand {
+        /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
             commandName: "list", abstract: "Print saved settings and defaults.")
     }
 
+    /// Set defaults.cpus, defaults.memory, defaults.disk, defaults.timeout, profiles.NAME.KEY or storage.path.
     struct SetOption: ParsableCommand {
+        /// Parser settings and help for the `set` command.
         static let configuration = CommandConfiguration(
             commandName: "set", abstract: "Set defaults.cpus, defaults.memory, defaults.disk, defaults.timeout, profiles.NAME.KEY or storage.path.")
+        /// The configuration path to change.
         @Argument var key: String
+        /// The value to store for the selected key.
         @Argument var value: String
     }
 
+    /// Remove a saved option.
     struct Unset: ParsableCommand {
+        /// Parser settings and help for the `unset` command.
         static let configuration = CommandConfiguration(
             commandName: "unset", abstract: "Remove a saved option.")
+        /// The configuration path to change.
         @Argument var key: String
     }
 
+    /// Show logical file sizes and allocated blocks by category.
     struct Df: ParsableCommand {
+        /// Parser settings and help for the `df` command.
         static let configuration = CommandConfiguration(
             commandName: "df", abstract: "Show logical file sizes and allocated blocks by category.")
     }
 
+    /// Preview unused restore images. Supply --yes to remove them.
     struct Prune: ParsableCommand {
+        /// Parser settings and help for the `prune` command.
         static let configuration = CommandConfiguration(
             commandName: "prune", abstract: "Preview unused restore images. Supply --yes to remove them.")
+        /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
 }

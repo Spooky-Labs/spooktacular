@@ -2,6 +2,14 @@ import Foundation
 import Network
 import Synchronization
 
+/// Hands an interactive session or command to the system SSH client.
+///
+/// The normal path replaces the CLI process. An explicit SSH shutdown launches a child so the parent can still observe guest state.
+///
+/// - Parameters:
+///   - status: A current observation of a running VM.
+///   - command: Literal remote arguments, or an empty array for a shell.
+///   - shutdown: Whether to retain the CLI and request a terminal for guest shutdown.
 func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
     guard status.state == "running" else { throw Failure("Start the machine first.") }
     let machine = status.machine
@@ -37,12 +45,17 @@ func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
 
 // A launch-on-demand SSH server can accept TCP long before it starts sshd.
 // Read its identification line without authenticating or changing known_hosts.
+/// A bounded parser for an SSH server's identification line.
 struct SSHGreeting {
     private var bytes = Data()
+    /// Whether a supported greeting was received.
     private(set) var ready = false
 
     // Return true once we have a definitive answer. Allow pre-banner lines
     // and fragmented reads, but don't wait indefinitely for an unrelated service.
+    /// Feeds a fragment into the parser.
+    ///
+    /// - Returns: True when parsing is finished, including invalid input. Check ``ready`` to determine success.
     mutating func consume(_ data: Data) -> Bool {
         bytes.append(data)
         guard bytes.count <= 8192 else { return true }
@@ -95,17 +108,35 @@ private final class SSHProbe: Sendable {
     }
 }
 
+/// Checks for an SSH greeting on port 22 by an absolute deadline without attempting login.
 func probeSSH(_ ip: String, until deadline: DispatchTime) -> Bool {
     let probe = SSHProbe(ip)
     return withExtendedLifetime(probe) { probe.check(until: deadline) }
 }
 
 extension CLI {
+    /// Verifies that the named guest is still running at the expected address with the same SSH identity.
+    func checkSSHGuest(_ machine: Machine) throws {
+        let current = try inspect(machine.name)
+        guard current.state == "running" else { throw Failure("Guest stopped before SSH became available.") }
+        guard current.machine.hostAlias == machine.hostAlias, current.machine.ip == machine.ip else {
+            throw Failure("The VM identity or address changed while waiting for SSH. Check spook inspect \(machine.name).")
+        }
+    }
+
+    /// Waits for a running VM to send an SSH greeting.
+    ///
+    /// - Parameters:
+    ///   - machine: The expected identity and address.
+    ///   - timeout: The total probe budget in seconds.
+    /// - Throws: An error if Remote Login is disabled, the machine changes, or the deadline expires.
+    ///
+    /// Receiving a greeting neither verifies the host key nor authenticates the user.
     func waitForSSH(_ machine: Machine, timeout: TimeInterval) throws {
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         let deadline = DispatchTime.now() + timeout
         while DispatchTime.now() < deadline {
-            guard try inspect(machine.name).state == "running" else { throw Failure("Guest stopped before SSH became available.") }
+            try checkSSHGuest(machine)
             if try sshReady(machine.ip, min(deadline, .now() + 10)) { return }
             let now = DispatchTime.now()
             guard now < deadline else { break }

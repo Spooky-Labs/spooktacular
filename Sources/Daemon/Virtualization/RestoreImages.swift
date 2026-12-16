@@ -1,7 +1,12 @@
 import Foundation
 import Virtualization
 
+/// Retrieves, validates, and stages restore images for the daemon.
 enum Images {
+    /// Resolves Apple's latest compatible macOS build, caching a verified download if needed.
+    ///
+    /// - Returns: The resolved local IPSW URL.
+    /// - Throws: An error for an unsupported guest release, failed transfer, or inconsistent build identifier.
     static func latest(in directory: URL) async throws -> URL {
         let image = try await VZMacOSRestoreImage.latestSupported
         guard image.operatingSystemVersion.majorVersion >= 27 else {
@@ -19,7 +24,7 @@ enum Images {
             try FileManager.default.moveItem(at: temporary, to: staged)
             defer { try? FileManager.default.removeItem(at: staged) }
             Activity.current?(JobProgress(stage: "Verifying restore image"))
-            let downloaded = try await load(staged)
+            let downloaded = try await VZMacOSRestoreImage.image(from: staged)
             guard downloaded.buildVersion == image.buildVersion else {
                 throw Failure("The downloaded restore image does not match Apple's catalog.")
             }
@@ -30,6 +35,9 @@ enum Images {
     }
 
     // Only read a descriptor opened by the client, never a client-supplied host path.
+    /// Copies a client-supplied image from an open handle outside the main actor.
+    ///
+    /// - Throws: An error if the input is empty, is not a regular file, or cannot be staged.
     static func copy(_ source: FileHandle, to destination: URL) async throws {
         try await Task.detached {
             var metadata = stat()
@@ -46,13 +54,5 @@ enum Images {
                 throw Failure("Image copy failed. Check available storage.")
             }
         }.value
-    }
-}
-
-extension Images {
-    static func load(_ url: URL) async throws -> VZMacOSRestoreImage {
-        try await withCheckedThrowingContinuation { continuation in
-            VZMacOSRestoreImage.load(from: url) { continuation.resume(with: $0) }
-        }
     }
 }

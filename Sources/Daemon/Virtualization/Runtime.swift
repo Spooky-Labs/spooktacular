@@ -1,20 +1,42 @@
 import Foundation
 import Virtualization
 
-// Boundary between the daemon's state machine and a live hypervisor.
+/// The main-actor operations the daemon requires from a real or simulated VM.
 @MainActor
 protocol GuestRuntime: AnyObject {
+    /// The current Virtualization lifecycle state.
     var state: VZVirtualMachine.State { get }
+    /// Whether the VM can pause execution now.
+    var canPause: Bool { get }
+    /// Whether the VM can resume execution now.
+    var canResume: Bool { get }
+    /// Whether the guest can receive a cooperative shutdown request now.
+    var canRequestStop: Bool { get }
+    /// Whether an immediate power-off is currently possible.
+    var canStop: Bool { get }
+    /// Starts the VM with a delegate for shutdown notifications and optional first-boot setup.
     func boot(delegate: VZVirtualMachineDelegate, setup: VZMacGuestProvisioningOptions?) async throws
+    /// Installs macOS from a local restore image.
     func install(from image: URL) async throws
+    /// Suspends guest execution while retaining memory.
     func pause() async throws
+    /// Continues execution from a paused state.
     func resume() async throws
+    /// Cuts virtual power without waiting for the guest to save changes.
+    ///
+    /// > Warning: Use only after an explicit force request.
     func stop() async throws
+    /// Asks the guest to shut down and returns before shutdown completes.
+    ///
+    /// A guest can ignore the request or wait for confirmation. Use the delegate to determine the outcome.
     func requestStop() throws
 }
 
+/// Adapts Apple's virtual machine to the daemon's runtime interface.
 extension VZVirtualMachine: GuestRuntime {
+    /// Attaches the delegate before starting the VM, applying provisioning options only when supplied.
     func boot(delegate: VZVirtualMachineDelegate, setup: VZMacGuestProvisioningOptions?) async throws {
+        guard canStart else { throw Failure("The virtual machine cannot start in its current state.") }
         self.delegate = delegate
         if let setup {
             let options = VZMacOSVirtualMachineStartOptions()
@@ -25,6 +47,7 @@ extension VZVirtualMachine: GuestRuntime {
         }
     }
 
+    /// Runs Apple's macOS installer and reports percentage changes to the current job.
     func install(from image: URL) async throws {
         let installer = VZMacOSInstaller(virtualMachine: self, restoringFromImageAt: image)
         let report = Activity.current

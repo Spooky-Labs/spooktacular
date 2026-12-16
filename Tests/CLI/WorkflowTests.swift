@@ -1,10 +1,18 @@
+import ArgumentParser
 import Foundation
 import Testing
 @testable import SpookCore
 
 @Suite("CLI workflows")
 struct WorkflowTests {
-    @Test(arguments: ["create", "run", "ps", "top", "config set", "snapshot restore", "image rm", "system prune", "logs", "exec", "cp"])
+    private static func paths(in command: ParsableCommand.Type = Spook.self) -> [String] {
+        command.configuration.subcommands.flatMap { child -> [String] in
+            let name = child.configuration.commandName ?? ""
+            return [name] + paths(in: child).map { name + " " + $0 }
+        }
+    }
+
+    @Test(arguments: paths())
     func contextualHelp(_ path: String) throws {
         var cli = CLI()
         var text = ""
@@ -12,7 +20,7 @@ struct WorkflowTests {
         cli.transport = { _,_ in Issue.record("Help contacted daemon"); throw Failure("offline") }
         let words = path.components(separatedBy: " ")
         try cli.run(["help"] + words)
-        #expect(text.contains("spook " + path))
+        #expect(text.contains("USAGE: spook " + path))
         let first = text
         try cli.run(words + ["--help"])
         #expect(first == text)

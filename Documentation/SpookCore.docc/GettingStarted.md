@@ -1,0 +1,47 @@
+# Run your first Mac
+
+Check your host, create a VM, and verify it from a second shell.
+
+## Overview
+
+### Check the host
+
+Use an Apple Silicon Mac running macOS 27 or later with the signed Spooktacular package installed. Run these commands as the operator selected at installation. On EC2, run them on the Mac host.
+
+```shell
+spook --version
+spook service status
+spook doctor
+spook ps -a
+```
+
+If `doctor` reports a failed check, address its suggested remedy first. An empty inventory on a new installation is expected. If `dev` already exists, choose a different name. Up to two macOS guests can be active at once, including paused guests. Linux guests share host resources.
+
+### Create and boot
+
+```shell
+spook create dev --cpus 4 --memory 8G
+spook run dev --wait
+```
+
+Creation can download a large Apple restore image and install macOS. Keep space available for the IPSW, disk, and future writes. At first boot, enter a password for the guest's `developer` account. Save it in your secret manager.
+
+The service owns the VM. Closing the terminal leaves it running. From a second shell on the host, check its state.
+
+```shell
+spook ps
+spook inspect dev
+spook network list
+```
+
+@Image(source: "terminal.svg", alt: "Example spook ps output. The running guests build and dev have different reserved IP addresses.")
+
+The actual subnet depends on routes and existing reservations. A reserved address can appear before the guest has configured its network.
+
+### Connect and finish
+
+Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Inside the VM, run `sw_vers`, then `exit`. For a headless build, see <doc:GuestAccess> before creating the machine.
+
+Back on the host, use `spook stop dev`, then `spook ps -a`. If macOS is waiting for confirmation, read <doc:Lifecycle> before taking further action.
+
+> Important: A stopped VM keeps its disk unless you created it as ephemeral. Check <doc:Storage> before deleting anything.

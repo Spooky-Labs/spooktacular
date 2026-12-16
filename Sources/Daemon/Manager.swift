@@ -2,6 +2,9 @@ import Foundation
 import Virtualization
 import Security
 
+/// Owns the VM library and coordinates runtime changes on the main actor.
+///
+/// Each active machine has a ``GuestRuntime``. The manager serializes mutations for each name while allowing inventory queries to observe progress. Only the daemon owns live virtualization objects.
 @MainActor
 final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let home: URL
@@ -17,17 +20,26 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private var live = [String: any GuestRuntime]()
     private let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
     private let fetchImage: (URL) async throws -> URL
-    private let routes: () throws -> [String]
+    private let routes: () throws -> [Network.Route]
     private let maintenance: () -> Bool
     private var busy = Set<String>()
     private var errors = [String: String]()
     private var installing: Guest?
     private var fetching = false
 
+    /// Opens the machine library and loads its saved records.
+    ///
+    /// - Parameters:
+    ///   - root: The service home containing the library selection and event journal.
+    ///   - makeGuest: A factory for the machine's runtime and virtual hardware.
+    ///   - fetchImage: A provider for the latest compatible restore image.
+    ///   - routes: A provider of IPv4 destinations to avoid when allocating subnets.
+    ///   - maintenance: A check for operations restricted during installer maintenance.
+    /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL,
          makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
-         routes: @escaping () throws -> [String] = Network.routes,
+         routes: @escaping () throws -> [Network.Route] = Network.routes,
          maintenance: @escaping () -> Bool = { false }) throws {
         self.makeGuest = makeGuest
         self.fetchImage = fetchImage
@@ -57,6 +69,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     // MARK: - Machine records and capacity
 
+    /// Checks whether a name is safe for use as a machine or catalog identifier.
     static func validName(_ name: String) -> Bool {
         name.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil
     }
@@ -78,7 +91,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             case .resuming: return "resuming"
             case .starting: return "starting"
             case .stopping: return "stopping"
-            case .stopped: return "stopped"
+            // A live VM can reach .stopped before the delegate delivers the outcome.
+            case .stopped: return starts[name] == nil ? "starting" : "stopping"
             case .error: return "error"
             default: return "transitioning"
             }
@@ -138,7 +152,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             } else {
                 ipsw = try await latest()
             }
-            let metadata = try await Images.load(ipsw)
+            let metadata = try await VZMacOSRestoreImage.image(from: ipsw)
             guard metadata.operatingSystemVersion.majorVersion >= 27,
                   let requirements = metadata.mostFeaturefulSupportedConfiguration else {
                 throw Failure("A compatible macOS 27 or later IPSW is required.")
@@ -164,14 +178,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         let destinations = try routes()
         let excluded = Set(records.values.map(\.subnet))
-        var record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
+        let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
                              subnet: try Network.allocate(excluding: excluded, destinations: destinations),
                              firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
         Activity.current?(JobProgress(stage: "Reserving private network"))
-        let vm = try Network.reserve(&record, excluding: excluded, destinations: destinations) {
-            try makeGuest(hardware, $0)
-        }
+        let vm = try makeGuest(hardware, record)
         if let restore {
             Activity.current?(JobProgress(stage: "Installing macOS"))
             try await vm.install(from: restore)
@@ -185,6 +197,16 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     // MARK: - Request handling
 
+    /// Validates and dispatches one versioned service operation.
+    ///
+    /// Read-only queries bypass activity logging. A successful graceful stop means the framework accepted the request.
+    /// Observe ``guestDidStop(_:)`` or a later stopped status before reusing the disk.
+    ///
+    /// - Parameters:
+    ///   - request: The decoded command and its options.
+    ///   - image: An open restore or disk image supplied by the client.
+    /// - Returns: Output and observations for the selected command.
+    /// - Throws: A validation, storage, or runtime error if the operation cannot complete.
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
         guard (request.protocolVersion ?? 1) == 1 else { throw Failure("Unsupported XPC protocol version.") }
         try location?.check()
@@ -203,9 +225,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 
     private func checkResources(_ cpus: Int?, _ memory: UInt64?) throws {
-        let host = ProcessInfo.processInfo
-        if let cpus, cpus <= 0 || cpus > host.processorCount { throw Failure("Check the virtual CPU count against spook info.") }
-        if let memory, memory == 0 || memory > host.physicalMemory { throw Failure("Guest memory exceeds host capacity.") }
+        let limits = VZVirtualMachineConfiguration.self
+        if let cpus, !(limits.minimumAllowedCPUCount...limits.maximumAllowedCPUCount).contains(cpus) {
+            throw Failure("Choose between \(limits.minimumAllowedCPUCount) and \(limits.maximumAllowedCPUCount) virtual CPUs.")
+        }
+        let mib: UInt64 = 1 << 20
+        if let memory, !(limits.minimumAllowedMemorySize...limits.maximumAllowedMemorySize).contains(memory) || !memory.isMultiple(of: mib) {
+            throw Failure("Choose a whole number of MiB between \(limits.minimumAllowedMemorySize / mib) and \(limits.maximumAllowedMemorySize / mib).")
+        }
     }
 
     private func dispatch(_ request: Request, image: FileHandle?) async throws -> Response {
@@ -298,32 +325,49 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         case .pause, .resume, .stop:
             guard let vm = live[name] else { throw Failure("\(name) is stopped.") }
             if request.command == .pause {
+                guard vm.canPause else { throw Failure("Cannot pause \(name) in its current state.") }
                 try await vm.pause()
                 return Response(message: "Paused \(name).")
             }
             if request.command == .resume {
+                guard vm.canResume else { throw Failure("Cannot resume \(name) in its current state.") }
                 try await vm.resume()
                 return Response(message: "Resumed \(name).")
             }
             if request.force {
+                guard vm.canStop else { throw Failure("Cannot power off \(name) in its current state.") }
                 try await vm.stop()
                 try stopped(name)
                 return Response(message: record.ephemeral == true ? "Removed \(name)." : "Stopped \(name).")
             }
+            guard vm.canRequestStop else {
+                if vm.state == .paused { throw Failure("Resume \(name) before requesting shutdown.") }
+                throw Failure("Cannot request shutdown of \(name) in its current state.")
+            }
             try vm.requestStop()
-            return Response(message: "Requested shutdown of \(name).")
+            let hint = record.guest == .macos ? " macOS may ask for confirmation in the guest." : ""
+            return Response(message: "Requested shutdown of \(name)." + hint)
         default: throw Failure("Unsupported command.")
         }
     }
 
     // MARK: - Virtual machine delegate
 
+    /// Handles Virtualization's confirmation that the guest operating system stopped.
     func guestDidStop(_ virtualMachine: VZVirtualMachine) {
-        if let name = live.first(where: { $0.value === virtualMachine })?.key {
+        guestStopped(virtualMachine)
+    }
+
+    /// Finalizes the matching runtime and removes its files if the VM was ephemeral.
+    ///
+    /// A stale callback from a replaced runtime is ignored.
+    func guestStopped(_ runtime: any GuestRuntime) {
+        if let name = live.first(where: { $0.value === runtime })?.key {
             do { try stopped(name) } catch { errors[name] = error.localizedDescription }
         }
     }
 
+    /// Records an abnormal stop and releases the runtime while preserving the machine for diagnosis.
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
         if let name = live.first(where: { $0.value === virtualMachine })?.key {
             activity.record(name, "runtime", "failed")
@@ -431,14 +475,14 @@ extension Manager {
         }
         let routes = try self.routes()
         let used = Set(records.values.map(\.subnet))
-        var child = Machine(name: request.name, guest: base.guest,
+        let child = Machine(name: request.name, guest: base.guest,
                             user: base.firstBoot && request.account != nil ? request.user : base.user,
                             cpus: request.cpus ?? base.cpus, memory: request.memory ?? base.memory, disk: base.disk,
                             mac: VZMACAddress.randomLocallyAdministered().string,
                             subnet: try Network.allocate(excluding: used, destinations: routes),
                             firstBoot: base.firstBoot, account: request.account ?? base.account,
                             layers: count + 1, template: source, ephemeral: request.ephemeral, instanceID: UUID())
-        _ = try Network.reserve(&child, excluding: used, destinations: routes) { try makeGuest(hardware, $0) }
+        _ = try makeGuest(hardware, child)
         try save(child, to: stage)
         try FileManager.default.moveItem(at: stage, to: folder(child.name))
         records[child.name] = child

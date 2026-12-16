@@ -1,0 +1,24 @@
+{
+  "fill": { "linear-gradient": ["extended-srgb:0.021,0.062,0.063,1.000", "extended-srgb:0.010,0.223,0.181,1.000"] },
+  "groups": [
+    {
+      "name": "Guests",
+      "layers": [
+        { "name": "Two agents", "image-name": "Agents.svg" }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.48 },
+      "translucency": { "enabled": false, "value": 0.5 },
+      "specular": true
+    },
+    {
+      "name": "Console",
+      "layers": [
+        { "name": "Command prompt", "image-name": "Prompt.svg" }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.35 },
+      "translucency": { "enabled": false, "value": 0.5 },
+      "specular": false
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

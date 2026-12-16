@@ -60,6 +60,8 @@ jobs:
           bundler-cache: true
       - name: Test the tagged source before publishing a staged build
         run: bundle exec fastlane mac test
+      - name: Validate the tagged DocC catalog and Swift documentation coverage
+        run: bundle exec fastlane mac docc
       - id: verify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,6 +87,9 @@ jobs:
       - name: Run Swift Testing suites
         if: github.ref_type != 'tag'
         run: bundle exec fastlane mac test
+      - name: Check documentation and build the DocC archive
+        if: github.ref_type != 'tag'
+        run: bundle exec fastlane mac docc
       - if: github.ref_type != 'tag' && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main')
         run: bundle exec fastlane mac build
       - if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')

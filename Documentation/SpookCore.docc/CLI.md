@@ -1,0 +1,58 @@
+# ``SpookCore/CLI``
+
+To follow one invocation across both processes, see <doc:Architecture>.
+
+## Topics
+
+### Parse and dispatch
+
+- ``parse(_:)``
+- ``showHelp()``
+- ``run(_:)``
+- ``perform(_:)``
+- ``send(_:image:)``
+- ``inspect(_:)``
+
+### Manage machines
+
+- ``create(_:)``
+- ``install(_:image:)``
+- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:)``
+- ``controlMachine(_:_:force:viaSSH:)``
+- ``shutdown(_:force:viaSSH:timeout:)``
+- ``manageStorage(_:)``
+
+### Access the guest
+
+- ``checkSSHGuest(_:)``
+- ``waitForSSH(_:timeout:)``
+- ``provision(_:)``
+- ``addAccount(_:)``
+- ``executeRemote(_:)``
+- ``copyFiles(_:)``
+
+### Check the host and inventory
+
+- ``hostInfo()``
+- ``doctor()``
+- ``listMachines(network:all:)``
+- ``configList()``
+- ``configChange(_:value:)``
+
+### Monitor changes
+
+- ``dashboard(interval:guest:)``
+- ``dashboardRows(_:selected:width:height:notice:)``
+- ``stats(_:)``
+- ``history(_:since:follow:)``
+- ``watch(interval:all:)``
+- ``ticks(every:)``
+- ``checkInterval(_:)``
+- ``duration(_:)``
+
+### Format output
+
+- ``message(_:_:)``
+- ``result(_:_:)``
+- ``table(_:)``
+- ``json(_:)``

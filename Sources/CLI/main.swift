@@ -1,7 +1,12 @@
 import Foundation
 
 // Use Argument Parser's command tree with our single diagnostic and exit-code policy.
+/// Runs the selected command, cancels pending work on termination signals, and returns a shell exit status.
 func startCLI() async -> Int32 {
+    if ProcessInfo.processInfo.environment["SPOOK_SSH_ASKPASS"] == "1" {
+        do { try GuestShell.answerPasswordRequest(); return 0 }
+        catch { return 1 }
+    }
     var cli = CLI()
     cli.diagnostics = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
     do {

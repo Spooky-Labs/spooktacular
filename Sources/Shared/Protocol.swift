@@ -1,58 +1,158 @@
 import Foundation
 
+/// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
+/// The version string reported by this build of the CLI.
 let spookVersion = "0.3.0"
 
+/// Builds the signing requirement for a trusted Spooky Labs component.
+///
+/// - Parameter identifier: The expected bundle identifier embedded in the calling product.
 func requirement(_ identifier: String) -> String {
     "anchor apple generic and certificate leaf[subject.OU] = \"4AM5US9G8B\" and identifier \"\(identifier)\""
 }
 
+/// A user-facing failure with a process exit status.
 struct Failure: LocalizedError, Sendable {
+    /// The message suitable for the operator's diagnostic stream.
     let errorDescription: String?
+    /// The exit status the CLI returns for this failure.
     let code: Int32
+    /// Creates a diagnostic with a default exit status of 1.
     init(_ message: String, code: Int32 = 1) {
         errorDescription = message
         self.code = code
     }
 }
 
+/// The Objective-C-compatible XPC boundary between the operator and the daemon.
+///
+/// The CLI sends one encoded ``Request`` per call. The service checks the operator and the client's signing identity before exporting this interface.
 @objc(SpookService) protocol SpookService {
+    /// Delivers one operation and asynchronously returns its encoded response.
+    ///
+    /// - Parameters:
+    ///   - request: The JSON representation of a ``Request``. Never log the payload.
+    ///   - image: An open file descriptor for a supplied disk or restore image, when needed.
+    ///   - reply: A callback that receives one encoded ``Response``, including operation errors.
     func perform(_ request: Data, image: FileHandle?, reply: @escaping (Data) -> Void)
 }
 
+/// A single versioned operation sent to the VM service.
+///
+/// Only fields relevant to the selected command need values. Some operations carry a password or an open file descriptor. Do not persist or print the full request.
 struct Request: Codable {
+    /// The operations understood by the service, including read-only queries and state changes.
     enum Command: String, Codable, CaseIterable {
-        case info, create, run, ps, inspect, stop, pause, resume, rm, image, templateCreate, templateList, templateRemove, snapshotCreate, snapshotList, snapshotRestore, snapshotRemove
-        case events, images, imageRemove, diskUsage, prune, progress, storage
+        /// Query service capabilities, entitlements, and library status.
+        case info
+        /// Install macOS, import Linux, or clone a template.
+        case create
+        /// Start a saved machine with optional first-boot credentials.
+        case run
+        /// Read the inventory including stopped VMs.
+        case ps
+        /// Fetch one machine and its runtime state.
+        case inspect
+        /// Request guest shutdown, or cut power only with explicit force.
+        case stop
+        /// Suspend execution while retaining the machine's memory.
+        case pause
+        /// Continue a paused VM.
+        case resume
+        /// Remove a stopped machine and its snapshot history.
+        case rm
+        /// Cache the latest supported macOS restore image.
+        case image
+        /// Capture a stopped machine as a reusable template.
+        case templateCreate
+        /// Read the template catalog.
+        case templateList
+        /// Delete a template without deleting its clones.
+        case templateRemove
+        /// Capture a stopped machine's disk and configuration.
+        case snapshotCreate
+        /// List a machine's saved snapshots.
+        case snapshotList
+        /// Replace a stopped machine with a saved snapshot.
+        case snapshotRestore
+        /// Delete one named snapshot.
+        case snapshotRemove
+        /// Read the bounded lifecycle journal.
+        case events
+        /// List cached restore images.
+        case images
+        /// Remove a cached image after confirmation.
+        case imageRemove
+        /// Measure library usage by category.
+        case diskUsage
+        /// Preview or remove eligible cached images.
+        case prune
+        /// Read a transient progress report by job identifier.
+        case progress
+        /// Select or preview the machine library location.
+        case storage
     }
+    /// The operation to dispatch.
     var command: Command
+    /// The target machine or catalog entry, when the operation has a target.
     var name = ""
+    /// The guest family for creation.
     var guest = Guest.macos
+    /// The initial account's short name.
     var user = "developer"
+    /// The requested virtual CPU count.
     var cpus: Int?
+    /// Requested guest RAM in bytes.
     var memory: UInt64?
+    /// Requested virtual disk capacity in bytes.
     var disk: UInt64?
+    /// The first-boot password, held only for the provisioning request.
+    ///
+    /// > Warning: Keep this value out of command arguments, logs, and saved machine records.
     var password: String?
+    /// A command-specific source, such as a template name or snapshot label.
     var source: String?
+    /// Account preferences for a newly created macOS VM.
     var account: Account?
+    /// Whether to discard the machine on a successful stop.
     var ephemeral: Bool?
+    /// Explicit confirmation for destructive operations, including immediate power-off.
     var force = false
+    /// The wire format version. A missing value denotes version 1.
     var protocolVersion: Int? = 1
+    /// Whether to preview a supported storage operation without changing files.
     var dryRun: Bool?
+    /// The identifier used to query a long-running job's progress.
     var operation: UUID?
 }
 
+/// The result of a daemon operation or a diagnostic describing its failure.
+///
+/// A successful reply acknowledges the operation. For a cooperative shutdown, the guest can remain running after the request succeeds.
 struct Response: Codable {
+    /// Human-readable output for the operator.
     var message = ""
+    /// Runtime observations returned by inventory or inspection.
     var machines: [Status] = []
+    /// The service's failure message, or nil on success.
     var error: String?
+    /// The service's wire format version.
     var protocolVersion: Int? = 1
+    /// Lifecycle events returned from the journal.
     var events: [VMEvent]?
+    /// Storage entries with logical and allocated sizes.
     var files: [StorageItem]?
+    /// The latest sample for the requested job, if still available.
     var progress: JobProgress?
+    /// Free bytes on the machine library's volume.
     var volumeFree: UInt64?
+    /// The active machine library directory.
     var storagePath: String?
+    /// Whether the service can write to the library.
     var storageWritable: Bool?
+    /// Whether the running service has Apple's virtualization entitlement.
     var virtualizationEntitled: Bool?
+    /// Whether the running service has the vmnet entitlement.
     var vmnetEntitled: Bool?
 }

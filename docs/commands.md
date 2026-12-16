@@ -339,7 +339,7 @@ ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
-  --wait                  Wait for SSH.
+  --wait                  Wait for an SSH greeting. Login requires separate credentials.
   --setup <setup>         Run a local script in the guest.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --password-stdin        Read passwords from a pipe.
@@ -386,16 +386,21 @@ OPTIONS:
 ## spook provision
 
 ```text
-OVERVIEW: Retry SSH key installation.
+OVERVIEW: Install SSH public keys on a running Mac or retry first-boot key setup.
 
-USAGE: spook provision <name> [--timeout <timeout>] [--password-stdin]
+Use only on a trusted network. Provisioning accepts the first host key for this VM and rejects
+changed keys.
+
+USAGE: spook provision <name> [--ssh-key <ssh-key> ...] [--timeout <timeout>] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
+  --ssh-key <ssh-key>     Install this public key instead of retrying the saved keys. Repeat for
+                          multiple files.
   --timeout <timeout>     Timeout in seconds, 1–86400.
-  --password-stdin        Read passwords from a pipe.
+  --password-stdin        Read the existing guest password from a pipe.
   --version               Show the version.
   -h, --help              Show help information.
 ```

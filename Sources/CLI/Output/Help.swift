@@ -1,11 +1,17 @@
 import ArgumentParser
 import Foundation
 
+/// Dynamic completions for VM names, library entries, and saved profiles.
 extension CompletionKind {
+    /// Offers machine names from a short inventory request.
     static var machines: Self { .custom { _, _, _ in candidates(.ps) } }
+    /// Offers reusable templates from the service catalog.
     static var templates: Self { .custom { _, _, _ in candidates(.templateList) } }
+    /// Offers locally configured profile names.
     static var profiles: Self { .custom { _, _, _ in (try? Settings().profileNames()) ?? [] } }
+    /// Offers cached restore image names.
     static var images: Self { .custom { _, _, _ in candidates(.images) } }
+    /// Offers snapshot labels for the preceding VM name.
     static var snapshots: Self {
         .custom { words, position, _ in
             guard let name = words.prefix(position).last(where: { validIdentifier($0) }) else { return [] }
@@ -25,6 +31,10 @@ extension CompletionKind {
 
 extension CLI {
     // Common options can occur before or after a subcommand. Never parse remote argv.
+    /// Resolves global flags and contextual help while preserving arguments after the remote command separator.
+    ///
+    /// - Returns: The parsed command, or nil if this invocation only needed help or version output.
+    /// - Throws: A usage error for an unknown command, invalid arguments, or unsupported preview.
     mutating func parse(_ arguments: [String]) throws -> (any ParsableCommand)? {
         var args = arguments
         pending = nil
@@ -116,6 +126,7 @@ extension CLI {
         }
     }
 
+    /// Writes the top-level command overview sized for the terminal.
     func showHelp() {
         let title = "spook \(spookVersion) · Spooky Labs"
         let usage = Spook.helpMessage().replacingOccurrences(of: "USAGE:", with: "Usage\n ")

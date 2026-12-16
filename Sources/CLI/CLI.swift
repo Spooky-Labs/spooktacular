@@ -1,17 +1,32 @@
 import Foundation
 import ArgumentParser
 
+/// Routes one command invocation to the daemon, a terminal view, or an SSH operation.
+///
+/// Use ``perform(_:)`` to run synchronous and deferred work together. The executable also handles terminal signals while a command is active.
 struct CLI {
+    /// The color policy and terminal capabilities for this invocation.
     var colors = TerminalColors()
+    /// The injectable XPC exchange used for requests and optional image handles.
     var transport: (Request, FileHandle?) throws -> Response = { try sendRequest($0, image: $1) }
+    /// The destination for normal command output.
     var output: (String) -> Void = { Swift.print($0) }
+    /// A credential reader that accepts terminal or piped input.
     var readPassword: (Bool) throws -> String = guestPassword
+    /// The foreground SSH handoff used for shells, remote commands, and explicit guest shutdown.
     var connect: (Status, [String], Bool) throws -> Void = ssh
-    var authorize: (Machine, String) throws -> Void = GuestShell.system.installKeys
+    /// The installer for validated public keys and a transient guest password.
+    var authorize: (Machine, [String], String) throws -> Void = GuestShell.system.installKeys
+    /// The guest account creation operation.
     var createAccount: (Machine, String, String, String) throws -> Void = GuestShell.system.addAccount
+    /// The operation that streams a local setup script into a guest.
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
+    /// A bounded probe for an SSH identification line.
     var sshReady: (String, DispatchTime) throws -> Bool = probeSSH
 
+    /// Sends a request and checks the reply's wire version.
+    ///
+    /// - Throws: The transport error or a version mismatch if the daemon and CLI are incompatible.
     func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
         let response = try transport(request, image)
@@ -21,6 +36,7 @@ struct CLI {
         return response
     }
 
+    /// Retrieves the current status and configuration for a named VM.
     func inspect(_ name: String) throws -> Status {
         guard let status = try send(Request(command: .inspect, name: name)).machines.first else {
             throw Failure("No machine details returned.")
@@ -29,15 +45,27 @@ struct CLI {
     }
 
 
+    /// An optional sink for diagnostic and progress text.
     var diagnostics: ((String) -> Void)?
+    /// The per-user configuration source.
     var settings = Settings()
+    /// Whether to suppress progress and success messages.
     var quiet = false
+    /// Whether to report the operation name for each service call.
     var verbose = false
+    /// Whether to reject commands that require interactive input.
     var noInput = false
+    /// Whether to emit structured results for machine consumption.
     var asJSON = false
+    /// Whether supported changes should be previewed.
     var dryRun = false
+    /// The asynchronous operation scheduled by the selected command, if any.
     var pending: (() async throws -> Void)?
 
+    /// Parses a single invocation and schedules any asynchronous work in ``pending``.
+    ///
+    /// - Parameter arguments: Command-line arguments without the executable name.
+    /// - Throws: A usage or execution error for the selected command.
     mutating func run(_ arguments: [String]) throws {
         guard let action = try parse(arguments) else { return }
         let cli = self
@@ -60,8 +88,11 @@ struct CLI {
         case let a as Spook.Resume: try controlMachine(.resume, a.name)
         case let a as Spook.Rm: try controlMachine(.rm, a.name, force: a.yes)
         case let a as Spook.Add: try addAccount(a)
-        case let a as Spook.Wait: try waitOrProvision(a.name, seconds: a.timeout)
-        case let a as Spook.Provision: try waitOrProvision(a.name, seconds: a.timeout, provision: true, piped: a.passwordStdin)
+        case let a as Spook.Wait:
+            let timeout = try settings.timeout(a.timeout)
+            try waitForSSH(inspect(a.name).machine, timeout: timeout)
+            try result("Guest SSH server responded. Login has not been verified.")
+        case let a as Spook.Provision: try provision(a)
         case let a as Spook.Inspect: try json(inspect(a.name))
         case let a as Spook.Ip:
             let ip = try inspect(a.name).machine.ip
@@ -97,6 +128,10 @@ struct CLI {
         }
     }
 
+    /// Runs an invocation through completion, including any deferred operation.
+    ///
+    /// - Parameter arguments: Command-line arguments without the executable name.
+    /// - Throws: A parsing error, command failure, or cancellation.
     mutating func perform(_ arguments: [String]) async throws {
         try run(arguments)
         try await pending?()

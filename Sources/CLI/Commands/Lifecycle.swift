@@ -1,6 +1,18 @@
 import Foundation
 
 extension CLI {
+    /// Starts a stopped VM or waits for an active VM to shut down before restarting it.
+    ///
+    /// - Parameters:
+    ///   - name: The saved VM name.
+    ///   - requested: Whether to wait for an SSH greeting.
+    ///   - setupPath: An optional script to stream over authenticated SSH after startup.
+    ///   - seconds: The SSH readiness deadline in seconds, overriding saved settings.
+    ///   - passwordFromInput: Whether to read the first-boot password from a pipe.
+    ///   - restart: Whether to shut down an active VM first.
+    ///   - force: Whether the operator explicitly requested an immediate power-off.
+    ///   - viaSSH: Whether to request a shutdown inside macOS using SSH.
+    /// - Throws: A setup, validation, or lifecycle error. A later SSH failure can leave the VM running.
     func startMachine(_ name: String, wait requested: Bool, setupPath: String?, seconds: Int?,
                       piped passwordFromInput: Bool = false, restart: Bool = false,
                       force: Bool = false, viaSSH: Bool = false) throws {
@@ -32,18 +44,23 @@ extension CLI {
         }
         let response = try send(request)
         if !asJSON { message(response.message) }
-        if let secret = request.password, status.machine.account?.keys.isEmpty == false {
+        if let secret = request.password, let keys = status.machine.account?.keys, !keys.isEmpty {
             try waitForSSH(status.machine, timeout: timeout)
-            try authorize(status.machine, secret)
+            try checkSSHGuest(status.machine)
+            try authorize(status.machine, keys, secret)
             if !asJSON { message("Installed SSH public keys.") }
         } else if wait {
             try waitForSSH(status.machine, timeout: timeout)
-            if !asJSON { message("Guest SSH server responded.") }
+            if !asJSON { message("Guest SSH server responded. Login has not been verified.") }
+            if request.password != nil {
+                message("For unattended login on a trusted network, run spook provision \(name) --ssh-key FILE --password-stdin.", .progress)
+            }
         }
         if let setup { try setupScript(setup, status.machine) }
         if asJSON { try result(response.message) }
     }
 
+    /// Applies a lifecycle action, requiring confirmation before removal and honoring preview mode.
     func controlMachine(_ command: Request.Command, _ name: String, force: Bool = false, viaSSH: Bool = false) throws {
         guard !(force && viaSSH) else { throw Failure("Choose --ssh or --force.") }
         if dryRun { return try result("Would " + command.rawValue + " " + name) }
@@ -63,7 +80,15 @@ extension CLI {
         try result(send(request).message)
     }
 
-    func shutdown(_ name: String, force: Bool, viaSSH: Bool) throws {
+    /// Requests shutdown and waits for the service to confirm the result.
+    ///
+    /// - Parameters:
+    ///   - name: The target VM.
+    ///   - force: Cut power immediately. This can discard unsaved work.
+    ///   - viaSSH: Run the guest's shutdown command over SSH instead of requesting a native stop.
+    ///   - timeout: How many seconds to wait for a graceful stop.
+    /// - Throws: A service error, guest failure, or timeout. The CLI never escalates a timed-out request automatically.
+    func shutdown(_ name: String, force: Bool, viaSSH: Bool, timeout: Int = 120) throws {
         if viaSSH {
             let guest = try inspect(name)
             guard guest.machine.guest == .macos else { throw Failure("--ssh shutdown requires a macOS guest.") }
@@ -73,7 +98,7 @@ extension CLI {
             if !asJSON { message(reply.message, force ? .stopped : .progress) }
             if force { return }
         }
-        let deadline = Date().addingTimeInterval(120)
+        let deadline = DispatchTime.now() + .seconds(timeout)
         repeat {
             let machines = try send(Request(command: .ps)).machines
             guard let status = machines.first(where: { $0.machine.name == name }) else {
@@ -85,8 +110,12 @@ extension CLI {
                 if !asJSON { message("Stopped \(name).", .stopped) }
                 return
             }
+            if DispatchTime.now() >= deadline {
+                let hint = !viaSSH && status.machine.guest == .macos
+                    ? " Check the guest for a shutdown confirmation dialog." : ""
+                throw Failure("Shutdown of \(name) was not confirmed within \(timeout) seconds. No power cut attempted." + hint)
+            }
             sleep(1)
-        } while Date() < deadline
-        throw Failure("Shutdown timed out. No power cut attempted. Try --ssh for macOS or --force to cut power.")
+        } while true
     }
 }

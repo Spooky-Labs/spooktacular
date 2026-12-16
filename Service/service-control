@@ -1,5 +1,4 @@
-#!/bin/bash
-# Installed by the signed package. Homebrew calls configure and detach.
+# Bash resource sealed by the signed app and included in the installer scripts.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 022
@@ -62,7 +61,7 @@ case "$1" in
     restore|configure)
         if [[ ! -f $record ]]; then
             if [[ $1 == restore ]]; then exit 0; fi
-            # Homebrew invokes this helper directly through sudo. Use the
+            # Homebrew runs this script with sudo. Use the
             # invoking UID even over SSH, with no graphical login required.
             if [[ $# -eq 1 && ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
                 set -- configure "$SUDO_UID"

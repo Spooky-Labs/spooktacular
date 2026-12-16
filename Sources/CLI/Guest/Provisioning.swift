@@ -1,13 +1,33 @@
 import Foundation
 
+/// Runs guest setup operations through OpenSSH with credentials supplied separately from process arguments.
 struct GuestShell {
+    /// The SSH executable to launch.
     let executable: URL
+    /// The guest shell that uses the host's system SSH client.
     static let system = GuestShell(executable: URL(fileURLWithPath: "/usr/bin/ssh"))
 
-    // Only the public keys go in the remote command. Pass the first-boot
-    // password through a private pipe and answer a single OpenSSH prompt.
-    func installKeys(_ machine: Machine, password: String) throws {
-        guard let keys = machine.account?.keys, !keys.isEmpty else { throw Failure("No SSH keys configured.") }
+    /// Answers one OpenSSH askpass invocation using the private input pipe from the parent CLI.
+    ///
+    /// The password is never placed in the process environment or in an argument.
+    static func answerPasswordRequest() throws {
+        guard CommandLine.arguments.count == 2,
+              ProcessInfo.processInfo.environment["SSH_ASKPASS_PROMPT"] == nil else {
+            throw Failure("Unexpected SSH prompt.")
+        }
+        let password = try guestPassword(true)
+        try FileHandle.standardOutput.write(contentsOf: Data((password + "\n").utf8))
+    }
+
+    /// Adds missing public keys to the guest user's authorized keys file.
+    ///
+    /// - Parameters:
+    ///   - machine: The guest whose SSH alias will be trusted on first use.
+    ///   - keys: Validated public keys without comments.
+    ///   - password: The existing account password, passed through a private pipe.
+    /// - Throws: A provisioning failure if the key set is empty, the host identity changes, or login or installation fails.
+    func installKeys(_ machine: Machine, keys: [String], password: String) throws {
+        guard !keys.isEmpty else { throw Failure("No SSH keys configured.") }
         let encoded = Data((keys.joined(separator: "\n") + "\n").utf8).base64EncodedString()
         let command = """
         set -e; umask 077; mkdir -p .ssh; chmod 700 .ssh; touch .ssh/authorized_keys; chmod 600 .ssh/authorized_keys
@@ -15,78 +35,71 @@ struct GuestShell {
           /usr/bin/grep -qxF -- "$key" .ssh/authorized_keys || printf '\\n%s\\n' "$key" >> .ssh/authorized_keys
         done
         """
-        let script = #"""
-        log_user 0
-        set timeout 180
-        set secret [gets stdin]
-        spawn -noecho $env(SPOOK_SSH_EXECUTABLE) -F /dev/null -T -o HostKeyAlias=\#(machine.hostAlias) -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 \#(machine.user)@\#(machine.ip) {\#(command)}
-        expect {
-            -nocase -re {password: *$} { send -- "$secret\r"; unset secret }
-            timeout { exit 2 }
-            eof { exit 3 }
-        }
-        expect {
-            timeout { exit 4 }
-            eof { exit [lindex [wait] 3] }
-        }
-        """#
-        try runPrompt(script, secrets: [password],
-                      failure: "SSH key setup failed. Check the host identity and retry spook provision \(machine.name) --password-stdin.")
+        guard let cli = Bundle.main.executableURL else { throw Failure("Cannot locate spook for SSH authentication.") }
+        let ssh = Process()
+        ssh.environment = ProcessInfo.processInfo.environment.merging([
+            "SSH_ASKPASS": cli.path, "SSH_ASKPASS_REQUIRE": "force", "SPOOK_SSH_ASKPASS": "1"
+        ]) { _, value in value }
+        // -n keeps the password pipe out of the remote command's standard input.
+        ssh.arguments = ["-F", "/dev/null", "-n", "-T", "-o", "HostKeyAlias=\(machine.hostAlias)",
+                         "-o", "StrictHostKeyChecking=accept-new", "-o", "PreferredAuthentications=password,keyboard-interactive",
+                         "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=15",
+                         "\(machine.user)@\(machine.ip)", command]
+        try run(ssh, secrets: [password], timeout: 180,
+                failure: "SSH key setup failed. Verify the host key for \(machine.hostAlias) and the guest password before retrying.")
     }
 
-    private func runPrompt(_ script: String, secrets: [String], failure: String) throws {
-        guard secrets.allSatisfy({ !$0.isEmpty && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) else {
-            throw Failure("Interactive SSH provisioning requires printable passwords.")
+    private func run(_ ssh: Process, secrets: [String], timeout: Int, failure: String) throws {
+        guard secrets.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 1023 &&
+            !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) else {
+            throw Failure("SSH provisioning requires printable passwords up to 1023 bytes.")
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/expect")
-        var environment = ProcessInfo.processInfo.environment
-        environment["SPOOK_SSH_EXECUTABLE"] = executable.path
-        process.environment = environment
-        process.arguments = ["-c", script]
-        let input = Pipe()
-        process.standardInput = input
-        try process.run()
-        try input.fileHandleForWriting.write(contentsOf: Data((secrets.joined(separator: "\n") + "\n").utf8))
-        try input.fileHandleForWriting.close()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw Failure(failure) }
+        let pipe = Pipe()
+        try pipe.fileHandleForWriting.write(contentsOf: Data((secrets.joined(separator: "\n") + "\n").utf8))
+        try pipe.fileHandleForWriting.close()
+        ssh.executableURL = executable
+        ssh.standardInput = pipe
+        ssh.standardOutput = FileHandle.nullDevice
+        ssh.standardError = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        ssh.terminationHandler = { _ in finished.signal() }
+        try ssh.run()
+        if finished.wait(timeout: .now() + .seconds(timeout)) == .timedOut {
+            if ssh.isRunning { ssh.terminate() }
+            throw Failure("SSH provisioning timed out. Check guest access before retrying.")
+        }
+        guard ssh.terminationReason == .exit, ssh.terminationStatus == 0 else { throw Failure(failure) }
     }
 
     // Additional accounts are ordinary guest users. Require a previously trusted
     // server and a working SSH key before sending either password to a guest.
+    /// Creates a standard macOS account using an authenticated administrator session and two separate password lines.
     func addAccount(_ machine: Machine, user: String, adminPassword: String, newPassword: String) throws {
         guard machine.guest == .macos, machine.account?.remoteLogin != false,
               user.wholeMatch(of: #/[a-z][a-z0-9_-]{0,30}/#) != nil,
               user != machine.user, user != "root" else { throw Failure("Choose a new short macOS username.") }
-        let script = #"""
-        log_user 0
-        set timeout 120
-        set admin [gets stdin]
-        set secret [gets stdin]
-        spawn -noecho $env(SPOOK_SSH_EXECUTABLE) -tt -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=\#(machine.hostAlias) \#(machine.user)@\#(machine.ip) {if /usr/bin/id \#(user) >/dev/null 2>&1; then exit 10; fi; /usr/bin/sudo -k -p SPOOK_ADMIN_PROMPT /usr/sbin/sysadminctl -addUser \#(user) -password - && /usr/bin/id \#(user)}
-        expect {
-            -exact SPOOK_ADMIN_PROMPT {
-                if {![info exists admin]} {exit 5}
-                send -- "$admin\r"
-                unset admin
-                exp_continue
-            }
-            -nocase -re {(user password|new password|enter password for \#(user) *|password): *$} { send -- "$secret\r"; unset secret }
-            timeout {exit 2}
-            eof {exit 3}
-        }
-        expect {
-            timeout {exit 4}
-            eof {exit [lindex [wait] 3]}
-        }
-        """#
-        try runPrompt(script, secrets: [adminPassword, newPassword],
-                      failure: "Account setup failed. Check guest access, sudo, username availability and password policy.")
+        // Give sudo its own single line. It must never consume the new user's password on retry.
+        let command = """
+        set -e
+        if /usr/bin/id \(user) >/dev/null 2>&1; then exit 10; fi
+        IFS= read -r admin
+        trap '/usr/bin/sudo -k' EXIT
+        /usr/bin/sudo -k
+        printf '%s\\n' "$admin" | /usr/bin/sudo -S -p '' -v
+        unset admin
+        /usr/bin/sudo -n /usr/sbin/sysadminctl -addUser \(user) -password -
+        /usr/bin/id \(user)
+        """
+        let ssh = Process()
+        ssh.arguments = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=15",
+                         "-o", "HostKeyAlias=\(machine.hostAlias)", "\(machine.user)@\(machine.ip)", command]
+        try run(ssh, secrets: [adminPassword, newPassword], timeout: 120,
+                failure: "Account setup failed. Check guest access, sudo, username availability and password policy.")
     }
 
     // Standard input for the guest is an explicitly opened script, never the
     // host CLI's password stream. Require key-based login and a known server.
+    /// Streams the local setup script to the guest's shell with error checking and strict host key verification.
     func runSetup(_ file: FileHandle, on machine: Machine) throws {
         let ssh = Process()
         ssh.executableURL = executable

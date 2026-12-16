@@ -93,6 +93,8 @@ platform :mac do
     FileUtils.cp("#{work}/out/Release/spook", cli)
     FileUtils.mkdir_p("#{app}/Contents/Resources")
     FileUtils.cp("#{ROOT}/docs/ThirdPartyNotices.txt", "#{app}/Contents/Resources/")
+    # Seal the shell script as a resource before signing the enclosing app.
+    FileUtils.install("#{src}/Service/service-control", "#{app}/Contents/Resources/service-control", mode: 0o644)
     sh("codesign", "-f", "-s", "-", "--options", "runtime", "--identifier", "com.spooktacular.app.cli", cli)
     sh("codesign", "-f", "-s", "-", "--options", "runtime", "--entitlements", "#{src}/Service/Spook.entitlements", app)
     UI.user_error!("CLI version mismatch") unless sh(cli, "--version").start_with?("spook #{version} ")
@@ -138,6 +140,11 @@ platform :mac do
   desc "Run Swift Testing suites for the CLI and the daemon XPC interface"
   lane :test do
     spm(command: "test", package_path: ROOT.shellescape, enable_code_coverage: true)
+  end
+
+  desc "Check Swift documentation coverage and build the DocC archive and static site"
+  lane :docc do
+    sh("ruby", "#{ROOT}/fastlane/documentation.rb")
   end
 
   desc "Compile the CLI, archive the daemon and check the command interface"

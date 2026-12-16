@@ -1,12 +1,19 @@
 import Foundation
 
+/// Guest-side measurements collected over authenticated SSH.
 struct Usage: Codable {
+    /// Combined CPU utilization on a scale from zero to 100.
     let cpuPercent: Double
+    /// Guest memory in use, in bytes.
     let memoryUsedBytes: UInt64
+    /// Bytes in use on the guest's root filesystem.
     let diskUsedBytes: UInt64
+    /// Cumulative bytes received across sampled network interfaces.
     let receivedBytes: UInt64
+    /// Cumulative bytes transmitted across sampled network interfaces.
     let sentBytes: UInt64
 
+    /// Parses one five-field probe result and rejects incomplete or out-of-range data.
     init(line: String) throws {
         let fields = line.split(whereSeparator: \.isWhitespace)
         guard fields.count == 5, let cpu = Double(fields[0]), (0...100).contains(cpu),
@@ -21,6 +28,7 @@ struct Usage: Codable {
         sentBytes = tx
     }
 
+    /// Runs the read-only guest probe with a 15-second deadline.
     static func read(_ machine: Machine) async throws -> Usage {
         let result = try await Remote.ssh(machine, command: probe, timeout: 15, capture: true)
         guard result.exitCode == 0 else { throw Failure("SSH or guest probe failed.") }
@@ -28,6 +36,7 @@ struct Usage: Codable {
     }
 
     // These probes require a trusted host key and key-based login. No guest agent or sudo.
+    /// The shell script for reading macOS or Linux counters without administrator privileges.
     static let probe = #"""
     set -eu
     export LC_ALL=C PATH=/usr/bin:/usr/sbin:/bin:/sbin
@@ -49,25 +58,40 @@ struct Usage: Codable {
     """#
 }
 
+/// The allocation and optional live counters for one guest.
 struct GuestReading: Codable {
+    /// The guest name.
     let name: String
+    /// The lifecycle state at sampling time.
     let state: String
+    /// The number of configured virtual processors.
     let virtualCPUs: Int
+    /// Allocated RAM in bytes.
     let assignedBytes: UInt64
+    /// Whole seconds since startup, when known.
     let uptimeSeconds: Int?
+    /// In-guest resource counters if the requested probe succeeded.
     var usage: Usage?
+    /// The guest-specific sampling failure, if any.
     var error: String?
 }
 
+/// One host and guest statistics snapshot.
 struct Sample: Codable {
+    /// The host time of the sample.
     let date: Date
+    /// The number of host processors available.
     let hostCPUs: Int
+    /// The host's physical RAM in bytes.
     let hostMemoryBytes: UInt64
+    /// The one-minute host load average, when available.
     let loadAverage1m: Double?
+    /// Machine readings for the current sample.
     let guests: [GuestReading]
 }
 
 extension CLI {
+    /// Reports allocations and host load, optionally collecting per-guest usage over SSH.
     func stats(_ options: Spook.Stats) async throws {
         for await _ in ticks(every: options.interval) {
             let rows = try send(Request(command: .ps)).machines
@@ -117,5 +141,6 @@ extension CLI {
 }
 
 extension Status {
+    /// Elapsed whole seconds since the current boot, or nil if no start time is known.
     var uptime: Int? { startedAt.map { max(0,Int(-$0.timeIntervalSinceNow)) } }
 }

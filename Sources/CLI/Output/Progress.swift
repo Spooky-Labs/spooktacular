@@ -1,13 +1,16 @@
 import Foundation
 
+/// Polls one daemon job on a background queue and renders a transient progress line.
 final class ProgressRenderer {
     private let cli: CLI
     private let queue = DispatchQueue(label: "spook.progress")
     private var timer: DispatchSourceTimer?
     private let started = Date()
 
+    /// Captures the command's output and accessibility settings.
     init(cli: CLI) { self.cli = cli }
 
+    /// Starts polling the job when the terminal and output mode support live progress.
     func start(_ id: UUID) {
         guard cli.diagnostics != nil, !cli.quiet, !cli.asJSON, cli.colors.stderrTTY,
               cli.colors.environment["TERM"] != "dumb", cli.colors.environment["SPOOK_REDUCE_MOTION"] != "1" else { return }
@@ -25,6 +28,7 @@ final class ProgressRenderer {
         timer.resume()
     }
 
+    /// Formats a stage, elapsed time, and any available percentage, throughput, and time remaining.
     static func describe(_ progress: JobProgress?, elapsed: Int) -> String {
         var text = progress?.stage ?? "Working"
         if let n = progress?.completed, let total = progress?.total, total > 0, n >= 0 {
@@ -39,6 +43,7 @@ final class ProgressRenderer {
         return "\(text)  \(elapsed)s"
     }
 
+    /// Cancels polling and clears the progress line before final output.
     func stop() {
         guard let timer else { return }
         timer.cancel()
@@ -47,6 +52,7 @@ final class ProgressRenderer {
     }
 }
 
+/// Returns the terminal width and height for a file descriptor, with fallback dimensions when unavailable.
 func terminalSize(_ fd: Int32 = STDOUT_FILENO) -> (width: Int, height: Int) {
     var size = winsize()
     guard ioctl(fd, TIOCGWINSZ, &size) == 0, size.ws_col > 0, size.ws_row > 0 else { return (100,24) }

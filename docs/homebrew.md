@@ -25,7 +25,7 @@ shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktac
 After verification, open the package in Installer. When installation finishes, register the user who will manage the guests. Homebrew handles this step automatically.
 
 ```sh
-sudo /Library/PrivilegedHelperTools/com.spooktacular.app.service configure "$USER"
+sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER"
 spook service status
 man spook
 ```

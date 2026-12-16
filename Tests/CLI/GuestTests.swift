@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Guest setup and SSH")
 struct GuestTests {
-    // A throwaway SSH executable simulates the prompts, runs the actual
+    // A throwaway SSH executable checks OpenSSH's input, runs the actual
     // authorized_keys command in a private directory and never invokes sudo.
     @Test func unattendedProvisioning() throws {
         let fm = FileManager.default
@@ -16,29 +16,47 @@ struct GuestTests {
         #!/bin/bash
         set -eu
         cd "$(dirname "$0")"
-        [[ "$*" != *fixture-secret* ]] || exit 9
+        [[ "$*" != *fixture-secret* && "$*" != *second-secret* ]] || exit 9
+        if /usr/bin/env | grep -qE 'fixture-secret|second-secret'; then exit 9; fi
         case "$1" in
           -F)
             [[ "$*" == *StrictHostKeyChecking=accept-new* ]]
-            stty -echo
-            printf 'Password: '
-            read -r secret
+            [[ "$*" == *HostKeyAlias=spook-11111111-1111-1111-1111-111111111111* ]]
+            [[ "$*" == *" -n -T "* ]]
+            [[ "$SSH_ASKPASS_REQUIRE" == force && "$SPOOK_SSH_ASKPASS" == 1 ]]
+            [[ -x "$SSH_ASKPASS" ]]
+            IFS= read -r secret
             [[ "$secret" == fixture-secret ]]
             /bin/sh -c "${!#}" ;;
-          -tt)
-            [[ "$*" == *StrictHostKeyChecking=yes* ]]
-            [[ "$*" == *'-addUser tester -password -'* ]]
-            stty -echo
-            printf SPOOK_ADMIN_PROMPT
-            read -r admin
-            [[ "$admin" == fixture-secret ]]
-            printf 'User password: '
-            read -r user
-            [[ "$user" == second-secret ]] ;;
           -T)
-            [[ "$*" == *BatchMode=yes* ]]
             [[ "$*" == *StrictHostKeyChecking=yes* ]]
-            /bin/sh -se ;;
+            [[ "$*" == *BatchMode=yes* ]]
+            if [[ "$*" == *'-addUser tester -password -'* ]]; then
+                [[ "$*" == *'sudo -S'* ]]
+                command=$(printf '%s' "${!#}" | sed 's|/usr/bin/sudo|mock_sudo|g; s|/usr/bin/id|mock_id|g; s|/usr/sbin/sysadminctl|mock_account|g')
+                [[ "$command" != *'/usr/'* ]] || exit 9
+                /bin/zsh -f -c '
+                    mock_id() { [[ -f created ]]; }
+                    mock_sudo() {
+                        case "$1" in
+                            -k) return 0 ;;
+                            -S)
+                                IFS= read -r adminLine
+                                [[ "$adminLine" == fixture-secret ]] || return 1
+                                if IFS= read -r extra; then return 1; fi
+                                return 0 ;;
+                            -n)
+                                [[ "$2" == mock_account ]] || return 1
+                                IFS= read -r userLine
+                                [[ "$userLine" == second-secret ]] || return 1
+                                touch created ;;
+                            *) return 1 ;;
+                        esac
+                    }
+                '"$command"
+            else
+                /bin/sh -se
+            fi ;;
           *) exit 1 ;;
         esac
         """#
@@ -50,14 +68,22 @@ struct GuestTests {
         let pub = folder.appendingPathComponent("example.pub")
         try Data("\(key) test-comment\n".utf8).write(to: pub)
         #expect(try publicKey(pub.path) == key)
-        machine.account = Account(remoteLogin: true, autoLogin: false, keys: [key])
-        for _ in 1...2 { try shell.installKeys(machine, password: "fixture-secret") }
+        machine.instanceID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")
+        for _ in 1...2 { try shell.installKeys(machine, keys: [key], password: "fixture-secret") }
         let authorized = folder.appendingPathComponent(".ssh/authorized_keys")
         let text = try String(contentsOf: authorized, encoding: .utf8)
         #expect(text.split(separator: "\n").map(String.init) == [key])
+        #expect(throws: Failure.self) {
+            try shell.addAccount(machine, user: "tester", adminPassword: "wrong", newPassword: "second-secret")
+        }
+        #expect(!fm.fileExists(atPath: folder.appendingPathComponent("created").path))
         try shell.addAccount(machine, user: "tester", adminPassword: "fixture-secret", newPassword: "second-secret")
+        #expect(fm.fileExists(atPath: folder.appendingPathComponent("created").path))
         #expect(throws: Failure.self) {
             try shell.addAccount(machine, user: "root", adminPassword: "x", newPassword: "y")
+        }
+        for invalid in ["", "one\ntwo", String(repeating: "a", count: 1024)] {
+            #expect(throws: Failure.self) { try shell.installKeys(machine, keys: [key], password: invalid) }
         }
         for code in [0, 13] {
             let file = folder.appendingPathComponent("setup")

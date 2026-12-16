@@ -1,6 +1,7 @@
 import Foundation
 
 extension CLI {
+    /// Encodes a value as a single sorted JSON line and sends it to the output sink.
     func json<T: Encodable>(_ item: T) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -8,6 +9,7 @@ extension CLI {
         output(String(decoding: try encoder.encode(item), as: UTF8.self))
     }
 
+    /// Routes status, warning, and progress text according to quiet mode and the selected output format.
     func message(_ text: String, _ tone: TerminalColors.Tone = .success) {
         if tone == .progress || tone == .warning {
             guard !quiet && !asJSON else { return }
@@ -16,11 +18,13 @@ extension CLI {
         if !quiet || asJSON { output(colors.paint(text, tone)) }
     }
 
+    /// Emits a success message as plain text or a JSON object.
     func result(_ message: String, _ tone: TerminalColors.Tone = .success) throws {
         if asJSON { try json(["message": message]) }
         else { self.message(message, tone) }
     }
 
+    /// Renders aligned columns with state colors, switching to labeled records on narrow terminals.
     func table(_ rows: [[String]]) {
         guard let first = rows.first else { return }
         let widths = first.indices.map { index in rows.map { $0[index].count }.max() ?? 0 }
