@@ -1,0 +1,8 @@
+storage_mode("git")
+git_url("https://github.com/Spooky-Labs/spooktacular-certificates.git")
+git_branch("master")
+type("developer_id")
+platform("macos")
+team_id("4AM5US9G8B")
+app_identifier(["com.spooktacular.app"])
+readonly(true)

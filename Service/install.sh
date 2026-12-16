@@ -14,8 +14,10 @@ job="/Library/LaunchDaemons/$label.plist"
 storage="/Library/Application Support/Spooktacular"
 app="/Applications/Spooktacular.app"
 cli=/usr/local/bin/spook
+manual=/usr/local/share/man/man1/spook.1
 
-for entry in "$job" "$app" "$cli" "$storage"; do
+[[ -f "$products/spook.1" && ! -L "$products/spook.1" ]] || fail "Missing spook.1 in the distribution."
+for entry in "$job" "$app" "$cli" "$manual" "$storage"; do
     [[ ! -e $entry && ! -L $entry ]] || fail "$entry already exists. Refusing to replace a live installation."
 done
 
@@ -28,6 +30,7 @@ stage=$(mktemp -d /private/tmp/spook-install.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 ditto "$products/Spooktacular.app" "$stage/Spooktacular.app"
 install -m 755 "$products/spook" "$stage/spook"
+install -m 644 "$products/spook.1" "$stage/spook.1"
 chown -Rh root:wheel "$stage"
 chmod -R go-w "$stage"
 verify "$stage/Spooktacular.app" com.spooktacular.app
@@ -54,11 +57,12 @@ cat > "$stage/job.plist" <<PLIST
 </dict></plist>
 PLIST
 plutil -lint "$stage/job.plist"
-mkdir -p /usr/local/bin
+mkdir -p /usr/local/bin /usr/local/share/man/man1
 mkdir -m 700 "$storage"
 chown "$account" "$storage"
 mv "$stage/Spooktacular.app" "$app"
 install -m 755 "$stage/spook" "$cli"
+install -o root -g wheel -m 644 "$stage/spook.1" "$manual"
 install -o root -g wheel -m 644 "$stage/job.plist" "$job"
 launchctl bootstrap system "$job"
 echo "Installed Spooktacular for $2. Run spook info as $2."

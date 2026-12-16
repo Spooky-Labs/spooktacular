@@ -1,0 +1,108 @@
+#!/bin/bash
+# Installed by the signed package. Homebrew calls configure and detach.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 022
+fail() { echo "Spooktacular: $*" >&2; exit 1; }
+[[ $EUID == 0 ]] || fail "Administrator privileges required."
+label=com.spooktacular.app.daemon
+job=/Library/LaunchDaemons/$label.plist
+config="/Library/Application Support/Spooktacular Operator"
+storage="/Library/Application Support/Spooktacular"
+gate=/private/var/run/com.spooktacular.app.maintenance
+client=/Applications/Spooktacular.app/Contents/Helpers/spook
+record="$config/$label.plist"
+[[ ! -L $config && ! -L $record && ! -L $job && ! -L $storage ]] || fail "Unexpected symbolic link."
+if [[ -e $config ]]; then
+    [[ -d $config && $(stat -f '%u:%Lp' "$config") == 0:700 ]] || fail "Check operator record ownership."
+fi
+mkdir "$gate" || fail "Another maintenance operation is in progress."
+trap 'rmdir "$gate"' EXIT
+trap 'exit 1' INT HUP TERM
+read_record() {
+    owner=$(plutil -extract ProgramArguments.2 raw -o - "$record")
+    account=$(plutil -extract UserName raw -o - "$record")
+    [[ $owner =~ ^[1-9][0-9]*$ && $account =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid operator record."
+    [[ $(id -u "$account") != 0 ]] || fail "The service account must be unprivileged."
+    id -un "$owner" >/dev/null || fail "The registered operator account no longer exists."
+    [[ -d $storage && $(stat -f '%u:%Lp' "$storage") == "$(id -u "$account"):700" ]] || fail "Check VM storage access."
+}
+loaded() {
+    local result=0
+    launchctl print "system/$label" >/dev/null 2>&1 || result=$?
+    case "$result" in
+        0) return 0 ;;
+        113) return 1 ;; # No such service in the system domain.
+        *) fail "Cannot confirm service state. Refusing to change it." ;;
+    esac
+}
+case "$1" in
+    detach)
+        if [[ ! -f $record ]]; then
+            if [[ -e $job ]] || loaded; then fail "Unmanaged service detected. Leave it in place."; fi
+            exit 0
+        fi
+        read_record
+        if [[ -e $job ]]; then
+            cmp -s "$job" "$record" || fail "Unexpected service configuration."
+            if loaded; then
+                # Run only the signed client as the original operator. An old,
+                # unreachable or busy service never grants maintenance access.
+                report=$(sudo -u "#$owner" -- "$client" --color never service status) ||
+                    fail "Could not verify service state. The daemon is still installed."
+                grep -Fxq 'Maintenance      ready' <<<"$report" ||
+                    fail "Stop all VMs (including paused ones) and wait for pending work before retrying."
+                launchctl bootout "system/$label"
+            fi
+            rm "$job"
+        elif loaded; then
+            fail "A service is loaded without its managed job file."
+        fi
+        ;;
+    restore|configure)
+        if [[ ! -f $record ]]; then
+            if [[ $1 == restore ]]; then exit 0; fi
+            # Homebrew invokes this helper directly through sudo. Use the
+            # invoking UID even over SSH, with no graphical login required.
+            if [[ $# -eq 1 && ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
+                set -- configure "$SUDO_UID"
+            fi
+            [[ $# -eq 2 || $# -eq 3 ]] || fail "Usage: $0 configure OPERATOR [SERVICE_ACCOUNT]"
+            [[ $2 != -* && $2 != *[!a-zA-Z0-9_.-]* ]] || fail "Invalid operator."
+            owner=$(id -u "$2")
+            [[ ${3:-$2} != -* ]] || fail "Invalid service account."
+            account=$(id -un "${3:-$2}")
+            [[ $owner != 0 && $(id -u "$account") != 0 ]] || fail "Choose non-root accounts."
+            [[ $account =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid service account."
+            if [[ -e $storage || -e $job ]] || loaded; then fail "Refusing to adopt existing VM data or a manual installation."; fi
+            [[ -d $config ]] || mkdir -m 700 "$config"
+            cat > "$record.new" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array>
+    <string>/Applications/Spooktacular.app/Contents/MacOS/spookd</string>
+    <string>--owner</string><string>$owner</string>
+  </array>
+  <key>UserName</key><string>$account</string>
+  <key>MachServices</key><dict><key>$label</key><true/></dict>
+  <key>ProcessType</key><string>Standard</string>
+</dict></plist>
+PLIST
+            plutil -lint "$record.new"
+            mkdir -m 700 "$storage"
+            chown "$account" "$storage"
+            mv "$record.new" "$record"
+        fi
+        read_record
+        if [[ -e $job ]]; then
+            cmp -s "$record" "$job" || fail "Refusing to replace a different launchd job."
+        else
+            install -o root -g wheel -m 644 "$record" "$job"
+        fi
+        loaded || launchctl bootstrap system "$job"
+        echo "Spooktacular operator: $(id -un "$owner"). Run spook service status as that user."
+        ;;
+    *) fail "Expected configure, restore or detach." ;;
+esac

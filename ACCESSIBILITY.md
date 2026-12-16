@@ -5,6 +5,7 @@ Spooky Labs aims to keep VM management usable from the keyboard, including throu
 ## Using the CLI
 
 - Run `spook --help` for text instructions and `spook service status` to check the daemon.
+- Development builds include `man spook` and text labels for every colored status. Set `NO_COLOR=1` or run `spook --color never ps -a` to disable color.
 - Use `spook ps -a --json` or `spook inspect NAME` if column alignment in a narrow terminal or screen reader makes the table hard to follow. For a single address, use `spook ip NAME`.
 - On first boot the password prompt hides typed characters. Use a secret manager with `spook run NAME --password-stdin` to supply the first password through standard input.
 

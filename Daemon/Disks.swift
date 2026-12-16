@@ -1,0 +1,44 @@
+import Foundation
+import DiskImageKit
+import Virtualization
+
+// A frozen VM is self-contained. APFS shares the backing extents until
+// a write, so deleting a template cannot invalidate an existing child.
+enum Disks {
+    static func clone(_ source: URL, to target: URL) throws {
+        guard clonefile(source.path, target.path, 0) == 0 else {
+            let detail = String(cString: strerror(errno))
+            throw Failure("Cannot clone VM storage (requires a single APFS volume): \(detail)")
+        }
+    }
+
+    private static func layer(_ directory: URL, _ index: Int) -> URL {
+        directory.appendingPathComponent("overlay-\(index).asif")
+    }
+
+    static func stack(_ directory: URL, count: Int, frozen: Bool) throws -> DiskImage {
+        guard (0...8).contains(count) else { throw Failure("Invalid disk layer count.") }
+        let base = directory.appendingPathComponent("disk.img")
+        var image = try DiskImage(opening: .open(url: base, mode: .readOnly))
+        for index in 0..<count {
+            let top = index == count - 1 && !frozen
+            let next = try DiskImage(opening: .open(url: layer(directory, index), mode: top ? .readWrite : .readOnly))
+            image = try image.appending(next)
+        }
+        return image
+    }
+
+    static func branch(_ directory: URL, count: Int) throws {
+        guard count < 8 else { throw Failure("Template is too deeply layered. Start from a shallower template.") }
+        let image = try stack(directory, count: count, frozen: true)
+        _ = try image.appending(.asifLayer(url: layer(directory, count), type: .overlay))
+    }
+
+    static func attachment(_ directory: URL, count: Int) throws -> VZDiskImageStorageDeviceAttachment {
+        if count == 0 {
+            return try VZDiskImageStorageDeviceAttachment(url: directory.appendingPathComponent("disk.img"), readOnly: false)
+        }
+        let image = try stack(directory, count: count, frozen: false)
+        return try VZDiskImageStorageDeviceAttachment(diskImage: image)
+    }
+}
