@@ -212,7 +212,8 @@ Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
 .It Cm wait Ar name Op Fl -timeout Ar seconds
-Wait for TCP port 22 on a running guest.
+Wait for the SSH server to send its identification line on port 22.
+An open TCP port alone is insufficient during boot.
 A successful probe does not verify authentication.
 .It Cm pause Ar name
 Suspend execution while retaining memory and the active guest slot.
@@ -246,7 +247,7 @@ to skip confirmation.
 The following options control startup and readiness.
 .Bl -tag -width Ds
 .It Fl -wait
-Wait for the guest SSH port after starting or restarting.
+Wait for the guest SSH greeting after starting or restarting.
 .It Fl -timeout Ar seconds
 Set the SSH readiness timeout to an integer from 1 to 86400 seconds
 (default 600).

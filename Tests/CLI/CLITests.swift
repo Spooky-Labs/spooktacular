@@ -34,7 +34,7 @@ private final class Terminal {
             self.events.append("ssh \(status.machine.user) " + command.joined(separator: "|"))
             if shutdown { self.state = "stopped" }
         }
-        cli.portReady = { self.events.append("probe \($0)"); return true }
+        cli.sshReady = { ip, _ in self.events.append("probe \(ip)"); return true }
         cli.setupScript = { file, _ in
             self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
         }

@@ -106,15 +106,22 @@ struct WorkflowTests {
 
     @Test func cancelsRefresh() async throws {
         let clock = ContinuousClock()
-        let start = clock.now
+        // Wait for the first sample before measuring cancellation. A busy
+        // test runner can delay initial scheduling by several seconds.
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
         let task = Task {
             var completed = 0
-            for await _ in CLI().ticks(every: 120) { completed += 1 }
+            defer { signal.finish() }
+            for await _ in CLI().ticks(every: 120) {
+                completed += 1
+                signal.yield(())
+            }
             return completed
         }
-        try await Task.sleep(for: .milliseconds(50))
+        for await _ in started { break }
+        let start = clock.now
         task.cancel()
-        #expect(await task.value <= 1)
+        #expect(await task.value == 1)
         #expect(start.duration(to: clock.now) < .seconds(2))
     }
 
@@ -197,6 +204,26 @@ struct WorkflowTests {
         } catch is CancellationError {}
         #expect(output.count == 2)
         #expect(output.last?.contains("stopped") == true)
+    }
+
+    @Test func sshReadiness() {
+        var greeting = SSHGreeting()
+        let empty = greeting.consume(Data())
+        #expect(!empty)
+        let partial = greeting.consume(Data("Starting service\r\nSSH-2".utf8))
+        #expect(!partial)
+        let unterminated = greeting.consume(Data(".0-OpenSSH_10.0\r".utf8))
+        #expect(!unterminated)
+        #expect(!greeting.ready)
+        let complete = greeting.consume(Data("\n".utf8))
+        #expect(complete)
+        #expect(greeting.ready)
+        for bad in ["SSH-2.0-\r\n", "SSH-1.5-Old\n", String(repeating: "x", count: 8193)] {
+            var invalid = SSHGreeting()
+            let rejected = invalid.consume(Data(bad.utf8))
+            #expect(rejected)
+            #expect(!invalid.ready)
+        }
     }
 
     @Test func subprocess() async throws {

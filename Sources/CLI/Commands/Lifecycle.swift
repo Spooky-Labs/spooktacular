@@ -38,7 +38,7 @@ extension CLI {
             if !asJSON { message("Installed SSH public keys.") }
         } else if wait {
             try waitForSSH(status.machine, timeout: timeout)
-            if !asJSON { message("Guest SSH port is reachable.") }
+            if !asJSON { message("Guest SSH server responded.") }
         }
         if let setup { try setupScript(setup, status.machine) }
         if asJSON { try result(response.message) }

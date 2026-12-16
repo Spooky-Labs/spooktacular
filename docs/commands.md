@@ -370,7 +370,7 @@ OPTIONS:
 ## spook wait
 
 ```text
-OVERVIEW: Wait until the SSH port accepts a connection.
+OVERVIEW: Wait for the guest SSH server to send its greeting.
 
 USAGE: spook wait <name> [--timeout <timeout>]
 

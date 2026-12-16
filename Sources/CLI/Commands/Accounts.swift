@@ -18,6 +18,6 @@ extension CLI {
         if provision {
             try authorize(machine, try readPassword(piped))
             try result("Installed SSH public keys.")
-        } else { try result("Guest SSH port is reachable.") }
+        } else { try result("Guest SSH server responded.") }
     }
 }

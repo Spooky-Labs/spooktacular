@@ -63,7 +63,7 @@ private final class Host {
         listener.resume()
     }
 
-    deinit {
+    isolated deinit {
         listener.invalidate()
         try? FileManager.default.removeItem(at: root)
     }

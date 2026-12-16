@@ -133,7 +133,7 @@ extension Spook {
 
     struct Wait: ParsableCommand {
         static let configuration = CommandConfiguration(
-            commandName: "wait", abstract: "Wait until the SSH port accepts a connection.")
+            commandName: "wait", abstract: "Wait for the guest SSH server to send its greeting.")
         @Argument(help: "VM name.", completion: .machines) var name: String
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
     }

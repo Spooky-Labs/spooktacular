@@ -234,7 +234,7 @@ Spooky Labs maintains Spooktacular. For community help, check the [troubleshooti
 
 ## Live monitoring and automation · unreleased
 
-These commands need the development CLI and service. The published 0.2.0 package still shows a single snapshot with `spook ps`.
+These commands need the development CLI and service. The development version also waits for an SSH greeting before reporting the guest ready with `--wait`. The published 0.2.0 package still shows a single snapshot with `spook ps`.
 
 ```sh
 spook top                             # Select a VM with the arrow keys

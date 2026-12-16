@@ -10,7 +10,7 @@ struct CLI {
     var authorize: (Machine, String) throws -> Void = GuestShell.system.installKeys
     var createAccount: (Machine, String, String, String) throws -> Void = GuestShell.system.addAccount
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
-    var portReady: (String) throws -> Bool = probeSSH
+    var sshReady: (String, DispatchTime) throws -> Bool = probeSSH
 
     func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
