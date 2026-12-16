@@ -36,7 +36,7 @@
   <main id="main">
     <div class="hero"><div class="wrap">
       <div>
-        <div class="label">Spooktacular CLI &nbsp; / &nbsp; v0.1.0</div>
+        <div class="label">Spooktacular CLI &nbsp; / &nbsp; v0.2.0</div>
         <h1>Start a VM.<br><span class="mint">Keep your<br>shell.</span></h1>
         <p class="lead">Run macOS VMs on Apple Silicon. Close Terminal, reconnect over SSH and pick up where you left off.</p>
         <div class="row">
@@ -135,13 +135,11 @@ dev.local</pre>
         </div>
       </section>
       <section class="step" id="install">
-        <div><h2>Install on a clean host</h2>
-          <p>Download the <a href="https://github.com/Spooky-Labs/spooktacular/releases/latest">ZIP and checksum</a> into an empty folder. Run these commands there as the Mac user who will manage the VMs.</p>
-          <p>The installer requires administrator access and refuses to overwrite an existing installation.</p>
+        <div><h2>Install with Homebrew</h2>
+          <p>On a clean Apple Silicon Mac running macOS 27 or later, use the account that will manage the VMs. Installation requires administrator access.</p>
+          <p>Already using the ZIP? Keep your installation in place. See the <a href="https://github.com/Spooky-Labs/spooktacular/blob/main/docs/homebrew.md">package and upgrade guide</a> for details.</p>
         </div>
-    <div class="snippet"><pre tabindex="0">shasum -a 256 -c Spooktacular-*.zip.sha256 &amp;&amp; \
-  ditto -x -k Spooktacular-*.zip . &amp;&amp; \
-  cd Spooktacular &amp;&amp; sudo ./install.sh "$PWD" "$USER"
+    <div class="snippet"><pre tabindex="0">brew install --cask spooky-labs/tap/spooktacular
 spook info
 spook service status</pre></div>
       </section>

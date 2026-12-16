@@ -16,7 +16,7 @@ spook ps -a
 | What you see | What to check |
 | --- | --- |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
-| The installer refuses to replace files | It only supports fresh installs. Keep the existing service and VM storage intact. Include the error in a support request. |
+| The installer refuses to replace files | The ZIP installer requires a clean host. The package can upgrade a package installation but cannot take over a ZIP install. Keep the existing service and VM storage intact. Include the error in a support request. |
 | A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |
 | `--wait` times out | Run `spook ps` before retrying. The guest can still be running. Check its state with `spook inspect NAME` and the reserved subnet with `spook network list`. |
 | SSH connects but authentication fails | Check the guest username and credentials. Linux imports retain the accounts on the original disk. A reachable port only confirms that the guest accepted a TCP connection. |

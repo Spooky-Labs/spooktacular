@@ -2,13 +2,27 @@
 
 [![Tap checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 
-The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) publishes installation instructions when a verified installer is available. The v0.1.0 release uses the standalone ZIP installer. Keep using the [published installation guide](https://github.com/Spooky-Labs/spooktacular#-install) until the tap lists Spooktacular.
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a signed and notarized installer for Apple Silicon Macs running macOS 27 or later. Administrator access is required. Existing ZIP installations, including v0.1.0, cannot migrate automatically.
 
-## Installing a package
+## Install with Homebrew
+
+```sh
+brew install --cask spooky-labs/tap/spooktacular
+spook service status
+man spook
+```
 
 Use Homebrew from the account that will manage the guests. On first install the cask registers the non-root user who invokes sudo, including in an SSH session. The service runs under that user. Existing package installations retain their operator and service account across updates.
 
-For a direct installation of a signed package, verify the matching checksum and the Developer ID Installer signature, then open the package. After a first installation, explicitly register your user.
+## Install the package directly
+
+Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.
+
+```sh
+shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktacular-*.pkg
+```
+
+After verification, open the package in Installer. When installation finishes, register the user who will manage the guests. Homebrew handles this step automatically.
 
 ```sh
 sudo /Library/PrivilegedHelperTools/com.spooktacular.app.service configure "$USER"
@@ -25,6 +39,8 @@ To run the service under a separate existing local account, append that account 
 - The installer refuses to take over an existing manual ZIP installation. Automatic migration from v0.1.0 is not supported. Back up stopped VMs before changing installation methods.
 - Homebrew removes the launchd job and receipt-owned software. Reinstalling reads the original operator record. Both `/Library/Application Support/Spooktacular` and `/Library/Application Support/Spooktacular Operator` remain outside the receipt. No Homebrew cleanup step erases VM data.
 - To intentionally delete a guest and its snapshots, use `spook rm NAME` and confirm the name before uninstalling. Remove templates separately. Treat any remaining backups, templates and disks as sensitive data.
+
+After shutdown, use `brew upgrade --cask spooktacular` to update a Homebrew installation or `brew uninstall --cask spooktacular` to remove it.
 
 ## Maintainer checklist
 
@@ -46,6 +62,6 @@ The local bootstrap requests the current [Developer ID Installer G2 certificate]
 
 ## Tap automation
 
-The tap's [Homebrew workflow](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml) checks public releases every six hours or on manual dispatch. The updater validates the download URL, GitHub asset digest, attached checksum, installer identity, notarization, receipt, CLI, daemon, service helper and manual. It refuses downgrades and changed digests for a published version. It publishes the cask and the tap README together.
+The tap's [Homebrew workflow](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml) checks public releases every six hours or on manual dispatch. The updater validates the download URL, GitHub asset digest, attached checksum, installer identity, notarization, receipt, CLI, daemon, service helper and manual. It refuses downgrades and changed digests for a published version. It publishes the cask and the tap README together. After each update or manual run, a fresh macOS 27 runner installs the public cask, checks signed XPC access and entitlements, locates the manual, and tests removal and reinstallation with a file in the VM library. This check does not boot a guest.
 
 For immediate updates, install a GitHub App on only `Spooky-Labs/homebrew-tap` with Actions write access. Set the upstream repository variable `TAP_APP_ID` and secret `TAP_APP_PRIVATE_KEY`. The publish workflow requests a short-lived installation token and dispatches the same validation job. The scheduled path needs no cross-repository credentials.

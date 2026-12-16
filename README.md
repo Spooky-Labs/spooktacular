@@ -3,6 +3,7 @@
 [![Build on main](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml?query=branch%3Amain+event%3Apush)
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![Documentation deployment](https://github.com/Spooky-Labs/spooktacular/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/pages/pages-build-deployment)
+[![Homebrew tap](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 [![Latest release](https://img.shields.io/github/v/release/Spooky-Labs/spooktacular?color=006b53&style=flat)](https://github.com/Spooky-Labs/spooktacular/releases/latest)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53&style=flat)](LICENSE)
 
@@ -18,9 +19,23 @@ Run up to **two macOS guests** at once, each with its own NAT subnet and reserve
 
 ## 📦 Install
 
-For the v0.2.0 installer, see the [Homebrew and package guide](docs/homebrew.md). The ZIP instructions below also work with v0.1.0.
+You’ll need **Apple Silicon, macOS 27 or later**, administrator access and room for the restore image and guest disks. Each macOS guest defaults to a 64 GiB virtual disk.
 
-You’ll need **macOS 27 or later**, administrator access for installation, and space for a restore image and guest disks. Each new macOS VM defaults to a 64 GiB virtual disk.
+On a clean Mac, run Homebrew as the user who will manage the VMs.
+
+```sh
+brew install --cask spooky-labs/tap/spooktacular
+spook service status
+man spook
+```
+
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the signed, notarized package and configures the background service under your account. For direct package installation, upgrades and removal, see the [installation guide](docs/homebrew.md).
+
+> [!IMPORTANT]
+> If you installed from a ZIP, keep that installation in place. The package cannot migrate it automatically.
+
+<details>
+<summary>Install from the standalone ZIP on a clean Mac</summary>
 
 1. Download the notarized ZIP and matching `.zip.sha256` file from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder.
 2. Open Terminal in that folder. Verify the checksum and extract the package.
@@ -38,7 +53,9 @@ You’ll need **macOS 27 or later**, administrator access for installation, and 
    spook service status
    ```
 
-The installer registers a system LaunchDaemon that runs under your non-root account. To use a separate existing service account, append that username to the install command. The installer supports first installations only.
+The installer registers a system LaunchDaemon that runs under your non-root account. To use a separate existing service account, append that username to the install command. The ZIP installer supports first installations only.
+
+</details>
 
 <a id="quick-start"></a>
 
@@ -136,7 +153,7 @@ Run `man spook` after installation or `man ./docs/spook.1` from this checkout. T
 
 Color defaults to `auto`. Use `spook --color never ps` or set `NO_COLOR=1` for plain text. Use `spook --color always ps` to send color through a pipe. JSON and `spook ip` stay plain in every mode.
 
-## 🔑 Unattended setup (v0.2.0)
+## 🔑 Unattended setup
 
 Create a VM and provide the first password through a pipe from a secret manager. In this example the password is already in the login Keychain.
 
@@ -153,7 +170,7 @@ Use `--setup FILE` on a run or restart for an explicit SSH command under the gue
 
 To add another standard account on a running Mac, pipe two lines to `spook account add builder --user tester --password-stdin`. The first line supplies the guest administrator password for sudo and the second supplies the new password. This requires a trusted SSH host key and working public-key login. Provisioning prompts currently assume English macOS. Verify account access inside the guest before relying on it in CI.
 
-## 📸 Templates and snapshots (v0.2.0)
+## 📸 Templates and snapshots
 
 On an APFS storage volume, capture a stopped VM either before first boot for fresh accounts, or after shutdown for a prepared environment.
 
