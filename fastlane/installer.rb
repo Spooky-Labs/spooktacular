@@ -13,16 +13,16 @@ module SpookInstaller
   CLIENT = "usr/local/bin/spook"
   COMPONENT = "SpooktacularComponent.pkg"
 
-  def self.identity
-    output, status = Open3.capture2("security", "find-identity", "-v")
+  def self.identity(keychain = nil)
+    output, status = Open3.capture2("security", "find-identity", "-v", *Array(keychain))
     raise "Cannot query signing identities" unless status.success?
 
     hash = output[/([0-9A-F]{40}) "Developer ID Installer: [^"]+ \(#{TEAM}\)"/i, 1]
-    raise "Missing Developer ID Installer. Run fastlane mac bootstrap_installer as the Account Holder." unless hash
+    raise "Missing Developer ID Installer. Check the Match import and keychain." unless hash
     hash
   end
 
-  def self.build(root:, work:, app:, version:, signed:, &run)
+  def self.build(root:, work:, app:, version:, signed:, keychain: nil, &run)
     raise "Invalid package version" unless version.match?(/\A\d+\.\d+\.\d+\z/)
 
     payload = "#{work}/payload"
@@ -41,7 +41,8 @@ module SpookInstaller
     run.call("pkgbuild", "--root", payload, "--identifier", RECEIPT, "--version", version,
              "--install-location", "/", "--ownership", "recommended",
              "--scripts", "#{root}/Service/package", "#{work}/#{COMPONENT}")
-    signing = signed ? ["--sign", identity, "--timestamp"] : []
+    signing = signed ? ["--sign", identity(keychain), "--timestamp"] : []
+    signing.concat(["--keychain", keychain]) if signed && keychain
     run.call("productbuild", "--distribution", "#{work}/Distribution.xml", "--resources", "#{work}/resources",
              "--package-path", work, *signing, path)
     path

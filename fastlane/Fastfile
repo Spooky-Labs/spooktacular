@@ -4,6 +4,7 @@ require "fileutils"
 require "tmpdir"
 require "shellwords"
 require "json"
+require "securerandom"
 
 default_platform(:mac)
 ROOT = File.expand_path("..", __dir__)
@@ -34,6 +35,31 @@ def include_installer?
   # Keep the existing signed ZIP release path available until installer
   # signing has been provisioned. Once enabled, fail closed on any error.
   ENV.fetch("SPOOK_PACKAGE", "0") == "1"
+end
+
+# An imported installer key in the login keychain can prompt productbuild on
+# every run. Use a fresh Match keychain and explicitly select it for the pkg.
+def with_signing_workspace(prefix, use_match: true)
+  Dir.mktmpdir(prefix) do |work|
+    if use_match && include_installer?
+      path = File.join(work, "spook.keychain-db")
+      password = SecureRandom.hex(32)
+      begin
+        create_keychain(path: path, password: password, require_create: true,
+                        default_keychain: false, add_to_search_list: true,
+                        unlock: true, timeout: 3600)
+        match(type: "developer_id", platform: "macos", readonly: true,
+              additional_cert_types: ["developer_id_installer"],
+              keychain_name: path, keychain_password: password, skip_set_partition_list: false)
+        SpookInstaller.identity(path)
+        yield(work, path)
+      ensure
+        delete_keychain(keychain_path: path) if File.file?(path)
+      end
+    else
+      yield(work, nil)
+    end
+  end
 end
 
 def distribution_assets(version)
@@ -168,7 +194,7 @@ platform :mac do
     version = options.fetch(:version)
     archive = compile_products(work: work, version: version)
     if options[:use_match]
-      signing
+      signing unless options[:keychain]
       mapping = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
       profile = mapping.fetch("com.spooktacular.app")
       UI.user_error!("Match returned no Developer ID profile") if profile.to_s.empty?
@@ -186,11 +212,11 @@ platform :mac do
 
   desc "Verify both signed binaries and optionally sign a test installer without submitting or publishing"
   lane :verify_signing do
-    Dir.mktmpdir("spook-signing") do |work|
+    with_signing_workspace("spook-signing") do |work, keychain|
       version = release_version
-      app = signed_products(work: work, version: version, use_match: true)
+      app = signed_products(work: work, version: version, use_match: true, keychain: keychain)
       if include_installer?
-        path = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true) { |*cmd| sh(*cmd) }
+        path = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true, keychain: keychain) { |*cmd| sh(*cmd) }
         SpookInstaller.inspect_package(root: ROOT, path: path, version: version, signed: true,
                                        notarized: false) { |*cmd| sh(*cmd) }
       end
@@ -200,10 +226,10 @@ platform :mac do
   desc "Export with Match or Xcode, notarize, staple and package"
   lane :release do
     version = release_version
-    Dir.mktmpdir("spook-release") do |work|
-      mode = ENV.fetch("SPOOK_SIGNING", "match")
-      UI.user_error!("Choose match or xcode for SPOOK_SIGNING") unless %w[match xcode].include?(mode)
-      use_match = mode == "match"
+    mode = ENV.fetch("SPOOK_SIGNING", "match")
+    UI.user_error!("Choose match or xcode for SPOOK_SIGNING") unless %w[match xcode].include?(mode)
+    use_match = mode == "match"
+    with_signing_workspace("spook-release", use_match: use_match) do |work, keychain|
       args = use_match ? [] : ["-allowProvisioningUpdates"]
       auth = {}
       if !ENV["APPLE_API_KEY_P8"].to_s.empty?
@@ -222,8 +248,8 @@ platform :mac do
       else
         UI.user_error!("Set FL_NOTARIZE_KEYCHAIN_PROFILE or configure the App Store Connect API key.")
       end
-      app = signed_products(work: work, version: version, use_match: use_match, args: args)
-      SpookInstaller.identity if include_installer?
+      app = signed_products(work: work, version: version, use_match: use_match, args: args, keychain: keychain)
+      SpookInstaller.identity(keychain) if include_installer?
       notarize(package: app, **auth)
       folder = "#{work}/Spooktacular"
       FileUtils.mkdir_p(folder)
@@ -239,7 +265,7 @@ platform :mac do
       File.write("#{zip_path}.sha256", "#{Digest::SHA256.file(zip_path).hexdigest}  #{File.basename(zip_path)}\n")
       verify_distribution(version: version)
       if include_installer?
-        product = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true) { |*cmd| sh(*cmd) }
+        product = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true, keychain: keychain) { |*cmd| sh(*cmd) }
         notarize(package: product, **auth)
         path = installer_path(version)
         FileUtils.mv(product, path)
