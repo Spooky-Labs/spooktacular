@@ -113,6 +113,7 @@ platform :mac do
 
   desc "Compile the CLI, archive the daemon and check the command interface"
   lane :build do
+    sh("bundle", "exec", "ruby", "#{ROOT}/fastlane/check_installer_g2.rb")
     Dir.mktmpdir("spook-build") do |work|
       version = release_version
       archive = compile_products(work: work, version: version)
@@ -146,6 +147,9 @@ platform :mac do
   desc "Add a Developer ID Installer identity to encrypted Match storage"
   lane :bootstrap_installer do
     UI.user_error!("Run locally as the Apple Account Holder") if is_ci
+    require_relative "installer_g2"
+    InstallerG2.enable
+    ENV["FASTLANE_TEAM_ID"] = SpookInstaller::TEAM
     match(type: "developer_id", platform: "macos", username: ENV.fetch("FASTLANE_USER"),
           additional_cert_types: ["developer_id_installer"], skip_provisioning_profiles: true,
           readonly: false, skip_set_partition_list: true)
@@ -180,10 +184,16 @@ platform :mac do
     app
   end
 
-  desc "Exercise Match and verify both signed binaries without submitting or publishing"
+  desc "Verify both signed binaries and optionally sign a test installer without submitting or publishing"
   lane :verify_signing do
     Dir.mktmpdir("spook-signing") do |work|
-      signed_products(work: work, version: release_version, use_match: true)
+      version = release_version
+      app = signed_products(work: work, version: version, use_match: true)
+      if include_installer?
+        path = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true) { |*cmd| sh(*cmd) }
+        SpookInstaller.inspect_package(root: ROOT, path: path, version: version, signed: true,
+                                       notarized: false) { |*cmd| sh(*cmd) }
+      end
     end
   end
 

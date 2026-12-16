@@ -28,11 +28,19 @@ To run the service under a separate existing local account, append that account 
 
 ## Maintainer checklist
 
-1. With the correct Apple Account Holder signed in, set `FASTLANE_USER` locally and run `bundle exec fastlane mac bootstrap_installer` once. Match stores the Developer ID Installer identity in the private encrypted certificate repository. Never put Apple credentials or signing assets in the public tap.
+Both signing identities are already provisioned in Match. For routine builds and new runners, use read-only signing. The verification lane signs a temporary installer, checks its signature and inspects its contents without submitting to Apple. Release builds additionally use the App Store Connect key for notarization. Neither workflow needs a personal Apple password or a saved Apple login session.
+
+1. Give the runner read access to Match using `MATCH_GIT_BASIC_AUTHORIZATION` and `MATCH_PASSWORD`. Keep both in the application repository's Actions secrets. Never put Apple credentials or signing assets in the public tap.
 2. Run `SPOOK_PACKAGE=1 bundle exec fastlane mac verify_signing`. Set the repository Actions variable `SPOOK_PACKAGE` to `1` after the installer identity is available in Match. This keeps the existing ZIP-only release path available until then. An enabled package build must pass all checks. It never silently falls back to a ZIP.
 3. Run `bundle exec fastlane mac build` for an unsigned package rehearsal. It tests a temporary service installation with simulated system commands and inspects an expanded package. It never installs a service. For a signed rehearsal set `SPOOK_PACKAGE=1` and run the release and verify lanes with the notarization credentials described in the [README](../README.md). Use the same setting for the stage lane and the hosted workflow.
 4. On a disposable Apple silicon Mac with macOS 27 or later, verify a signed install, shutdown refusal with an active guest, upgrade, reinstall and removal. Check both local and SSH-only operator selection, the manual, signed XPC access and survival of a stopped guest. Treat this as separate from the unsigned build checks.
 5. Publish a new stable version from reviewed main. Each release asset uses a versioned filename and a separate SHA-256 file. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
+
+## Certificate provisioning
+
+Reserve `bundle exec fastlane mac bootstrap_installer` for initial provisioning when no installer identity exists in Match. It requires the Apple Account Holder and a local `FASTLANE_USER`. Do not use this lane to set up another Mac or to verify an existing identity.
+
+The local bootstrap requests the current [Developer ID Installer G2 certificate](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/) for the same team as the application. Fastlane 2.243.0 needs a local compatibility adapter for this step. It runs only in the installer bootstrap and its offline test. Read-only Match sync and CI signing use the stock gem. Recheck [Fastlane's G2 support](https://github.com/fastlane/fastlane/pull/29677) when updating the lockfile.
 
 ## Tap automation
 

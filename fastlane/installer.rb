@@ -47,12 +47,14 @@ module SpookInstaller
     path
   end
 
-  def self.inspect_package(root:, path:, version:, signed:, &run)
+  def self.inspect_package(root:, path:, version:, signed:, notarized: signed, &run)
     if signed
       details = run.call("pkgutil", "--check-signature", path)
       raise "Unexpected installer signer" unless details.match?(/1\. Developer ID Installer: .+ \(#{TEAM}\)/)
-      run.call("xcrun", "stapler", "validate", path)
-      run.call("spctl", "--assess", "--type", "install", "--verbose", path)
+      if notarized
+        run.call("xcrun", "stapler", "validate", path)
+        run.call("spctl", "--assess", "--type", "install", "--verbose", path)
+      end
     end
     Dir.mktmpdir("spook-inspect") do |work|
       run.call("pkgutil", "--expand-full", path, "#{work}/expanded")
