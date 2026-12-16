@@ -1,4 +1,5 @@
 import Foundation
+import Virtualization
 
 /// The number of bytes in a gibibyte.
 let gib: UInt64 = 1 << 30
@@ -29,6 +30,11 @@ struct Account: Codable {
 ///
 /// The daemon persists this value across launches. Read ``Status`` for the live state. A stable ``hostAlias`` keeps SSH trust separate from a reusable IP address.
 struct Machine: Codable {
+    /// Default RAM in whole GiB for new guests, bounded by the host's per-VM limit.
+    static var defaultMemoryGiB: UInt64 {
+        min(8, VZVirtualMachineConfiguration.maximumAllowedMemorySize / gib)
+    }
+
     /// The operator-visible identifier and library directory name.
     let name: String
     /// The operating system installed on the boot disk.

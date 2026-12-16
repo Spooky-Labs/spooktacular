@@ -351,6 +351,8 @@ struct DaemonTests {
         try await h.call(Request(command: .create, name: "imported", guest: .linux), image: file)
         let imported = try await h.status("imported")
         #expect(imported.machine.disk == 4096)
+        let limit = VZVirtualMachineConfiguration.maximumAllowedMemorySize
+        #expect(imported.machine.memory == min(8 * gib, limit - limit % gib))
         #expect(!imported.machine.firstBoot)
         #expect(try Data(contentsOf: h.root.appendingPathComponent("machines/imported/disk.img")) == Data(contentsOf: url))
     }

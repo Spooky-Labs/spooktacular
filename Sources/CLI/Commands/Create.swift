@@ -66,7 +66,7 @@ extension CLI {
             guard let n = Int(try ask("Virtual CPUs", defaults["cpus"] ?? "4")) else { throw Failure("Enter a whole CPU count.") }
             o.cpus = n
         }
-        if o.memory == nil { o.memory = try ask("Memory", defaults["memory"] ?? "8G") }
+        if o.memory == nil { o.memory = try ask("Memory", defaults["memory"] ?? "\(Machine.defaultMemoryGiB)G") }
         if o.os == "linux" {
             if o.user == nil { o.user = try ask("Existing SSH user", defaults["user"] ?? "ubuntu") }
         } else if o.from == nil {

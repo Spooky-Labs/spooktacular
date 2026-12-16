@@ -170,7 +170,9 @@ The default for a new installation or import is 4.
 .It Fl -memory Ar size
 Assign memory in whole positive GiB, for example
 .Cm 8G
-(the default).
+(the usual default).
+If the host permits less than 8 GiB per VM, the default is its maximum rounded down to whole GiB.
+An explicit memory request above the host limit fails.
 For macOS, omitted CPU and memory values are raised to the image minimums.
 .It Fl -disk Ar size
 Set the new macOS disk capacity in whole positive GiB.

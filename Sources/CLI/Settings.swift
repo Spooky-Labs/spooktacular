@@ -109,7 +109,7 @@ extension CLI {
     func configList() throws {
         var values = try settings.saved()
         for (k,v) in try settings.defaults() { values["effective." + k] = v }
-        for (k,v) in ["cpus":"4","memory":"8G","disk":"64G","user":"developer","timeout":"600"]
+        for (k,v) in ["cpus":"4","memory":"\(Machine.defaultMemoryGiB)G","disk":"64G","user":"developer","timeout":"600"]
             where values["effective." + k] == nil { values["effective." + k] = v }
         if let storage = try? send(Request(command: .info)).storagePath { values["storage.path"] = storage }
         if asJSON { try json(values) }

@@ -140,7 +140,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         defer { try? fm.removeItem(at: stage) }
         let hardware = Hardware(folder: stage)
         var cpu = request.cpus ?? 4
-        var memory = request.memory ?? 8 * gib
+        var memory = request.memory ?? Machine.defaultMemoryGiB * gib
         var disk = request.disk ?? 64 * gib
         var restore: URL?
         switch request.guest {
@@ -164,6 +164,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             guard cpu >= minimumCPU, memory >= minimumRAM, disk > 0, disk <= UInt64(Int64.max) else {
                 throw Failure("Image requires at least \(minimumCPU) CPUs and \(minimumRAM / (1 << 20)) MiB of memory. Check disk size too.")
             }
+            try checkResources(cpu, memory)
             Activity.current?(JobProgress(stage: "Creating virtual disk"))
             try hardware.initializeMac(requirements.hardwareModel, size: disk)
             restore = ipsw
