@@ -13,7 +13,7 @@ REPO = "Spooky-Labs/spooktacular"
 VERSION_PATTERN = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\z/
 
 def release_version
-  version = File.read("#{ROOT}/Shared/Protocol.swift")[/^let spookVersion = "([^"]+)"/, 1]
+  version = File.read("#{ROOT}/Sources/Shared/Protocol.swift")[/^let spookVersion = "([^"]+)"/, 1]
   if ENV["GITHUB_ACTIONS"] && ENV["GITHUB_REF_TYPE"] == "tag"
     tag = ENV.fetch("GITHUB_REF_NAME")
     UI.user_error!("Expected a vX.Y.Z tag") unless tag.start_with?("v")
@@ -76,12 +76,12 @@ platform :mac do
     version = options.fetch(:version)
     src = "#{work}/source"
     FileUtils.mkdir_p(src)
-    %w[Daemon MyTool Service Shared spooktacular.xcodeproj].each { |f| FileUtils.cp_r("#{ROOT}/#{f}", src) }
-    protocol = "#{src}/Shared/Protocol.swift"
+    %w[Sources Service spooktacular.xcodeproj].each { |f| FileUtils.cp_r("#{ROOT}/#{f}", src) }
+    protocol = "#{src}/Sources/Shared/Protocol.swift"
     File.write(protocol, File.read(protocol).sub(/^let spookVersion = .*/, "let spookVersion = \"#{version}\""))
     project = "#{src}/spooktacular.xcodeproj"
     archive = "#{work}/Spooktacular.xcarchive"
-    xcodebuild(project: project, target: "MyTool", configuration: "Release", build: true,
+    xcodebuild(project: project, target: "spook", configuration: "Release", build: true,
                raw_buildlog: true, build_settings: { CODE_SIGNING_ALLOWED: "NO", SYMROOT: "#{work}/out", OBJROOT: "#{work}/obj" })
     xcodebuild(project: project, scheme: "Spooktacular", destination: "generic/platform=macOS",
                configuration: "Release", archive: true, archive_path: archive, raw_buildlog: true,

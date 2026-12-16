@@ -2,9 +2,10 @@
 
 ## Project map
 
-- `MyTool/` builds the `spook` CLI. The Xcode target is `MyTool`.
-- `Daemon/` builds `spookd` inside the background app. The scheme is `Spooktacular`. One system LaunchDaemon runs under an unprivileged account and owns the live VMs.
-- `Shared/Protocol.swift` belongs to both targets. Keep CLI requests and daemon replies compatible. Check both ends when changing a command.
+- `Sources/CLI/` builds the `spook` command-line target. `CLI.swift` routes commands to `Commands/`. Guest access and credential handling live in `Guest/`, terminal formatting in `Output/`, and local transport in `XPCClient.swift`.
+- `Sources/Daemon/` builds `spookd` inside the `Spooktacular` app. `XPCService.swift` handles connections, `Manager.swift` owns VM state, and `Virtualization/` contains hardware, disks, restore images, networking and runtime code.
+- `Sources/Shared/` belongs to both targets. `Protocol.swift` defines the XPC contract and release version. `Machine.swift` defines the VM records. Keep both ends compatible.
+- `Tests/CLI/` and `Tests/Daemon/` exercise both sides through SwiftPM. `Tests/Fixtures.swift` holds shared test data.
 - `Service/` holds the installer and entitlements. Preserve the operator UID check, mutual XPC signing checks and per-guest network reservations. Keep passwords out of arguments, logs, fixtures and machine records.
 
 ## Xcode

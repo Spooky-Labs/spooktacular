@@ -4,28 +4,6 @@ enum ColorMode: String {
     case auto, always, never
 }
 
-extension Arguments {
-    // Anything after "--" belongs to the guest command, including its own --color.
-    mutating func colorMode() throws -> ColorMode {
-        let options = values.prefix { $0 != "--" }
-        let indices = options.indices.filter { options[$0] == "--color" || options[$0].hasPrefix("--color=") }
-        guard let index = indices.first else { return .auto }
-        guard indices.count == 1 else { throw Failure("Specify --color only once.") }
-        let token = values.remove(at: index)
-        let value: String
-        if token == "--color" {
-            guard index < values.count else { throw Failure("Missing value for --color.") }
-            value = values.remove(at: index)
-        } else {
-            value = String(token.dropFirst("--color=".count))
-        }
-        guard let mode = ColorMode(rawValue: value) else {
-            throw Failure("Use --color auto, always or never.")
-        }
-        return mode
-    }
-}
-
 struct TerminalColors {
     enum Tone {
         case heading, success, warning, progress, stopped, error

@@ -278,7 +278,7 @@ Routine releases use read-only [Fastlane Match](https://docs.fastlane.tools/acti
 
 For a local release, set `SPOOK_PACKAGE=1` and provide either `FL_NOTARIZE_KEYCHAIN_PROFILE` or the Actions secrets `APPLE_API_ISSUER_ID`, `APPLE_API_KEY_ID` and `APPLE_API_KEY_P8` through the environment. Keep credentials out of pull requests.
 
-Rehearse on `main` with the [release workflow](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml). Pushing a plain `vX.Y.Z` tag builds and publishes on GitHub. To publish previously verified artifacts, use `bundle exec fastlane mac stage` from a clean, pushed `main` with the matching version in `Shared/Protocol.swift`.
+Rehearse on `main` with the [release workflow](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml). Pushing a plain `vX.Y.Z` tag builds and publishes on GitHub. To publish previously verified artifacts, use `bundle exec fastlane mac stage` from a clean, pushed `main` with the matching version in `Sources/Shared/Protocol.swift`.
 
 </details>
 

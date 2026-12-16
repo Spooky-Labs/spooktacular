@@ -11,9 +11,17 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "Shared", "target-membership": [ "MyTool", "Spooktacular" ] },
-    { "kind": "folder", "path": "Daemon", "target-membership": [ "Spooktacular" ] },
-    { "kind": "folder", "path": "MyTool", "target-membership": [ "MyTool" ] },
+    {
+      "kind": "group",
+      "path": "Sources",
+      "children": [
+        { "kind": "folder", "path": "CLI", "target-membership": [ "spook" ] },
+        { "kind": "folder", "path": "Daemon", "target-membership": [ "Spooktacular" ] },
+        { "kind": "folder", "path": "Shared", "target-membership": [ "Spooktacular", "spook" ] },
+      ],
+    },
+    { "kind": "folder", "path": "Service" },
+    { "kind": "folder", "path": "Tests" },
     {
       "kind": "group",
       "name": "Products",
@@ -53,7 +61,7 @@
         "SWIFT_VERSION": "5.0",
       },
     }, {
-      "name": "MyTool",
+      "name": "spook",
       "id": "000000000000000100000000",
       "product": "Products/spook",
       "product-type": "tool",

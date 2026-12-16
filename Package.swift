@@ -7,13 +7,11 @@ let package = Package(
     name: "Spooktacular",
     platforms: [.macOS("27.0")],
     targets: [
-        .target(name: "SpookCore", path: ".",
-                exclude: ["Daemon/main.swift", "MyTool/main.swift", "Tests", "Service",
-                          "vendor", "build", "fastlane", "README.md", "ROADMAP.md", "Gemfile", "Gemfile.lock",
-                          "ACCESSIBILITY.md", "AGENTS.md", "CITATION.cff", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md",
-                          "LICENSE", "SECURITY.md", "docs",
-                          "spooktacular.xcodeproj"],
-                sources: ["Shared", "MyTool", "Daemon"]),
+        .target(
+            name: "SpookCore",
+            path: "Sources",
+            exclude: ["CLI/main.swift", "Daemon/main.swift"]
+        ),
         .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests")
     ],
     swiftLanguageModes: [.v5]

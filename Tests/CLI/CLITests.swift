@@ -2,11 +2,6 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-func sample(_ name: String = "dev", firstBoot: Bool = false) -> Machine {
-    Machine(name: name, guest: .macos, user: "builder", cpus: 2, memory: 4 * gib,
-            disk: 32 * gib, mac: "02:00:00:00:00:01", subnet: "192.168.64", firstBoot: firstBoot)
-}
-
 // Each test owns its inputs, recorded outputs, and simulated remote operations.
 private final class Terminal {
     var colors = TerminalColors(environment: [:], stdoutTTY: false, stderrTTY: false)
@@ -290,10 +285,4 @@ struct CLITests {
         #expect(throws: Failure.self) { try t.run(["run", "dev", "--wait"]) }
         #expect(t.requests.allSatisfy { $0.command == .inspect })
     }
-}
-
-func temporaryFile(_ text: String) throws -> URL {
-    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try Data(text.utf8).write(to: path)
-    return path
 }

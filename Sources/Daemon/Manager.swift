@@ -45,6 +45,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
     }
 
+    // MARK: - Machine records and capacity
+
     static func validName(_ name: String) -> Bool {
         name.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil
     }
@@ -80,6 +82,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             throw Failure("Two macOS guests are already active. Stop one before starting or installing another.")
         }
     }
+
+    // MARK: - Image retrieval and VM creation
 
     private func latest() async throws -> URL {
         guard !fetching else { throw Failure("An image download is already in progress.") }
@@ -162,6 +166,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         records[name] = record
         return Response(message: "Created \(name). Start with spook run \(name).")
     }
+
+    // MARK: - Request handling
 
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
         let name = request.name
@@ -264,6 +270,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
     }
 
+    // MARK: - Virtual machine delegate
+
     func guestDidStop(_ virtualMachine: VZVirtualMachine) {
         if let name = live.first(where: { $0.value === virtualMachine })?.key {
             do { try stopped(name) } catch { errors[name] = error.localizedDescription }
@@ -277,6 +285,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
     }
 }
+
+// MARK: - Storage and cleanup
 
 extension Manager {
     private func discard(_ url: URL) throws {
@@ -310,6 +320,8 @@ extension Manager {
             return "\($0.lastPathComponent)\t\(machine.guest.rawValue)\t\(machine.firstBoot ? "unprovisioned" : "provisioned")"
         }.joined(separator: "\n"))
     }
+
+    // MARK: - Snapshots and templates
 
     private func capture(_ request: Request, machine: Machine) throws -> Response {
         let fm = FileManager.default
