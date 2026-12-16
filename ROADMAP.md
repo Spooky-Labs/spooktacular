@@ -2,6 +2,13 @@
 
 The first target is a headless Apple silicon Mac running macOS 27 with two independent macOS builders. Keep the CLI usable over SSH, with a single per-host service and local XPC. Checkboxes track source changes. A checked item still needs release and host validation.
 
+## CLI and automation · in source
+
+- [x] Add a keyboard dashboard, watch mode, uptime, optional guest metrics, service events and per-machine history.
+- [x] Support interactive creation, reusable profiles, configuration overrides, previews and noninteractive output.
+- [x] Add timed remote commands, batch execution, file transfers, cached-image cleanup and APFS accounting.
+- [x] Generate the command reference and completions from the parser and check the manual against the built binary.
+
 ## Unattended macOS provisioning
 
 - [x] Set username, full name, Remote Login and automatic login on first boot. Accept the initial password through standard input without saving it in machine records.
@@ -40,9 +47,12 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 ## EC2 M4 and M4 Pro operations
 
-- [ ] `spook doctor` checks macOS version, virtualization support, service access, entitlements, subnet conflicts, storage, headroom and metadata risk.
-- [ ] `spook stats [--json]` reports per-VM and host resource use. Account for the M4 host's 10 cores and 24 GiB or the M4 Pro's 14 cores and 48 GiB. Preserve capacity for the host.
-- [ ] `spook config set storage /Volumes/VMs` selects an encrypted APFS EBS volume. Verify volume identity before startup and refuse silent fallback if it is missing.
+- [x] Check local virtualization, signing, service access and storage with `spook doctor`.
+- [ ] Extend diagnostics to check host subnet conflicts and EC2 metadata exposure.
+- [x] Show host capacity, load and per-VM allocations with `spook stats`. Use `--guest` for measured counters via trusted SSH.
+- [ ] Validate resource headroom with two busy builders on M4 and M4 Pro hosts.
+- [x] Select a dedicated APFS folder using `spook config set storage.path /Volumes/VMs/Library` and check the volume identity.
+- [ ] Verify mount and encryption behavior on EBS before recommending an EC2 storage layout.
 - [ ] `--autostart` restores selected machines on host restart after storage is mounted. Skip disposable and unprovisioned guests. Respect the two-Mac limit and use bounded retries.
 - [ ] `spook system df` distinguishes logical size, allocated blocks and shared APFS extents. `spook system prune` previews candidates and requires confirmation. Protect active machines, templates and snapshots.
 - [ ] Run the readiness, storage, reboot, network, remote SSH and guest bootstrap checks on an approved [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html). Record AMI, instance type, EBS settings and timings. No EC2 allocation is part of local testing.

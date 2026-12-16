@@ -6,7 +6,7 @@
 .Nd create and manage macOS and Linux virtual machines on Apple silicon
 .Sh SYNOPSIS
 .Nm
-.Op Fl -color Ar mode
+.Op Ar global-options
 .Ar command
 .Op Ar arguments ...
 .Nm
@@ -71,8 +71,32 @@ JSON, reserved addresses from
 version strings, image filenames and template and snapshot listings
 stay plain in every mode.
 Guest programs control their own output.
+.It Fl -json
+Write machine-readable data without styling or prompts.
+Each live refresh and each event is one JSON line.
+Progress, diagnostics and setup script output go to standard error.
+.It Fl q , Fl -quiet
+Suppress progress and success messages.
+Use explicit confirmation flags for destructive commands.
+.It Fl v , Fl -verbose
+Show service request names on standard error.
+Cannot be combined with quiet mode.
+.It Fl -no-input
+Disable interactive prompts.
+Provide first-boot credentials through
+.Fl -password-stdin .
+.It Fl -dry-run
+Preview changes for create, restart, stop, rm, cp, image, template,
+snapshot, system and config operations.
+A preview can check files or query the service.
+It does not guarantee a successful install or reserve resources.
+.It Fl -generate-completion-script Ar shell
+Print shell completions for bash, zsh or fish.
+Dynamic suggestions require the registered operator and a reachable service.
 .It Fl h , Fl -help , Cm help
-Show a command summary.
+Show a command summary or use
+.Cm help snapshot restore
+for command-specific options.
 Running without a command also displays help.
 .It Fl -version , Cm version
 Print the CLI version.
@@ -84,11 +108,30 @@ Print the CLI version.
 Show host resources, virtualization support and service diagnostics.
 This command reports a service connection error in its output
 and still exits successfully.
+.It Cm doctor
+Check host architecture, virtualization, signed service access, entitlements,
+library write access, free space and the SSH client.
+A warning below 10 GiB is a general guideline.
+An installation may require considerably more space.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
 Use this command to check connectivity in scripts.
 .It Cm image pull
 Cache Apple's latest compatible macOS restore image and print its filename.
+On terminals, downloads and installation report progress as available.
+.It Cm image list
+List cached restore images with logical and allocated sizes.
+.It Cm image rm Ar filename Fl -yes
+Remove one named cached image when no installation or download is active.
+.It Cm system df
+Show storage by category and free space on the VM volume.
+APFS clones can share blocks, so allocated sizes can overstate recoverable space.
+.It Cm system prune Op Fl -yes
+Preview cached images older than the highest build by filename.
+Supply
+.Fl -yes
+to delete only the listed older restore images.
+VMs, templates and snapshots are preserved.
 .El
 .Ss Creating a VM
 .Bl -tag -width Ds
@@ -115,6 +158,12 @@ Only a template captured before macOS first boot accepts new account settings.
 .Pp
 Creation options follow the machine name.
 .Bl -tag -width Ds
+.It Fl -interactive
+Choose a source and fill in missing settings in a terminal.
+The VM name can be supplied at the prompt.
+Passwords are requested only at first boot.
+.It Fl -profile Ar name
+Apply a named set of creation defaults.
 .It Fl -cpus Ar count
 Assign a positive number of virtual CPUs.
 The default for a new installation or import is 4.
@@ -222,7 +271,7 @@ A failed setup leaves the VM running.
 .El
 .Ss Inventory and networking
 .Bl -tag -width Ds
-.It Cm ps Oo Fl a | Fl -all Oc Op Fl -json
+.It Cm ps Oo Fl a | Fl -all Oc Oo Fl -watch Oc Op Fl -interval Ar seconds
 List machines with their OS, state, CPU count, memory and reserved address.
 Stopped machines are hidden unless
 .Fl a
@@ -231,6 +280,34 @@ or
 is present.
 .Fl -json
 returns an array of status records.
+Use
+.Fl -watch
+to refresh until interrupted.
+For ps, top and stats the interval defaults to 2 seconds and accepts 0.25 to 3600.
+.It Cm top Oo Fl -guest Oc Op Fl -interval Ar seconds
+Display a live dashboard.
+Use the arrow keys to select a VM, Return to open SSH, P to pause or resume,
+S then Y to request shutdown and Q to exit.
+The optional guest probe reads counters for the selected running guest.
+Without an interactive terminal, print one inventory including stopped VMs.
+.It Cm stats Oo Fl -guest Oc Oo Fl -watch Oc Op Fl -interval Ar seconds
+Show host load, assigned resources and available uptime.
+Use
+.Fl -guest
+to sample CPU, estimated memory use, root filesystem usage and cumulative
+network bytes over SSH for each running VM.
+Sampling takes additional time and requires trusted keys and guest tools.
+Missing measurements are shown as dashes.
+.It Cm logs Ar name Oo Fl -since Ar duration Oc Op Fl -follow
+Read the VM's lifecycle records and optionally follow new entries.
+These are service events, not guest console logs.
+.It Cm events Oo Fl -since Ar duration Oc Op Fl -once
+Follow the service journal, starting with retained events.
+Use
+.Fl -once
+to exit after reading the current history.
+The journal retains up to 1000 entries across the host.
+Both commands accept durations such as 30s, 15m, 1h and 2d.
 .It Cm inspect Ar name
 Print one JSON status record with the machine configuration, current state
 and last error if available.
@@ -257,12 +334,24 @@ there.
 .Bl -tag -width Ds
 .It Cm ssh Ar name
 Open an interactive OpenSSH session as the configured guest user.
-.It Cm exec Ar name Fl - Ar command Op Ar argument ...
+.It Cm cp Ar source Ar destination Op Fl -timeout Ar seconds
+Copy a file or directory recursively over SCP.
+Use one local path and one path of the form
+.Ar name:path .
+Existing files can be overwritten.
+.It Cm exec Ar name | Fl -all Oo Fl -timeout Ar seconds Oc Fl - Ar command Op Ar argument ...
 Run a command over SSH.
 The separator is required.
 Arguments after it are passed to the guest command, including
 .Fl -color .
 For shell expansion in the guest, invoke a shell explicitly.
+Use
+.Fl -all
+to run sequentially on every running VM.
+Batch operations, timed commands and file transfers require a trusted host
+key and noninteractive SSH authentication.
+The timeout applies per guest and cannot guarantee remote termination.
+JSON captures up to 4 MiB of standard output per VM.
 .It Cm provision Ar name Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
 Wait for SSH and retry installing the public keys saved at creation.
 Supply the existing guest password interactively or on one line
@@ -321,8 +410,34 @@ changed keys.
 Use this feature on a trusted network.
 Keep the corresponding private key available to OpenSSH or an SSH agent.
 Automated password prompts assume English guest prompts.
+.Sh CONFIGURATION
+.Bl -tag -width Ds
+.It Cm config list
+Print saved settings, effective defaults and the service storage path if available.
+.It Cm config set Ar key Ar value
+Use defaults.cpus, defaults.memory, defaults.disk, defaults.user or defaults.timeout.
+For a profile, use profiles.NAME.KEY with cpus, memory, disk or user.
+Command flags override environment variables, then profile values,
+saved defaults and built-in defaults in that order.
+.It Cm config unset Ar key
+Remove a setting or return an empty library to the default location.
+.El
+.Pp
+The host-wide storage.path setting selects a dedicated, empty APFS directory under
+.Pa /Volumes/
+owned by the service account with mode 0700.
+Selection requires an empty idle library.
+It never moves existing data.
+Remount the registered volume before using the service if it becomes unavailable.
 .Sh ENVIRONMENT
 .Bl -tag -width COLORTERM
+.It Ev SPOOK_CPUS , Ev SPOOK_MEMORY , Ev SPOOK_DISK , Ev SPOOK_USER , Ev SPOOK_TIMEOUT
+Override the corresponding saved defaults.
+Timeouts are whole seconds from 1 to 86400.
+.It Ev SPOOK_REDUCE_MOTION
+Set to 1 to suppress the animated download and installation display.
+.It Ev CI
+The value true disables interactive prompts.
 .It Ev NO_COLOR
 A nonempty value disables automatic color.
 Explicit
@@ -350,12 +465,16 @@ Background VM service.
 System launchd job for the unprivileged service account.
 .It Pa "/Library/Application Support/Spooktacular/"
 Service storage for machines, images, templates and snapshots.
+.It Pa ~/.config/spook/config.json
+Per-user defaults and named profiles.
 .It Pa ~/.ssh/known_hosts
 Default OpenSSH host key database.
 .El
 .Sh EXIT STATUS
 .Nm
-exits 0 on success and 1 on local errors.
+exits 0 on success, 1 on general failures, 2 on command syntax errors,
+3 on failed doctor checks, 124 on remote command timeouts and 130 on
+interrupted live operations.
 See
 .Cm info
 for its handling of unavailable services.
@@ -366,6 +485,15 @@ and
 return its exit status, normally the remote command's exit status
 or 255 on an SSH error.
 .Sh EXAMPLES
+.Bd -literal -offset indent
+spook config set profiles.ci.memory 8G
+spook create builder --profile ci --dry-run
+spook ps -a --watch --interval 1
+spook events --since 1h --json
+spook exec --all --timeout 30 -- uname -s
+spook cp ./build.sh builder:/tmp/build.sh
+.Ed
+.Pp
 Create a Mac, wait for SSH, check the guest OS and shut down cleanly.
 .Bd -literal -offset indent
 spook create dev

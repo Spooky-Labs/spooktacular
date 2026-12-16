@@ -93,6 +93,7 @@ struct GuestShell {
         ssh.arguments = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                          "-o", "HostKeyAlias=\(machine.hostAlias)", "\(machine.user)@\(machine.ip)", "/bin/sh", "-se"]
         ssh.standardInput = file
+        ssh.standardOutput = FileHandle.standardError
         try ssh.run()
         ssh.waitUntilExit()
         guard ssh.terminationStatus == 0 else {

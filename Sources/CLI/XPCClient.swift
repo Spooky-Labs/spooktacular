@@ -24,10 +24,10 @@ private final class Pending: @unchecked Sendable {
     }
 }
 
-func sendRequest(_ request: Request, image: FileHandle?) throws -> Response {
+func sendRequest(_ request: Request, image: FileHandle?, timeout: DispatchTime? = nil) throws -> Response {
     let connection = NSXPCConnection(machServiceName: serviceName, options: .privileged)
     connection.setCodeSigningRequirement(requirement("com.spooktacular.app"))
-    return try exchange(request, image: image, over: connection)
+    return try exchange(request, image: image, over: connection, timeout: timeout)
 }
 
 func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConnection,

@@ -157,11 +157,14 @@ struct CLITests {
         ("template list", "templateList"), ("template create gold --from dev", "templateCreate"),
         ("template rm dev --yes", "templateRemove"), ("snapshot list dev", "snapshotList"),
         ("snapshot create dev gold", "snapshotCreate"), ("snapshot restore dev gold --yes", "snapshotRestore"),
-        ("snapshot rm dev gold --yes", "snapshotRemove")
+        ("snapshot rm dev gold --yes", "snapshotRemove"),
+        ("image list", "images"), ("image rm macOS-27A.ipsw --yes", "imageRemove"),
+        ("system df", "diskUsage"), ("system prune --yes", "prune"),
+        ("config set storage.path /Volumes/test", "storage")
     ]
 
     @Test func everyRequestHasACLIEntryPoint() {
-        #expect(Set(Self.commands.map { $0.1 }) == Set(Request.Command.allCases.map(\.rawValue)))
+        #expect(Set(Self.commands.map { $0.1 }).union(["events", "progress"]) == Set(Request.Command.allCases.map(\.rawValue)))
     }
 
     @Test(arguments: commands)

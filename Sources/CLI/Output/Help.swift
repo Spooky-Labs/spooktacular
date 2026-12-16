@@ -1,53 +1,137 @@
-let help = """
-spook \(spookVersion) · Spooky Labs
+import ArgumentParser
+import Foundation
 
-Usage
-  spook [--color auto|always|never] COMMAND [OPTIONS]
-  spook --help | --version
+extension CompletionKind {
+    static var machines: Self { .custom { _, _, _ in candidates(.ps) } }
+    static var templates: Self { .custom { _, _, _ in candidates(.templateList) } }
+    static var profiles: Self { .custom { _, _, _ in (try? Settings().profileNames()) ?? [] } }
+    static var images: Self { .custom { _, _, _ in candidates(.images) } }
+    static var snapshots: Self {
+        .custom { words, position, _ in
+            guard let name = words.prefix(position).last(where: { validIdentifier($0) }) else { return [] }
+            return candidates(.snapshotList, name)
+        }
+    }
 
-Commands
-  spook info                          Host and service capabilities
-  spook service status                Check the local daemon
-  spook image pull                    Cache Apple's latest compatible IPSW
-  spook create NAME [--ipsw FILE]     Install macOS 27+ (latest by default)
-  spook create NAME --os linux --image FILE
-                                      Import an SSH-ready ARM64 EFI raw disk
-  spook template create TEMPLATE --from NAME
-  spook template list | template rm TEMPLATE --yes
-  spook create NAME --from TEMPLATE [--ephemeral]
-  spook snapshot create NAME LABEL | snapshot list NAME
-  spook snapshot restore NAME LABEL --yes | snapshot rm NAME LABEL --yes
-  spook run NAME [--wait] [--timeout SECONDS] [--password-stdin] [--setup FILE]
-  spook wait NAME [--timeout SECONDS]
-  spook account add NAME --user USER --password-stdin
-                                      Read guest admin password then new password
-  spook provision NAME [--password-stdin] [--timeout SECONDS]
-                                      Retry SSH public-key setup
-  spook ps [-a | --all] [--json]      Active machines, or all with -a
-  spook inspect NAME                  Configuration and runtime state as JSON
-  spook network list [--json]         Reserved private networks
-  spook ip NAME                       Reserved address
-  spook ssh NAME                      Connect with OpenSSH
-  spook exec NAME -- COMMAND          Run a remote shell command over SSH
-  spook pause NAME | resume NAME      Pause or resume execution
-  spook stop NAME [--ssh | --force]   Request shutdown, use guest sudo, or cut power
-  spook restart NAME [--ssh | --force] [--wait] [--timeout SECONDS] [--setup FILE]
-                                      Stop and boot again
-  spook rm NAME [--yes]               Permanently delete a stopped machine
+    // Shell completion should be quick and silent even when the daemon is offline.
+    private static func candidates(_ command: Request.Command, _ name: String = "") -> [String] {
+        guard let r = try? sendRequest(Request(command: command, name: name), image: nil, timeout: .now() + 1)
+        else { return [] }
+        if command == .ps { return r.machines.map(\.machine.name) }
+        if let files = r.files { return files.map(\.name) }
+        return r.message.split(separator: "\n").compactMap { $0.split(separator: "\t").first.map(String.init) }
+    }
+}
 
-Create options
-  --cpus N    --memory 8G    --disk 64G (macOS)    --user developer
+extension CLI {
+    // Common options can occur before or after a subcommand. Never parse remote argv.
+    mutating func parse(_ arguments: [String]) throws -> (any ParsableCommand)? {
+        var args = arguments
+        pending = nil
+        colors.mode = .auto
+        if args.isEmpty || args == ["help"] || args == ["-h"] || args == ["--help"] {
+            showHelp()
+            return nil
+        }
+        let helpVerb = args.first == "help"
+        if helpVerb {
+            args.removeFirst()
+            args.append("--help")
+        }
 
-  --full-name NAME    --auto-login    --no-remote-login    --ssh-key PUBLIC_KEY_FILE
-  --ephemeral removes the VM and its snapshots on clean shutdown or explicit power-off.
-  --ssh-key waits for SSH on first boot and accepts the first host key for this VM.
+        var globals: [String] = []
+        var local: [String] = []
+        var index = 0
+        var hasColor = false
+        while index < args.count {
+            let value = args[index]
+            if value == "--" || value == "---completion" {
+                local += args[index...]
+                break
+            }
+            if value == "--color" || value.hasPrefix("--color=") {
+                guard !hasColor else { throw Failure("Specify --color only once.", code: 2) }
+                hasColor = true
+                globals.append(value)
+                if value == "--color", index + 1 < args.count {
+                    index += 1
+                    globals.append(args[index])
+                }
+            } else if ["--verbose","-v","--quiet","-q","--no-input","--json","--dry-run"].contains(value) {
+                globals.append(value)
+            } else { local.append(value) }
+            index += 1
+        }
+        do {
+            let options = try CommonOptions.parse(globals)
+            quiet = options.quiet
+            verbose = options.verbose
+            noInput = options.noInput || options.json || colors.environment["CI"] == "true"
+            dryRun = options.dryRun
+            asJSON = options.json
+            colors.mode = asJSON ? .never : options.color
+            if quiet && verbose { throw Failure("Choose either --quiet or --verbose.", code: 2) }
+            if local.isEmpty { showHelp(); return nil }
+            let front = local.prefix { $0 != "--" }
+            if front.first == "version" || front.first == "--version" {
+                guard local.count == 1 else { throw Failure("Use spook --version.", code: 2) }
+                local = ["--version"]
+            }
+            if !local[0].hasPrefix("-") {
+                var command: ParsableCommand.Type = Spook.self
+                for word in front.prefix(while: { !$0.hasPrefix("-") }) {
+                    let children = command.configuration.subcommands
+                    if children.isEmpty {
+                        if helpVerb { throw Failure("Unexpected help topic '\(word)'.", code: 2) }
+                        break
+                    }
+                    guard let match = children.first(where: { $0.configuration.commandName == word }) else {
+                        let choices = children.compactMap { $0.configuration.commandName }
+                        let guess = choices.min { distance($0,word) < distance($1,word) }
+                        let hint = guess.flatMap { distance($0,word) <= 2 ? " Did you mean '\($0)'?" : nil } ?? ""
+                        throw Failure("Unknown command '\(word)'.\(hint) See spook --help.", code: 2)
+                    }
+                    command = match
+                }
+                if front.contains("--help") || front.contains("-h") {
+                    let help = Spook.helpMessage(for: command, columns: max(50, terminalSize().width))
+                    output(help + "\nGLOBAL OPTIONS:\n  --json  --quiet  --verbose  --no-input  --dry-run  --color <mode>")
+                    return nil
+                }
+            } else if ["-h","--help"].contains(local[0]) { showHelp(); return nil }
+            if local == ["--version"] { output("spook \(spookVersion) · Spooky Labs"); return nil }
+            let action = try Spook.parseAsRoot(local)
+            if dryRun && !["create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
+                throw Failure("This command does not support --dry-run.", code: 2)
+            }
+            return action
+        } catch let error as Failure { throw error }
+        catch {
+            let text = Spook.fullMessage(for: error)
+            if Spook.exitCode(for: error).rawValue == 0 {
+                output(text)
+                return nil
+            }
+            throw Failure(text, code: 2)
+        }
+    }
 
-macOS first boot prompts for a guest password. For unattended startup, pipe
-one line from a secret store to spook run NAME --password-stdin.
-Linux imports keep their existing users and disk size. Use --user to select the Linux SSH account.
+    func showHelp() {
+        let title = "spook \(spookVersion) · Spooky Labs"
+        let usage = Spook.helpMessage().replacingOccurrences(of: "USAGE:", with: "Usage\n ")
+        output(title + "\n\n" + usage)
+    }
+}
 
-Output
-  --color auto (default) uses terminal colors unless NO_COLOR is set or TERM=dumb.
-  --color always forces color. --color never disables it. JSON and IPs stay plain.
-  See man spook for examples, first boot, networking and troubleshooting.
-"""
+private func distance(_ candidate: String, _ word: String) -> Int {
+    guard word.utf8.count < 64 else { return Int.max }
+    var row = Array(0...candidate.count)
+    for (i, char) in word.enumerated() {
+        var next = [i + 1]
+        for (j, other) in candidate.enumerated() {
+            next.append(min(row[j+1]+1, next[j]+1, row[j] + (char == other ? 0 : 1)))
+        }
+        row = next
+    }
+    return row.last ?? Int.max
+}

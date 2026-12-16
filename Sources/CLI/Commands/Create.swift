@@ -1,39 +1,77 @@
 import Foundation
+import Noora
 
 extension CLI {
-    func create(_ name: String, _ args: inout Arguments) throws {
-        var request = Request(command: .create, name: name)
-        guard let guest = Guest(rawValue: try args.option("--os") ?? "macos") else { throw Failure("Choose macos or linux.") }
-        request.guest = guest
-        request.source = try args.option("--from")
-        request.ephemeral = args.flag("--ephemeral")
-        let user = try args.option("--user")
-        request.user = user ?? "developer"
-        let fullName = try args.option("--full-name")
-        let auto = args.flag("--auto-login")
-        let remote = !args.flag("--no-remote-login")
-        var keys = [String]()
-        while let path = try args.option("--ssh-key") { keys.append(try publicKey(path)) }
-        if fullName != nil || auto || !remote || !keys.isEmpty || (request.source != nil && user != nil) {
-            guard guest == .macos, remote || keys.isEmpty else { throw Failure("Account options require macOS. SSH keys require Remote Login.") }
-            request.account = Account(fullName: fullName, remoteLogin: remote, autoLogin: auto, keys: keys)
+    func create(_ options: Spook.Create) throws {
+        var o = options
+        let defaults = try settings.defaults(profile: o.profile)
+        if o.interactive {
+            guard !noInput, !asJSON, colors.stdoutTTY, isatty(STDIN_FILENO) == 1 else {
+                throw Failure("Interactive creation needs a terminal. Use create NAME with flags.", code: 2)
+            }
+            try prompt(&o, defaults: defaults)
         }
-        if let value = try args.option("--cpus") {
-            guard let n = Int(value), n > 0 else { throw Failure("CPU count must be positive.") }
-            request.cpus = n
+        guard let name = o.name, validIdentifier(name), let guest = Guest(rawValue: o.os ?? "macos") else {
+            throw Failure("Supply a valid VM name and choose macos or linux.", code: 2)
         }
-        request.memory = try args.size("--memory")
-        request.disk = try args.size("--disk")
-        let path = try args.option(guest == .macos ? "--ipsw" : "--image")
-        try args.end()
-        if request.source != nil && (guest != .macos || path != nil || request.disk != nil) {
-            throw Failure("Templates inherit disk and OS. Omit --os, --ipsw, --image and --disk.")
+        let user = o.user ?? defaults["user"]
+        var request = Request(command: .create, name: name, guest: guest, user: user ?? "developer")
+        request.source = o.from
+        request.ephemeral = o.ephemeral
+        guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }
+        if o.fullName != nil || o.autoLogin || o.noRemoteLogin || !o.keys.isEmpty || (o.from != nil && user != nil) {
+            guard guest == .macos, !o.noRemoteLogin || o.keys.isEmpty else { throw Failure("Account options require macOS. SSH keys require Remote Login.") }
+            request.account = Account(fullName: o.fullName, remoteLogin: !o.noRemoteLogin, autoLogin: o.autoLogin,
+                                      keys: try o.keys.map(publicKey))
         }
-        if guest == .linux && (path == nil || request.disk != nil) {
-            throw Failure("Use --image with an installed ARM64 EFI disk and omit --disk.")
+        request.cpus = o.cpus ?? defaults["cpus"].flatMap(Int.init)
+        if let cpu = request.cpus, cpu <= 0 { throw Failure("CPU count must be positive.", code: 2) }
+        request.memory = try (o.memory ?? defaults["memory"]).map(Settings.size)
+        if o.from != nil {
+            guard guest == .macos, o.ipsw == nil, o.image == nil, o.disk == nil else {
+                throw Failure("Templates inherit disk and OS. Omit --os, --ipsw, --image and --disk.")
+            }
+        } else if guest == .linux {
+            guard o.image != nil, o.ipsw == nil, o.disk == nil else { throw Failure("Linux requires --image and inherits its disk size.") }
+        } else {
+            guard o.image == nil else { throw Failure("Use --ipsw for a macOS restore image.") }
+            request.disk = try (o.disk ?? defaults["disk"]).map(Settings.size)
         }
-        let image = try path.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
-        if request.source == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
-        message(try send(request, image: image).message)
+        let image = try (o.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
+        defer { try? image?.close() }
+        if dryRun { return try result("Would create \(name) from \(o.from ?? guest.rawValue).") }
+        if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
+        try install(request, image: image)
+    }
+
+    private func prompt(_ o: inout Spook.Create, defaults: [String:String]) throws {
+        let styled = colors.mode != .never && colors.environment["NO_COLOR"] == nil && colors.environment["TERM"] != "dumb"
+        func ask(_ label: String, _ value: String = "") throws -> String {
+            output(label + (value.isEmpty ? "" : " [\(value)]"))
+            guard let input = readLine() else { throw Failure("Creation cancelled.") }
+            return input.isEmpty ? value : input
+        }
+        if o.name == nil { o.name = try ask("VM name") }
+        if o.os == nil && o.from == nil {
+            let choice = styled ? Noora().singleChoicePrompt(question: "Source", options: ["macos","linux","template"]) :
+                try ask("Source (macos/linux/template)", "macos")
+            if choice == "template" { o.from = try ask("Template name") }
+            else { o.os = choice }
+        }
+        if o.os == "linux", o.image == nil { o.image = try ask("Installed EFI disk path") }
+        if o.cpus == nil {
+            guard let n = Int(try ask("Virtual CPUs", defaults["cpus"] ?? "4")) else { throw Failure("Enter a whole CPU count.") }
+            o.cpus = n
+        }
+        if o.memory == nil { o.memory = try ask("Memory", defaults["memory"] ?? "8G") }
+        if o.os == "linux" {
+            if o.user == nil { o.user = try ask("Existing SSH user", defaults["user"] ?? "ubuntu") }
+        } else if o.from == nil {
+            if o.disk == nil { o.disk = try ask("Disk size", defaults["disk"] ?? "64G") }
+            if !o.noRemoteLogin && o.keys.isEmpty {
+                o.noRemoteLogin = styled ? !Noora().yesOrNoChoicePrompt(question: "Enable Remote Login?") :
+                    try ask("Enable Remote Login? (y/n)", "y").lowercased() == "n"
+            }
+        }
     }
 }

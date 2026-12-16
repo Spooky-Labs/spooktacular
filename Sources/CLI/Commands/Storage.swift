@@ -1,29 +1,61 @@
 import Foundation
+import ArgumentParser
 
 extension CLI {
-    func manageStorage(_ command: String, _ args: inout Arguments) throws {
-        let verb = try args.next()
+    func manageStorage(_ action: any ParsableCommand) throws {
         var request: Request
-        switch (command, verb) {
-        case ("template", "list"): request = Request(command: .templateList)
-        case ("template", "create"):
-            let label = try args.next()
-            guard let vm = try args.option("--from") else { throw Failure("Specify --from NAME.") }
-            request = Request(command: .templateCreate, name: vm, source: label)
-        case ("template", "rm"): request = Request(command: .templateRemove, name: try args.next())
-        case ("snapshot", "list"): request = Request(command: .snapshotList, name: try args.next())
-        case ("snapshot", "create"), ("snapshot", "restore"), ("snapshot", "rm"):
-            let action: Request.Command = verb == "create" ? .snapshotCreate : verb == "restore" ? .snapshotRestore : .snapshotRemove
-            request = Request(command: action, name: try args.next(), source: try args.next())
-        default: throw Failure("Unknown \(command) action. See spook --help.")
+        switch action {
+        case is Spook.TemplateList: request = Request(command: .templateList)
+        case let a as Spook.TemplateCreate: request = Request(command: .templateCreate, name: a.from, source: a.template)
+        case let a as Spook.TemplateRemove: request = Request(command: .templateRemove, name: a.template, force: a.yes)
+        case let a as Spook.SnapshotList: request = Request(command: .snapshotList, name: a.name)
+        case let a as Spook.SnapshotCreate: request = Request(command: .snapshotCreate, name: a.name, source: a.label)
+        case let a as Spook.SnapshotRestore: request = Request(command: .snapshotRestore, name: a.name, source: a.label, force: a.yes)
+        case let a as Spook.SnapshotRemove: request = Request(command: .snapshotRemove, name: a.name, source: a.label, force: a.yes)
+        case is Spook.ImageList: request = Request(command: .images)
+        case let a as Spook.ImageRemove: request = Request(command: .imageRemove, name: a.image, force: a.yes)
+        case is Spook.Df: request = Request(command: .diskUsage)
+        case let a as Spook.Prune: request = Request(command: .prune, force: a.yes, dryRun: dryRun || !a.yes)
+        default: throw Failure("Specify a subcommand. See spook --help.", code: 2)
         }
-        if verb == "rm" || verb == "restore" {
-            guard args.flag("--yes") else { throw Failure("Confirm destructive operation with --yes.") }
-            request.force = true
+        if [.templateRemove, .snapshotRemove, .snapshotRestore, .imageRemove].contains(request.command) {
+            if dryRun { return try result("Would perform \(request.command.rawValue) on \(request.name) \(request.source ?? "")") }
+            guard request.force else { throw Failure("Confirm destructive operation with --yes.", code: 2) }
+        } else if dryRun && [.templateCreate, .snapshotCreate].contains(request.command) {
+            return try result("Would capture \(request.name) as \(request.source ?? "").")
         }
-        try args.end()
         let response = try send(request)
-        if verb == "list" { output(response.message) }
-        else { message(response.message) }
+        if let items = response.files {
+            if asJSON { try json(response); return }
+            output(response.message)
+            table([["NAME","LOGICAL","ALLOCATED"]] + items.map {
+                [$0.name, formatSize($0.logicalBytes), formatSize($0.allocatedBytes)]
+            })
+            if let free = response.volumeFree { output("Volume available  \(formatSize(free))") }
+        } else if [.templateList, .snapshotList].contains(request.command) {
+            if asJSON {
+                try json(response.message.split(separator: "\n").map { line in
+                    let parts = line.split(separator: "\t").map(String.init)
+                    return Dictionary(uniqueKeysWithValues: zip(["name","os","state"], parts))
+                })
+            } else { output(response.message) }
+        } else { try result(response.message) }
     }
+
+    func install(_ request: Request, image: FileHandle? = nil) throws {
+        if dryRun { return try result("Would fetch the latest compatible restore image.") }
+        var job = request
+        job.operation = UUID()
+        let renderer = ProgressRenderer(cli: self)
+        renderer.start(job.operation!)
+        defer { renderer.stop() }
+        let reply = try send(job, image: image)
+        renderer.stop()
+        if job.command == .image && !asJSON { output(reply.message) }
+        else { try result(reply.message) }
+    }
+}
+
+func formatSize(_ size: UInt64) -> String {
+    ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .binary)
 }

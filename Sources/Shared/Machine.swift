@@ -34,4 +34,5 @@ struct Status: Codable {
     let machine: Machine
     let state: String
     var lastError: String?
+    var startedAt: Date?
 }

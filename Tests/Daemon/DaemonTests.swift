@@ -287,3 +287,50 @@ struct DaemonTests {
         #expect(!other.listener(h.listener, shouldAcceptNewConnection: connection))
     }
 }
+
+extension DaemonTests {
+    @Test func activityAndProtocol() async throws {
+        let host = try Host([sample(firstBoot: true)])
+        var old = Request(command: .ps)
+        old.protocolVersion = nil
+        #expect(try await host.call(old).machines.count == 1)
+        old.protocolVersion = 99
+        await #expect(throws: Failure.self) { try await host.call(old) }
+        try await host.call(Request(command: .run, name: "dev", password: "test-private-value"))
+        let row = try await host.status()
+        #expect(row.startedAt != nil)
+        let events = try await host.call(Request(command:.events)).events
+        #expect(events?.last?.outcome == "completed")
+        #expect(events?.last?.machine == "dev")
+        let journal = try String(contentsOf: host.root.appendingPathComponent("events.json"), encoding: .utf8)
+        #expect(!journal.contains("test-private-value"))
+        let progress = try await host.call(Request(command:.progress, operation:UUID()))
+        #expect(progress.progress == nil)
+        try await host.call(Request(command:.stop, name:"dev", force:true))
+    }
+
+    @Test func storageSafety() async throws {
+        let host = try Host()
+        let fm = FileManager.default
+        let dir = host.root.appendingPathComponent("images")
+        let other = dir.appendingPathComponent("unrelated.ipsw")
+        for name in ["macOS-10.ipsw","macOS-9.ipsw","unrelated.ipsw"] {
+            try Data([1,2,3]).write(to:dir.appendingPathComponent(name))
+        }
+        try fm.createSymbolicLink(at:dir.appendingPathComponent("macOS-8.ipsw"),withDestinationURL:other)
+        let items = try await host.call(Request(command:.images)).files
+        #expect(items?.map(\.name) == ["macOS-10.ipsw","macOS-9.ipsw"])
+        let usage = try await host.call(Request(command:.diskUsage))
+        #expect(usage.files?.count == 4 && usage.volumeFree != nil)
+        #expect(usage.files?.first?.logicalBytes ?? 0 >= 1024*1024)
+        await #expect(throws: Failure.self) { try await host.call(Request(command:.imageRemove, name:"../config.json", force:true)) }
+        await #expect(throws: Failure.self) { try await host.call(Request(command:.storage, source:"/tmp")) }
+        let preview = try await host.call(Request(command:.prune,force:true,dryRun:true))
+        #expect(preview.files?.map(\.name) == ["macOS-9.ipsw"])
+        #expect(fm.fileExists(atPath: dir.appendingPathComponent("macOS-9.ipsw").path))
+        try await host.call(Request(command:.prune,force:true))
+        #expect(!fm.fileExists(atPath: dir.appendingPathComponent("macOS-9.ipsw").path))
+        #expect(fm.fileExists(atPath: other.path))
+        #expect(try await host.call(Request(command:.ps)).machines.count == 1)
+    }
+}

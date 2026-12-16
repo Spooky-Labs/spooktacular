@@ -18,6 +18,10 @@ Source folders are filesystem-synchronized. Add Swift files directly in the righ
 xcrun xcprojformatter spooktacular.xcodeproj | diff -u spooktacular.xcodeproj/project.xcproj -
 ```
 
+## CLI and dependencies
+
+Keep grammar in `Sources/CLI/Arguments.swift`. For CLI changes, update `docs/spook.1` and run `ruby fastlane/cli_reference.rb PATH_TO_SPOOK --write` against the newly built CLI after `swift package resolve`. Commit the generated command reference and notices. Update the SwiftPM and Xcode package locks together. Fastlane checks both locks, the manual and generated shell scripts.
+
 ## Verification
 
 - From the repository root, run `bundle install` with Ruby 3.3 and `bundle exec fastlane mac build` to compile both products and check CLI help and version.

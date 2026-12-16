@@ -27,6 +27,8 @@ func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
         guard result == 0 || result == (255 << 8) else { throw Failure("Guest shutdown failed.") }
         return
     }
+    // Dashboard signal handlers must not survive the handoff to OpenSSH.
+    for number in [SIGINT, SIGTERM, SIGHUP] { signal(number, SIG_DFL) }
     execv(arguments[0], &argv)
     throw Failure("Cannot start OpenSSH: \(String(cString: strerror(errno)))")
 }

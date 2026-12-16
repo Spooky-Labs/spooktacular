@@ -4,7 +4,11 @@ import Security
 
 @MainActor
 final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
-    private let root: URL
+    private let home: URL
+    private var location: LibraryLocation?
+    private var root: URL { location?.url ?? home }
+    private let activity: Activity
+    private var starts = [String: Date]()
     private var images: URL { root.appendingPathComponent("images") }
     private var machines: URL { root.appendingPathComponent("machines") }
     private var templates: URL { root.appendingPathComponent("templates") }
@@ -29,7 +33,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         self.fetchImage = fetchImage
         self.routes = routes
         self.maintenance = maintenance
-        self.root = root
+        self.home = root
+        self.activity = Activity(root: root)
+        let marker = root.appendingPathComponent("storage.json")
+        if FileManager.default.fileExists(atPath: marker.path) {
+            location = try JSONDecoder().decode(LibraryLocation.self, from: Data(contentsOf: marker))
+            try location?.check()
+        }
         super.init()
         let fm = FileManager.default
         for directory in [images, machines, templates, snapshots] {
@@ -73,7 +83,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             default: return "transitioning"
             }
         } ?? "stopped"
-        return Status(machine: machine, state: state, lastError: errors[name])
+        return Status(machine: machine, state: state, lastError: errors[name], startedAt: live[name] == nil ? nil : starts[name])
     }
 
     private func checkCapacity(_ guest: Guest) throws {
@@ -103,10 +113,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                   account.fullName.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.contains("\0") }) ?? true
             else { throw Failure("Check macOS account options. SSH keys require Remote Login.") }
         }
+        try checkResources(request.cpus, request.memory)
         if let source = request.source { return try instantiate(request, source: source, image: image) }
         try checkCapacity(request.guest)
         installing = request.guest
         defer { installing = nil }
+        guard try LibraryStorage.available(root) > 512 * 1024 * 1024 else { throw Failure("Less than 512 MiB available on the VM volume.") }
+        Activity.current?(JobProgress(stage: "Preparing VM storage"))
         let stage = machines.appendingPathComponent(".install-\(UUID().uuidString)")
         let fm = FileManager.default
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
@@ -137,6 +150,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             guard cpu >= minimumCPU, memory >= minimumRAM, disk > 0, disk <= UInt64(Int64.max) else {
                 throw Failure("Image requires at least \(minimumCPU) CPUs and \(minimumRAM / (1 << 20)) MiB of memory. Check disk size too.")
             }
+            Activity.current?(JobProgress(stage: "Creating virtual disk"))
             try hardware.initializeMac(requirements.hardwareModel, size: disk)
             restore = ipsw
         case .linux:
@@ -154,10 +168,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
                              subnet: try Network.allocate(excluding: excluded, destinations: destinations),
                              firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
+        Activity.current?(JobProgress(stage: "Reserving private network"))
         let vm = try Network.reserve(&record, excluding: excluded, destinations: destinations) {
             try makeGuest(hardware, $0)
         }
         if let restore {
+            Activity.current?(JobProgress(stage: "Installing macOS"))
             try await vm.install(from: restore)
             if image != nil { try fm.removeItem(at: restore) }
         }
@@ -170,6 +186,29 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     // MARK: - Request handling
 
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
+        guard (request.protocolVersion ?? 1) == 1 else { throw Failure("Unsupported XPC protocol version.") }
+        try location?.check()
+        switch request.command {
+        case .events: return Response(events: activity.events)
+        case .progress: return Response(progress: activity.progress(request.operation))
+        case .info, .ps, .inspect, .templateList, .snapshotList, .images, .diskUsage:
+            return try await dispatch(request, image: image)
+        default:
+            if request.dryRun == true {
+                guard [.prune, .storage].contains(request.command) else { throw Failure("Unsupported preview.") }
+                return try await dispatch(request, image: image)
+            }
+            return try await activity.perform(request) { try await dispatch(request, image: image) }
+        }
+    }
+
+    private func checkResources(_ cpus: Int?, _ memory: UInt64?) throws {
+        let host = ProcessInfo.processInfo
+        if let cpus, cpus <= 0 || cpus > host.processorCount { throw Failure("Check the virtual CPU count against spook info.") }
+        if let memory, memory == 0 || memory > host.physicalMemory { throw Failure("Guest memory exceeds host capacity.") }
+    }
+
+    private func dispatch(_ request: Request, image: FileHandle?) async throws -> Response {
         let name = request.name
         // The root-owned installer holds this gate from before its status
         // request until launchd has removed the job. Check on the same actor
@@ -192,7 +231,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             vmnet            \(enabled("com.apple.developer.networking.vmnet") ? "entitled" : "missing entitlement")
             Active machines  \(live.count)
             Storage          \(root.path)
-            """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""))
+            """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""), volumeFree: try? LibraryStorage.available(root), storagePath: root.path,
+                storageWritable: FileManager.default.isWritableFile(atPath: root.path),
+                virtualizationEntitled: enabled("com.apple.security.virtualization"),
+                vmnetEntitled: enabled("com.apple.developer.networking.vmnet"))
+        case .storage: return try selectLibrary(request)
+        case .images, .imageRemove, .prune, .diskUsage: return try storageReport(request)
         case .templateList:
             return try catalog(templates)
         case .ps:
@@ -218,6 +262,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         case .run:
             guard live[name] == nil else { throw Failure("\(name) is already active.") }
             try checkCapacity(record.guest)
+            try checkResources(record.cpus, record.memory)
             let vm = try makeGuest(Hardware(folder: folder(name)), record)
             live[name] = vm
             errors[name] = nil
@@ -243,6 +288,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                 if vm.state == .stopped || vm.state == .error { live[name] = nil }
                 throw error
             }
+            starts[name] = Date()
             let hint = record.account?.remoteLogin == false ? " Remote Login disabled." : " SSH may take a few minutes."
             return Response(message: "Started \(name) (\(record.ip))." + hint)
         case .rm:
@@ -280,6 +326,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
         if let name = live.first(where: { $0.value === virtualMachine })?.key {
+            activity.record(name, "runtime", "failed")
+            starts[name] = nil
             errors[name] = error.localizedDescription
             live[name] = nil
         }
@@ -304,6 +352,8 @@ extension Manager {
     }
 
     private func stopped(_ name: String) throws {
+        if live[name] != nil { activity.record(name, "runtime", "stopped") }
+        starts[name] = nil
         live[name] = nil
         if records[name]?.ephemeral == true { try removeMachine(name) }
     }
@@ -393,5 +443,71 @@ extension Manager {
         try FileManager.default.moveItem(at: stage, to: folder(child.name))
         records[child.name] = child
         return Response(message: "Created \(child.name) from \(source).")
+    }
+}
+
+// MARK: - Library administration
+
+extension Manager {
+    private func storageReport(_ request: Request) throws -> Response {
+        if request.command == .diskUsage {
+            let items = try [machines, templates, snapshots, images].map {
+                try LibraryStorage.measure(URL(fileURLWithPath: $0.path, isDirectory: true))
+            }
+            return Response(message: "Shared APFS blocks can be counted more than once. Allocated size is not reclaimable space.",
+                            files: items, volumeFree: try LibraryStorage.available(root))
+        }
+        let cached = try LibraryStorage.images(images)
+        if request.command == .images {
+            return Response(message: "Cached restore images", files: try cached.map(LibraryStorage.measure))
+        }
+        guard installing == nil, !fetching else { throw Failure("An image is in use. Retry after installation or download.") }
+        if request.command == .imageRemove {
+            guard request.force, let target = cached.first(where: { $0.lastPathComponent == request.name }) else {
+                throw Failure("Select a cached image from spook image list and confirm with --yes.")
+            }
+            try FileManager.default.removeItem(at: target)
+            return Response(message: "Removed \(request.name).")
+        }
+        let candidates = cached.dropFirst()
+        let items = try candidates.map(LibraryStorage.measure)
+        let apply = request.force && request.dryRun != true
+        if apply { for file in candidates { try FileManager.default.removeItem(at: file) } }
+        return Response(message: apply ? "Removed older cached images." : "Preview only. Keep the highest build and remove older IPSWs with --yes.",
+                        files: items)
+    }
+
+    private func selectLibrary(_ request: Request) throws -> Response {
+        guard installing == nil, !fetching, live.isEmpty, busy.isEmpty, records.isEmpty else {
+            throw Failure("Storage selection requires an empty, idle library. Existing guests are never moved.")
+        }
+        let fm = FileManager.default
+        for directory in [images, templates, machines, snapshots] {
+            guard try fm.contentsOfDirectory(atPath: directory.path).isEmpty else {
+                throw Failure("Current storage contains files. Refusing to hide existing data.")
+            }
+        }
+        let marker = home.appendingPathComponent("storage.json")
+        var selected: LibraryLocation?
+        if let path = request.source {
+            guard path.hasPrefix("/Volumes/"), !path.contains(".."), !path.contains("\n") else {
+                throw Failure("Use an existing empty, private APFS folder under /Volumes/.")
+            }
+            let candidate = try LibraryLocation.validated(URL(fileURLWithPath: path, isDirectory: true))
+            guard try fm.contentsOfDirectory(atPath: path).isEmpty else {
+                throw Failure("Use an empty directory owned by the service account with mode 700.")
+            }
+            selected = candidate
+        }
+        let target = selected?.url ?? home
+        if request.dryRun == true { return Response(message: "Would use \(target.path).") }
+        for name in ["images","machines","templates","snapshots"] {
+            try fm.createDirectory(at: target.appendingPathComponent(name), withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+        }
+        if let selected { try JSONEncoder().encode(selected).write(to: marker, options: .atomic) }
+        else if location != nil { try fm.removeItem(at: marker) }
+        location = selected
+        return Response(message: "Storage set to \(target.path).")
     }
 }

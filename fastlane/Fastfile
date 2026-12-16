@@ -91,10 +91,13 @@ platform :mac do
     cli = "#{app}/Contents/Helpers/spook"
     FileUtils.mkdir_p(File.dirname(cli))
     FileUtils.cp("#{work}/out/Release/spook", cli)
+    FileUtils.mkdir_p("#{app}/Contents/Resources")
+    FileUtils.cp("#{ROOT}/docs/ThirdPartyNotices.txt", "#{app}/Contents/Resources/")
     sh("codesign", "-f", "-s", "-", "--options", "runtime", "--identifier", "com.spooktacular.app.cli", cli)
     sh("codesign", "-f", "-s", "-", "--options", "runtime", "--entitlements", "#{src}/Service/Spook.entitlements", app)
     UI.user_error!("CLI version mismatch") unless sh(cli, "--version").start_with?("spook #{version} ")
     UI.user_error!("Missing CLI help") unless sh(cli, "--help").include?("spook create")
+    sh("ruby", "#{ROOT}/fastlane/cli_reference.rb", cli)
     archive
   end
 

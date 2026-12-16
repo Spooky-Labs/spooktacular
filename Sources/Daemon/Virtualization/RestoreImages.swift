@@ -9,7 +9,7 @@ enum Images {
         }
         let destination = directory.appendingPathComponent("macOS-\(image.buildVersion).ipsw")
         if !FileManager.default.fileExists(atPath: destination.path) {
-            let (temporary, response) = try await URLSession.shared.download(from: image.url)
+            let (temporary, response) = try await URLSession.shared.download(from: image.url, delegate: DownloadProgress())
             defer { try? FileManager.default.removeItem(at: temporary) }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 throw Failure("Apple restore image download failed.")
@@ -18,6 +18,7 @@ enum Images {
             let staged = directory.appendingPathComponent(".download-\(UUID().uuidString).ipsw")
             try FileManager.default.moveItem(at: temporary, to: staged)
             defer { try? FileManager.default.removeItem(at: staged) }
+            Activity.current?(JobProgress(stage: "Verifying restore image"))
             let downloaded = try await load(staged)
             guard downloaded.buildVersion == image.buildVersion else {
                 throw Failure("The downloaded restore image does not match Apple's catalog.")

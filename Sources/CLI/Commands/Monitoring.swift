@@ -1,0 +1,103 @@
+import Foundation
+import Virtualization
+
+private actor TickCounter {
+    private var value = 0
+    func next() -> Int {
+        defer { value += 1 }
+        return value
+    }
+}
+
+struct HostReport: Encodable {
+    let cores: Int
+    let memory: UInt64
+    let supported: Bool
+    let service: String
+}
+
+struct Check: Encodable {
+    let name: String
+    let ok: Bool
+    let remedy: String
+}
+
+extension CLI {
+    func doctor() throws {
+        let info = ProcessInfo.processInfo
+        let service = try? send(Request(command: .info))
+        #if arch(arm64)
+        let native = true
+        #else
+        let native = false
+        #endif
+        let checks = [
+            Check(name: "Apple Silicon", ok: native, remedy: "Use a native arm64 build."),
+            Check(name: "macOS 27+", ok: info.operatingSystemVersion.majorVersion >= 27, remedy: "Upgrade the host OS."),
+            Check(name: "Virtualization", ok: VZVirtualMachine.isSupported, remedy: "Use a supported Apple Silicon host."),
+            Check(name: "Signed XPC", ok: service != nil, remedy: "Check spook service status as the registered operator."),
+            Check(name: "Virtualization entitlement", ok: service?.virtualizationEntitled == true, remedy: "Install the signed package."),
+            Check(name: "vmnet entitlement", ok: service?.vmnetEntitled == true, remedy: "Install the signed package."),
+            Check(name: "VM library", ok: service?.storageWritable == true, remedy: "Check the registered storage volume and daemon version."),
+            Check(name: "Storage headroom", ok: (service?.volumeFree ?? 0) >= 10*gib, remedy: "Check spook system df. Aim for at least 10 GiB free."),
+            Check(name: "SSH client", ok: FileManager.default.isExecutableFile(atPath: "/usr/bin/ssh"), remedy: "Restore the macOS SSH client.")
+        ]
+        if asJSON { try json(checks) }
+        else {
+            for check in checks {
+                output(colors.paint(check.ok ? "✓ " : "! ", check.ok ? .success : .warning) + check.name +
+                       (check.ok ? "" : " — " + check.remedy))
+            }
+        }
+        if !checks.allSatisfy(\.ok) { throw Failure("Some host checks failed.", code: 3) }
+    }
+
+    func checkInterval(_ seconds: Double) throws {
+        guard seconds.isFinite, (0.25...3600).contains(seconds) else { throw Failure("Interval must be 0.25–3600 seconds.", code: 2) }
+    }
+
+    // Pull the next sample only after the consumer finishes rendering the last one.
+    func ticks(every seconds: Double) -> AsyncStream<Int> {
+        let counter = TickCounter()
+        return AsyncStream(unfolding: {
+            let count = await counter.next()
+            if count > 0 {
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return nil }
+            }
+            return Task.isCancelled ? nil : count
+        })
+    }
+
+    func watch(interval: Double, all: Bool) async throws {
+        for await _ in ticks(every: interval) {
+            if colors.stdoutTTY && !asJSON && colors.environment["TERM"] != "dumb" { output("\u{1b}[H\u{1b}[2J") }
+            try listMachines(network: false, all: all)
+            fflush(stdout)
+        }
+    }
+
+    static func duration(_ text: String?) throws -> TimeInterval? {
+        guard let text else { return nil }
+        guard let unit = text.last, let scale = ["s":1,"m":60,"h":3600,"d":86400][String(unit)],
+              let amount = Int(text.dropLast()), (1...1_000_000).contains(amount) else {
+            throw Failure("Use --since 30s, 15m, 1h or 2d.", code: 2)
+        }
+        return Double(amount * scale)
+    }
+
+    func history(_ name: String?, since: String?, follow: Bool) async throws {
+        let cutoff = try Self.duration(since).map { Date().timeIntervalSinceReferenceDate - $0 } ?? -Double.infinity
+        var seen = Set<UUID>()
+        let format = ISO8601DateFormatter()
+        for await _ in ticks(every: 1) {
+            guard let events = try send(Request(command: .events)).events else { throw Failure("Update spookd to read events.") }
+            for event in events where event.date.timeIntervalSinceReferenceDate >= cutoff && (name == nil || name == event.machine) && !seen.contains(event.id) {
+                if asJSON { try json(event) }
+                else { output("\(format.string(from: event.date))  \(event.machine.isEmpty ? "host" : event.machine)  \(event.action)  \(event.outcome)") }
+            }
+            fflush(stdout)
+            if !follow { break }
+            seen = Set(events.map(\.id))
+        }
+    }
+}

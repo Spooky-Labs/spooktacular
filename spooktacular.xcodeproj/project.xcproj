@@ -10,6 +10,45 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/apple/swift-argument-parser.git",
+      "version": {
+        "up-to-next-major-version": "1.8.2",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/tuist/Noora.git",
+      "version": {
+        "up-to-next-major-version": "0.57.9",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/swiftlang/swift-subprocess.git",
+      "version": {
+        "up-to-next-major-version": "1.0.3",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/apple/swift-configuration.git",
+      "version": {
+        "up-to-next-major-version": "1.6.0",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/apple/swift-log.git",
+      "version": {
+        "up-to-next-major-version": "1.7.0",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/apple/swift-system.git",
+      "version": {
+        "up-to-next-major-version": "1.9.1",
+      },
+    },
+  ],
   "files": [
     {
       "kind": "group",
@@ -41,6 +80,17 @@
         "compile-sources",
         "frameworks",
       ],
+      "package-product-members": [
+        {
+          "package": "swift-log",
+          "product-name": "Logging",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-system",
+          "product-name": "SystemPackage",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
         "ARCHS": "arm64",
         "CODE_SIGN_ENTITLEMENTS": "Service/Spook.entitlements",
@@ -54,7 +104,7 @@
         "INFOPLIST_KEY_LSBackgroundOnly": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.1.0",
+        "MARKETING_VERSION": "0.3.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",
@@ -68,6 +118,33 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
+      ],
+      "package-product-members": [
+        {
+          "package": "Noora",
+          "product-name": "Noora",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-argument-parser",
+          "product-name": "ArgumentParser",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-configuration",
+          "product-name": "Configuration",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-log",
+          "product-name": "Logging",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-subprocess",
+          "product-name": "Subprocess",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-system",
+          "product-name": "SystemPackage",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "ARCHS": "arm64",

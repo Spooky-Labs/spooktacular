@@ -26,6 +26,12 @@ extension VZVirtualMachine: GuestRuntime {
     }
 
     func install(from image: URL) async throws {
-        try await VZMacOSInstaller(virtualMachine: self, restoringFromImageAt: image).install()
+        let installer = VZMacOSInstaller(virtualMachine: self, restoringFromImageAt: image)
+        let report = Activity.current
+        let observation = installer.progress.observe(\.fractionCompleted, options: [.initial, .new]) { progress, _ in
+            report?(JobProgress(stage: "Installing macOS", completed: Int64(progress.fractionCompleted * 100), total: 100))
+        }
+        defer { observation.invalidate() }
+        try await installer.install()
     }
 }

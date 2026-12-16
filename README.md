@@ -232,6 +232,22 @@ Spooky Labs maintains Spooktacular. For community help, check the [troubleshooti
 
 [Report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml) · [Report a vulnerability privately](SECURITY.md)
 
+## Live monitoring and automation · unreleased
+
+These commands need the development CLI and service. The published 0.2.0 package still shows a single snapshot with `spook ps`.
+
+```sh
+spook top                             # Select a VM with the arrow keys
+spook ps -a --watch --interval 1       # Refresh the inventory every second
+spook stats --guest --json            # Read guest counters over trusted SSH
+spook events --since 15m --json       # Stream lifecycle changes to a script
+spook doctor                          # Check the host and service
+```
+
+Use `spook create --interactive` for guided setup or save defaults with `spook config set profiles.ci.memory 8G`. Try `spook create builder --profile ci --dry-run` to preview the request.
+
+See the [command reference](docs/commands.md) and [manual](docs/spook.1) for file transfers, batch execution, storage, shell completion and exit codes.
+
 ## 📋 Changelog
 
 [v0.2.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.2.0) added the Homebrew installer, unattended provisioning, templates, snapshots, terminal colors and `man spook`. See [all release notes](https://github.com/Spooky-Labs/spooktacular/releases) for the full history or [the roadmap](ROADMAP.md) for planned work.

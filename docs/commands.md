@@ -1,0 +1,620 @@
+# Spook command reference
+
+Generated from the development CLI. See [the manual](spook.1) for examples and safety notes.
+
+## Global options
+
+```text
+  --color <color>         auto, always or never. (default: auto)
+  --json                  Machine-readable results.
+  -q, --quiet             Suppress progress and success messages.
+  -v, --verbose           Show request diagnostics on stderr.
+  --no-input              Never ask for interactive input.
+  --dry-run               Preview a change without applying it.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook info
+
+```text
+OVERVIEW: Show host capabilities and the service status.
+
+USAGE: spook info
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook doctor
+
+```text
+OVERVIEW: Diagnose the host, service, entitlements and storage.
+
+USAGE: spook doctor
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook service status
+
+```text
+OVERVIEW: Check the local daemon.
+
+USAGE: spook service status
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image pull
+
+```text
+OVERVIEW: Download and verify the latest compatible macOS image.
+
+USAGE: spook image pull
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image list
+
+```text
+OVERVIEW: List cached IPSWs.
+
+USAGE: spook image list
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image rm
+
+```text
+OVERVIEW: Remove an unused cached IPSW.
+
+USAGE: spook image rm <image> [--yes]
+
+ARGUMENTS:
+  <image>
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook network list
+
+```text
+OVERVIEW: Show guest subnets and MAC addresses.
+
+USAGE: spook network list
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook template list
+
+```text
+OVERVIEW: List reusable templates.
+
+USAGE: spook template list
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook template create
+
+```text
+OVERVIEW: Capture a stopped VM.
+
+USAGE: spook template create <template> --from <from>
+
+ARGUMENTS:
+  <template>
+
+OPTIONS:
+  --from <from>
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook template rm
+
+```text
+OVERVIEW: Remove a template.
+
+USAGE: spook template rm <template> [--yes]
+
+ARGUMENTS:
+  <template>
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook snapshot list
+
+```text
+OVERVIEW: List snapshots for one VM.
+
+USAGE: spook snapshot list <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook snapshot create
+
+```text
+OVERVIEW: Capture a stopped guest.
+
+USAGE: spook snapshot create <name> <label>
+
+ARGUMENTS:
+  <name>                  VM name.
+  <label>
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook snapshot restore
+
+```text
+OVERVIEW: Replace the current disk and configuration.
+
+USAGE: spook snapshot restore <name> <label> [--yes]
+
+ARGUMENTS:
+  <name>                  VM name.
+  <label>
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook snapshot rm
+
+```text
+OVERVIEW: Permanently remove a snapshot.
+
+USAGE: spook snapshot rm <name> <label> [--yes]
+
+ARGUMENTS:
+  <name>                  VM name.
+  <label>
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook account add
+
+```text
+OVERVIEW: Create a standard account with two passwords on stdin.
+
+USAGE: spook account add <name> --user <user> [--password-stdin]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --user <user>
+  --password-stdin        Read passwords from a pipe.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook config list
+
+```text
+OVERVIEW: Print saved settings and defaults.
+
+USAGE: spook config list
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook config set
+
+```text
+OVERVIEW: Set defaults.cpus, defaults.memory, defaults.disk, defaults.timeout, profiles.NAME.KEY or
+storage.path.
+
+USAGE: spook config set <key> <value>
+
+ARGUMENTS:
+  <key>
+  <value>
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook config unset
+
+```text
+OVERVIEW: Remove a saved option.
+
+USAGE: spook config unset <key>
+
+ARGUMENTS:
+  <key>
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook system df
+
+```text
+OVERVIEW: Show logical file sizes and allocated blocks by category.
+
+USAGE: spook system df
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook system prune
+
+```text
+OVERVIEW: Preview unused restore images. Supply --yes to remove them.
+
+USAGE: spook system prune [--yes]
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook create
+
+```text
+OVERVIEW: Create a macOS VM or import an installed Linux disk.
+
+USAGE: spook create [<options>] [<name>]
+
+ARGUMENTS:
+  <name>                  VM name. Optional in interactive mode.
+
+OPTIONS:
+  --interactive           Choose settings in the terminal.
+  --profile <profile>     Named configuration profile.
+  --os <os>               macos (default) or linux.
+  --ipsw <ipsw>           Local macOS restore image.
+  --image <image>         Installed ARM64 EFI raw disk.
+  --from <from>           Source template.
+  --cpus <cpus>           Virtual CPU count.
+  --memory <memory>       Memory in GiB, e.g. 8G.
+  --disk <disk>           Virtual disk size, e.g. 64G.
+  --user <user>           Guest login name.
+  --full-name <full-name> First administrator's display name.
+  --ssh-key <ssh-key>     Public key file. Repeat for multiple keys.
+  --auto-login            Enable graphical automatic login.
+  --no-remote-login       Disable guest SSH.
+  --ephemeral             Delete the guest after shutdown.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook run
+
+```text
+OVERVIEW: Start a stopped machine.
+
+USAGE: spook run <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--password-stdin]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --wait                  Wait for SSH.
+  --setup <setup>         Run a local script in the guest.
+  --timeout <timeout>     Timeout in seconds, 1–86400.
+  --password-stdin        Read passwords from a pipe.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook restart
+
+```text
+OVERVIEW: Shut down and boot again.
+
+USAGE: spook restart <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--ssh] [--force]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --wait                  Wait for SSH.
+  --setup <setup>         Run a local script in the guest.
+  --timeout <timeout>     Timeout in seconds, 1–86400.
+  --ssh                   Request shutdown using SSH and guest sudo.
+  --force                 Cut power. Unsaved work can be lost.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook wait
+
+```text
+OVERVIEW: Wait until the SSH port accepts a connection.
+
+USAGE: spook wait <name> [--timeout <timeout>]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --timeout <timeout>     Timeout in seconds, 1–86400.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook provision
+
+```text
+OVERVIEW: Retry SSH key installation.
+
+USAGE: spook provision <name> [--timeout <timeout>] [--password-stdin]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --timeout <timeout>     Timeout in seconds, 1–86400.
+  --password-stdin        Read passwords from a pipe.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook ps
+
+```text
+OVERVIEW: List active VMs.
+
+USAGE: spook ps [--all] [--watch] [--interval <interval>]
+
+OPTIONS:
+  -a, --all               Include stopped guests.
+  --watch                 Refresh continuously. JSON writes one array per line.
+  --interval <interval>   Refresh interval in seconds (0.25–3600). (default: 2.0)
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook top
+
+```text
+OVERVIEW: Monitor guests interactively. Arrow keys select, Return opens SSH, q quits.
+
+USAGE: spook top [--guest] [--interval <interval>]
+
+OPTIONS:
+  --guest                 Show CPU and memory use for the selected guest through trusted SSH.
+  --interval <interval>   Refresh interval in seconds (0.25–3600). (default: 2.0)
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook stats
+
+```text
+OVERVIEW: Show host load, VM allocations and uptime.
+
+USAGE: spook stats [--guest] [--watch] [--interval <interval>]
+
+OPTIONS:
+  --guest                 Measure CPU, memory, network and disk inside guests over trusted SSH.
+  --watch                 Refresh continuously.
+  --interval <interval>   Refresh interval in seconds (0.25–3600). (default: 2.0)
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook inspect
+
+```text
+OVERVIEW: Show guest configuration and state as JSON.
+
+USAGE: spook inspect <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook ip
+
+```text
+OVERVIEW: Print the guest address.
+
+USAGE: spook ip <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook ssh
+
+```text
+OVERVIEW: Open an interactive SSH session.
+
+USAGE: spook ssh <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook exec
+
+```text
+OVERVIEW: Run a command after -- on one or all running guests.
+
+USAGE: spook exec [<name>] [--all] [--timeout <timeout>] -- [<command> ...]
+
+ARGUMENTS:
+  <name>
+  <command>               Guest command and arguments after --.
+
+OPTIONS:
+  --all                   Run sequentially on all running guests with key authentication.
+  --timeout <timeout>     Stop the local SSH process after this many seconds.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook cp
+
+```text
+OVERVIEW: Copy a file or directory between this Mac and VM:path.
+
+USAGE: spook cp <source> <destination> [--timeout <timeout>]
+
+ARGUMENTS:
+  <source>
+  <destination>
+
+OPTIONS:
+  --timeout <timeout>     Timeout in seconds, 1–86400.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook pause
+
+```text
+OVERVIEW: Pause execution.
+
+USAGE: spook pause <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook resume
+
+```text
+OVERVIEW: Resume a paused VM.
+
+USAGE: spook resume <name>
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook stop
+
+```text
+OVERVIEW: Request shutdown without cutting power.
+
+USAGE: spook stop <name> [--ssh] [--force]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --ssh                   Request shutdown using SSH and guest sudo.
+  --force                 Cut power. Unsaved work can be lost.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook rm
+
+```text
+OVERVIEW: Delete a stopped VM and its snapshots.
+
+USAGE: spook rm <name> [--yes]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --yes                   Confirm deletion or replacement.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook logs
+
+```text
+OVERVIEW: Read the daemon’s lifecycle log for a VM.
+
+USAGE: spook logs <name> [--since <since>] [--follow]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --since <since>         Restrict history, for example 30m, 1h or 2d.
+  -f, --follow            Follow new events.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook events
+
+```text
+OVERVIEW: Stream daemon lifecycle events.
+
+USAGE: spook events [--since <since>] [--follow] [--once]
+
+OPTIONS:
+  --since <since>         Restrict history, for example 30m, 1h or 2d.
+  -f, --follow            Follow new events.
+  --once                  Print the recent history and exit.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
