@@ -68,7 +68,6 @@ struct GuestShell {
         """#
         try runPrompt(script, secrets: [password],
                       failure: "SSH key setup failed. Check the host identity and retry spook provision \(machine.name) --password-stdin.")
-        print("Installed SSH public keys.")
     }
 
     private func runPrompt(_ script: String, secrets: [String], failure: String) throws {
@@ -120,7 +119,6 @@ struct GuestShell {
         """#
         try runPrompt(script, secrets: [adminPassword, newPassword],
                       failure: "Account setup failed. Check guest access, sudo, username availability and password policy.")
-        print("Created standard account \(user) on \(machine.name).")
     }
 
     // Standard input for the guest is an explicitly opened script, never the

@@ -120,19 +120,19 @@ extension CLI {
             guard guest.machine.guest == .macos else { throw Failure("--ssh shutdown requires a macOS guest.") }
             try connect(guest, ["/usr/bin/sudo", "/sbin/shutdown", "-h", "now"], true)
         } else {
-            output(try send(Request(command: .stop, name: name, force: force)).message)
+            message(try send(Request(command: .stop, name: name, force: force)).message, force ? .stopped : .progress)
             if force { return }
         }
         let deadline = Date().addingTimeInterval(120)
         repeat {
             let machines = try send(Request(command: .ps)).machines
             guard let status = machines.first(where: { $0.machine.name == name }) else {
-                output("Removed \(name).")
+                message("Removed \(name).")
                 return
             }
             if status.state == "stopped" {
                 if let error = status.lastError { throw Failure(error) }
-                output("Stopped \(name).")
+                message("Stopped \(name).", .stopped)
                 return
             }
             sleep(1)

@@ -1,0 +1,426 @@
+.Dd December 15, 2026
+.Dt SPOOK 1
+.Os Spooky Labs
+.Sh NAME
+.Nm spook
+.Nd create and manage macOS and Linux virtual machines on Apple silicon
+.Sh SYNOPSIS
+.Nm
+.Op Fl -color Ar mode
+.Ar command
+.Op Ar arguments ...
+.Nm
+.Fl h | Fl -help | Fl -version
+.Sh DESCRIPTION
+.Nm
+controls virtual machines (VMs) on a local Apple silicon Mac running
+macOS 27 or later.
+Run it as the operator selected at installation.
+A background service,
+.Sy spookd ,
+owns the VMs and receives requests over local XPC.
+Guests keep running when you close the terminal or disconnect from the host.
+.Pp
+Start with
+.Cm create ,
+then
+.Cm run .
+Use
+.Cm ps
+to see active machines and
+.Cm ps Fl a
+to include stopped ones.
+Up to two macOS guests can be active at a time.
+Paused guests and a macOS installation count toward this limit.
+Linux guests share host resources without counting toward the macOS limit.
+.Pp
+Machine names, template names, snapshot labels and initial usernames
+start with a lowercase ASCII letter.
+Use up to 63 characters consisting of lowercase ASCII letters, digits,
+underscores and hyphens.
+.Sh GLOBAL OPTIONS
+.Bl -tag -width Ds
+.It Fl -color Ar mode
+Accepts
+.Cm auto
+(the default),
+.Cm always
+or
+.Cm never .
+Place this option before or after the command, ahead of any
+.Fl -
+separator.
+The form
+.Fl -color Ns = Ns Ar mode
+also works.
+.Pp
+In automatic mode, standard output and standard error are checked
+independently.
+Only terminal streams receive color.
+Running states and successes use mint (#59FFD7) with true color,
+the nearest 256-color shade or standard green.
+Paused states and warnings use yellow, transitions use cyan,
+stopped states use gray and errors use red.
+.Pp
+.Cm always
+forces ANSI output with true-color mint, even in a pipe.
+.Cm never
+disables styling.
+JSON, reserved addresses from
+.Cm ip ,
+version strings, image filenames and template and snapshot listings
+stay plain in every mode.
+Guest programs control their own output.
+.It Fl h , Fl -help , Cm help
+Show a command summary.
+Running without a command also displays help.
+.It Fl -version , Cm version
+Print the CLI version.
+.El
+.Sh COMMANDS
+.Ss Host and service
+.Bl -tag -width Ds
+.It Cm info
+Show host resources, virtualization support and service diagnostics.
+This command reports a service connection error in its output
+and still exits successfully.
+.It Cm service status
+Query the daemon for its version, entitlements and storage location.
+Use this command to check connectivity in scripts.
+.It Cm image pull
+Cache Apple's latest compatible macOS restore image and print its filename.
+.El
+.Ss Creating a VM
+.Bl -tag -width Ds
+.It Cm create Ar name Oo Fl -os Cm macos Oc Op Fl -ipsw Ar file
+Install macOS on a new disk and leave the guest stopped.
+The default is the latest compatible image from Apple.
+Use
+.Fl -ipsw
+to supply a local macOS 27 or later restore image.
+Only one installation can run at a time.
+.It Cm create Ar name Fl -os Cm linux Fl -image Ar file
+Import an installed ARM64 EFI raw disk with SSH configured.
+The guest keeps its users and disk size.
+Select an existing login with
+.Fl -user .
+Omit macOS account options and
+.Fl -disk .
+.It Cm create Ar name Fl -from Ar template
+Create an independent guest with a new network identity.
+The template supplies the OS, disk size and default resources.
+Omit image, OS and disk options.
+Only a template captured before macOS first boot accepts new account settings.
+.El
+.Pp
+Creation options follow the machine name.
+.Bl -tag -width Ds
+.It Fl -cpus Ar count
+Assign a positive number of virtual CPUs.
+The default for a new installation or import is 4.
+.It Fl -memory Ar size
+Assign memory in whole positive GiB, for example
+.Cm 8G
+(the default).
+For macOS, omitted CPU and memory values are raised to the image minimums.
+.It Fl -disk Ar size
+Set the new macOS disk capacity in whole positive GiB.
+The default is
+.Cm 64G .
+.It Fl -user Ar user
+Set the first macOS account or select the Linux SSH user.
+The default for new installations and imports is
+.Cm developer .
+.It Fl -full-name Ar text
+Set the first macOS user's display name.
+Defaults to the username.
+.It Fl -auto-login
+Enable automatic graphical login for the first macOS user.
+The default is off.
+.It Fl -no-remote-login
+Disable macOS Remote Login.
+By default SSH access is enabled.
+Disabling it prevents key provisioning, waiting for SSH and running setup
+scripts through this tool.
+Arrange another way to access the guest first.
+.It Fl -ssh-key Ar file
+Authorize one OpenSSH public key from a local file on first macOS boot.
+Repeat for additional keys.
+Requires Remote Login and implies waiting for SSH on first boot.
+See
+.Sx FIRST BOOT AND SSH .
+.It Fl -ephemeral
+Delete the VM and its snapshots on normal shutdown or explicit power-off.
+An abnormal exit may require manual cleanup.
+.El
+.Ss Starting and stopping
+.Bl -tag -width Ds
+.It Cm run Ar name Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+Start a stopped VM.
+By default the command returns after startup, before SSH may be ready.
+A new macOS guest prompts for a password and confirmation.
+Use
+.Fl -password-stdin
+only for the first macOS boot to read the password once from standard input.
+.It Cm wait Ar name Op Fl -timeout Ar seconds
+Wait for TCP port 22 on a running guest.
+A successful probe does not verify authentication.
+.It Cm pause Ar name
+Suspend execution while retaining memory and the active guest slot.
+.It Cm resume Ar name
+Continue a paused guest.
+.It Cm stop Ar name Op Fl -ssh | Fl -force
+Request shutdown using Apple's Virtualization framework.
+The guest may ignore the request.
+With
+.Fl -ssh ,
+ask a running macOS guest to execute
+.Cm sudo /sbin/shutdown -h now
+over SSH.
+This can prompt for the guest administrator password.
+Both graceful paths wait up to 120 seconds for the service to confirm shutdown.
+A timeout leaves the guest alone.
+.Pp
+.Fl -force
+cuts power immediately and can cause data loss.
+.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+Stop an active VM, then boot it again.
+A stopped VM starts directly.
+An active ephemeral VM cannot be restarted because stopping it deletes it.
+.It Cm rm Ar name Op Fl -yes
+Permanently delete a stopped VM, its disk and its snapshots.
+Type the machine name at the prompt or pass
+.Fl -yes
+to skip confirmation.
+.El
+.Pp
+The following options control startup and readiness.
+.Bl -tag -width Ds
+.It Fl -wait
+Wait for the guest SSH port after starting or restarting.
+.It Fl -timeout Ar seconds
+Set the SSH readiness timeout to an integer from 1 to 86400 seconds
+(default 600).
+This applies to
+.Cm wait ,
+.Cm provision
+and the readiness phase of
+.Cm run
+and
+.Cm restart .
+It does not limit shutdown or script execution.
+.It Fl -setup Ar file
+Wait for SSH and stream a local script to
+.Pa /bin/sh
+with
+.Fl se
+as the configured guest user.
+Requires a trusted host key and noninteractive SSH login.
+For first boot, specify a public key at creation.
+The script runs only when requested.
+A failed setup leaves the VM running.
+.El
+.Ss Inventory and networking
+.Bl -tag -width Ds
+.It Cm ps Oo Fl a | Fl -all Oc Op Fl -json
+List machines with their OS, state, CPU count, memory and reserved address.
+Stopped machines are hidden unless
+.Fl a
+or
+.Fl -all
+is present.
+.Fl -json
+returns an array of status records.
+.It Cm inspect Ar name
+Print one JSON status record with the machine configuration, current state
+and last error if available.
+.It Cm network list Op Fl -json
+Show each VM's shared network, subnet, reserved address and MAC address,
+including stopped VMs.
+The JSON form returns the same status records as
+.Cm ps Fl a Fl -json .
+.It Cm ip Ar name
+Print the reserved IPv4 address, even for a stopped machine.
+Use
+.Cm wait
+to check SSH readiness.
+.El
+.Pp
+Each guest has a separate private /24 subnet with shared networking
+through vmnet.
+The host can reach guest addresses directly.
+Separate reservations alone do not enforce a firewall policy.
+To work remotely, connect to the host Mac first and run
+.Nm
+there.
+.Ss Guest access
+.Bl -tag -width Ds
+.It Cm ssh Ar name
+Open an interactive OpenSSH session as the configured guest user.
+.It Cm exec Ar name Fl - Ar command Op Ar argument ...
+Run a command over SSH.
+The separator is required.
+Arguments after it are passed to the guest command, including
+.Fl -color .
+For shell expansion in the guest, invoke a shell explicitly.
+.It Cm provision Ar name Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
+Wait for SSH and retry installing the public keys saved at creation.
+Supply the existing guest password interactively or on one line
+with
+.Fl -password-stdin .
+.It Cm account add Ar name Fl -user Ar user Fl -password-stdin
+Create a standard account in a running macOS guest.
+Supply the guest administrator password on the first input line and the
+new user's password on the second.
+Requires a trusted guest host key and working public-key login.
+Choose an unused username of up to 31 characters using the naming rules above.
+The name
+.Cm root
+is reserved.
+.El
+.Ss Templates and snapshots
+Templates create new VMs.
+Snapshots roll back the original VM.
+These operations use APFS clones and disk overlays on the same volume.
+The maximum overlay depth is eight.
+Captures include disk contents and platform files, including credentials
+and SSH host keys.
+Capture before first boot for separate account setup.
+.Bl -tag -width Ds
+.It Cm template create Ar template Fl -from Ar name
+Capture a stopped guest as a reusable template.
+.It Cm template list
+List templates.
+.It Cm template rm Ar template Fl -yes
+Remove a template.
+Existing VMs created from it remain usable.
+.It Cm snapshot create Ar name Ar label
+Capture a stopped VM without RAM or external data.
+.It Cm snapshot list Ar name
+List snapshots for a VM.
+.It Cm snapshot restore Ar name Ar label Fl -yes
+Replace a stopped VM's disk, configuration and platform files with
+the snapshot.
+Changes since capture are lost.
+.It Cm snapshot rm Ar name Ar label Fl -yes
+Permanently delete a snapshot.
+.El
+.Sh FIRST BOOT AND SSH
+For unattended macOS setup, pipe a password from a secret store to
+.Cm run Fl -password-stdin .
+Each password supplied on standard input must be a nonempty line of up to
+1023 bytes.
+Use printable characters for SSH provisioning.
+Keep secrets out of command arguments and shell history.
+.Pp
+With
+.Fl -ssh-key ,
+the CLI waits for SSH and uses the first password to install the public keys.
+It accepts the first host key for the VM's unique alias and rejects
+changed keys.
+Use this feature on a trusted network.
+Keep the corresponding private key available to OpenSSH or an SSH agent.
+Automated password prompts assume English guest prompts.
+.Sh ENVIRONMENT
+.Bl -tag -width COLORTERM
+.It Ev NO_COLOR
+A nonempty value disables automatic color.
+Explicit
+.Fl -color Cm always
+takes precedence.
+.It Ev TERM
+The value
+.Cm dumb
+disables automatic color.
+The terminal type also selects the color palette.
+.It Ev COLORTERM
+The values
+.Cm truecolor
+and
+.Cm 24bit
+enable exact mint in automatic mode on a color terminal.
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa /usr/local/bin/spook
+Command-line client.
+.It Pa /Applications/Spooktacular.app/Contents/MacOS/spookd
+Background VM service.
+.It Pa /Library/LaunchDaemons/com.spooktacular.app.daemon.plist
+System launchd job for the unprivileged service account.
+.It Pa "/Library/Application Support/Spooktacular/"
+Service storage for machines, images, templates and snapshots.
+.It Pa ~/.ssh/known_hosts
+Default OpenSSH host key database.
+.El
+.Sh EXIT STATUS
+.Nm
+exits 0 on success and 1 on local errors.
+See
+.Cm info
+for its handling of unavailable services.
+Once OpenSSH takes over,
+.Cm ssh
+and
+.Cm exec
+return its exit status, normally the remote command's exit status
+or 255 on an SSH error.
+.Sh EXAMPLES
+Create a Mac, wait for SSH, check the guest OS and shut down cleanly.
+.Bd -literal -offset indent
+spook create dev
+spook run dev --wait
+spook ps
+spook exec dev -- sw_vers
+spook stop dev --ssh
+.Ed
+.Pp
+Start an unattended build guest with a public key and a local setup script.
+This example reads an existing password from the login Keychain.
+.Bd -literal -offset indent
+spook create build --user ci --ssh-key ~/.ssh/id_ed25519.pub
+security find-generic-password -s spook-build -w |
+    spook run build --password-stdin --setup bootstrap.sh
+.Ed
+.Pp
+Capture a stopped VM, create a disposable child and inspect all machines.
+.Bd -literal -offset indent
+spook template create base --from dev
+spook create job --from base --ephemeral
+spook run job --wait
+spook ps -a --json
+.Ed
+.Pp
+Save a rollback point before making changes to a stopped guest.
+.Bd -literal -offset indent
+spook snapshot create dev clean
+spook snapshot list dev
+.Ed
+.Pp
+Import an installed Linux disk and connect to its existing user.
+.Bd -literal -offset indent
+spook create linux --os linux --image arm64.raw --user ci
+spook run linux --wait
+spook ssh linux
+.Ed
+.Sh DIAGNOSTICS
+If the daemon is unavailable, run
+.Cm spook info
+and
+.Cm spook service status
+as the installation's operator.
+If SSH times out, check
+.Cm spook ps Fl a
+and retry
+.Cm spook wait Ar name Fl -timeout Cm 1800 .
+After a first-boot key setup failure, retry
+.Cm spook provision Ar name
+with the existing password.
+Investigate a changed host key before trusting a replacement.
+.Sh SEE ALSO
+.Xr launchctl 1 ,
+.Xr security 1 ,
+.Xr ssh 1 ,
+.Xr ssh_config 5
+.Sh AUTHORS
+.An Spooky Labs

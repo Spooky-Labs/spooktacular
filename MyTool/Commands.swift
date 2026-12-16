@@ -5,6 +5,10 @@ let help = """
 spook \(spookVersion) · Spooky Labs
 
 Usage
+  spook [--color auto|always|never] COMMAND [OPTIONS]
+  spook --help | --version
+
+Commands
   spook info                          Host and service capabilities
   spook service status                Check the local daemon
   spook image pull                    Cache Apple's latest compatible IPSW
@@ -20,16 +24,17 @@ Usage
   spook wait NAME [--timeout SECONDS]
   spook account add NAME --user USER --password-stdin
                                       Read guest admin password then new password
-  spook provision NAME --password-stdin   Retry SSH public-key setup
-  spook ps [-a] [--json]              Active machines, or all with -a
+  spook provision NAME [--password-stdin] [--timeout SECONDS]
+                                      Retry SSH public-key setup
+  spook ps [-a | --all] [--json]      Active machines, or all with -a
   spook inspect NAME                  Configuration and runtime state as JSON
-  spook network list                  Reserved private networks
+  spook network list [--json]         Reserved private networks
   spook ip NAME                       Reserved address
   spook ssh NAME                      Connect with OpenSSH
   spook exec NAME -- COMMAND          Run a remote shell command over SSH
   spook pause NAME | resume NAME      Pause or resume execution
   spook stop NAME [--ssh | --force]   Request shutdown, use guest sudo, or cut power
-  spook restart NAME [--ssh | --force] [--wait]
+  spook restart NAME [--ssh | --force] [--wait] [--timeout SECONDS] [--setup FILE]
                                       Stop and boot again
   spook rm NAME [--yes]               Permanently delete a stopped machine
 
@@ -43,6 +48,11 @@ Create options
 macOS first boot prompts for a guest password. For unattended startup, pipe
 one line from a secret store to spook run NAME --password-stdin.
 Linux imports keep their existing users and disk size. Use --user to select the Linux SSH account.
+
+Output
+  --color auto (default) uses terminal colors unless NO_COLOR is set or TERM=dumb.
+  --color always forces color. --color never disables it. JSON and IPs stay plain.
+  See man spook for examples, first boot, networking and troubleshooting.
 """
 
 struct Arguments {
@@ -93,6 +103,7 @@ func password() throws -> String {
 }
 
 struct CLI {
+    var colors = TerminalColors()
     var transport: (Request, FileHandle?) throws -> Response = sendRequest
     var output: (String) -> Void = { Swift.print($0) }
     var readPassword: (Bool) throws -> String = guestPassword
@@ -112,13 +123,31 @@ struct CLI {
         output(String(decoding: try encoder.encode(item), as: UTF8.self))
     }
 
+    func message(_ text: String, _ tone: TerminalColors.Tone = .success) {
+        output(colors.paint(text, tone))
+    }
+
+    func showHelp() {
+        let headings = ["Usage", "Commands", "Create options", "Output"]
+        output(help.components(separatedBy: "\n").map {
+            headings.contains($0) ? colors.paint($0, .heading) : $0
+        }.joined(separator: "\n"))
+    }
+
     func table(_ rows: [[String]]) {
         guard let first = rows.first else { return }
         let widths = first.indices.map { index in rows.map { $0[index].count }.max() ?? 0 }
-        for row in rows {
-            output(row.enumerated().map { index, value in
-                index == row.count - 1 ? value : value.padding(toLength: widths[index], withPad: " ", startingAt: 0)
-            }.joined(separator: "  "))
+        let stateColumn = first.firstIndex(of: "STATE")
+        for (number, row) in rows.enumerated() {
+            let line = row.enumerated().map { index, value in
+                // Padding is based on the original text, never on the ANSI bytes.
+                let padding = index == row.count - 1 ? "" : String(repeating: " ", count: widths[index] - value.count)
+                if number > 0, index == stateColumn, let tone = TerminalColors.Tone.state(value) {
+                    return colors.paint(value, tone) + padding
+                }
+                return value + padding
+            }.joined(separator: "  ")
+            output(number == 0 ? colors.paint(line, .heading) : line)
         }
     }
 
@@ -154,33 +183,38 @@ struct CLI {
             throw Failure("Use --image with an installed ARM64 EFI disk and omit --disk.")
         }
         let image = try path.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
-        if request.source == nil { output(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…") }
-        output(try send(request, image: image).message)
+        if request.source == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
+        message(try send(request, image: image).message)
     }
 
-    func run(_ arguments: [String]) throws {
+    mutating func run(_ arguments: [String]) throws {
         var args = Arguments(values: arguments)
-        guard !args.values.isEmpty else { output(help); return }
+        colors.mode = .auto
+        colors.mode = try args.colorMode()
+        guard !args.values.isEmpty else { showHelp(); return }
         let command = try args.next()
         switch command {
-        case "help", "--help", "-h": try args.end(); output(help)
+        case "help", "--help", "-h": try args.end(); showHelp()
         case "version", "--version": try args.end(); output("spook \(spookVersion) · Spooky Labs")
         case "info":
             try args.end()
             let host = ProcessInfo.processInfo
+            let virtualization = VZVirtualMachine.isSupported
+                ? colors.paint("supported", .success) : colors.paint("unavailable", .error)
             output("""
             Spooktacular \(spookVersion) · Spooky Labs
             Host             arm64, \(host.operatingSystemVersionString)
             CPU cores        \(host.processorCount)
             Memory           \(host.physicalMemory / gib) GiB
-            Virtualization   \(VZVirtualMachine.isSupported ? "supported" : "unavailable")
+            Virtualization   \(virtualization)
             """)
-            do { output(try send(Request(command: .info)).message) }
-            catch { output("Service          \(error.localizedDescription)") }
+            do { output(colors.serviceStatus(try send(Request(command: .info)).message)) }
+            catch { message("Service          \(error.localizedDescription)", .error) }
         case "image", "service":
             guard try args.next() == (command == "image" ? "pull" : "status") else { throw Failure("See spook --help.") }
             try args.end()
-            output(try send(Request(command: command == "image" ? .image : .info)).message)
+            let response = try send(Request(command: command == "image" ? .image : .info))
+            output(command == "image" ? response.message : colors.serviceStatus(response.message))
         case "network", "ps":
             let network = command == "network"
             if network && args.values.first != "list" { throw Failure("Use spook network list.") }
@@ -221,7 +255,9 @@ struct CLI {
                 request.force = true
             }
             try args.end()
-            output(try send(request).message)
+            let response = try send(request)
+            if verb == "list" { output(response.message) }
+            else { message(response.message) }
         case "create": let name = try args.next(); try create(name, &args)
         case "ip", "inspect", "ssh", "exec":
             let name = try args.next()
@@ -244,6 +280,7 @@ struct CLI {
             let status = try inspect(name)
             guard status.state == "running" else { throw Failure("Start the guest first.") }
             try createAccount(status.machine, user, readPassword(true), readPassword(true))
+            message("Created standard account \(user) on \(status.machine.name).")
         case "wait", "provision":
             let name = try args.next()
             let timeout = try args.timeout()
@@ -253,7 +290,8 @@ struct CLI {
             try waitForSSH(machine, timeout: timeout)
             if command == "provision" {
                 try authorize(machine, try readPassword(piped))
-            } else { output("Guest SSH port is reachable.") }
+                message("Installed SSH public keys.")
+            } else { message("Guest SSH port is reachable.") }
         case "run", "restart":
             let name = try args.next()
             let setup = try args.option("--setup").map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
@@ -282,13 +320,14 @@ struct CLI {
             } else if passwordFromInput {
                 throw Failure("--password-stdin is only valid for the first macOS boot.")
             }
-            output(try send(request).message)
+            message(try send(request).message)
             if let secret = request.password, status.machine.account?.keys.isEmpty == false {
                 try waitForSSH(status.machine, timeout: timeout)
                 try authorize(status.machine, secret)
+                message("Installed SSH public keys.")
             } else if wait {
                 try waitForSSH(status.machine, timeout: timeout)
-                output("Guest SSH port is reachable.")
+                message("Guest SSH port is reachable.")
             }
             if let setup { try setupScript(setup, status.machine) }
         case "stop", "pause", "resume", "rm":
@@ -305,13 +344,13 @@ struct CLI {
                 request.force = args.flag("--yes")
                 try args.end()
                 if !request.force {
-                    output("Permanently delete \(name), its disk and its snapshots? Type the machine name to confirm.")
+                    message("Permanently delete \(name), its disk and its snapshots? Type the machine name to confirm.", .warning)
                     guard isatty(STDIN_FILENO) == 1, readLine() == name else { throw Failure("Removal cancelled.") }
                     request.force = true
                 }
             }
             try args.end()
-            output(try send(request).message)
+            message(try send(request).message, command == "pause" ? .warning : .success)
         default: throw Failure("Unknown command '\(command)'. See spook --help.")
         }
     }

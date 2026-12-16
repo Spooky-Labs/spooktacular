@@ -1,7 +1,8 @@
 import Foundation
 
-do { try CLI().run(Array(CommandLine.arguments.dropFirst())) }
+var cli = CLI()
+do { try cli.run(Array(CommandLine.arguments.dropFirst())) }
 catch {
-    FileHandle.standardError.write(Data("spook: \(error.localizedDescription)\n".utf8))
+    FileHandle.standardError.write(Data(cli.colors.diagnostic(error).utf8))
     exit(1)
 }

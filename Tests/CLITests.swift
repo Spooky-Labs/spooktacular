@@ -9,6 +9,7 @@ func sample(_ name: String = "dev", firstBoot: Bool = false) -> Machine {
 
 // Each test owns its inputs, recorded outputs, and simulated remote operations.
 private final class Terminal {
+    var colors = TerminalColors(environment: [:], stdoutTTY: false, stderrTTY: false)
     var vm = sample()
     var state = "running"
     var requests = [Request]()
@@ -19,6 +20,7 @@ private final class Terminal {
 
     func run(_ arguments: [String]) throws {
         var cli = CLI()
+        cli.colors = colors
         cli.output = { self.output.append($0) }
         cli.transport = { request, handle in
             self.requests.append(request)
@@ -56,6 +58,93 @@ private final class Terminal {
 
 @Suite("spook command line")
 struct CLITests {
+    @Test(arguments: [("running", "38;2;89;255;215"), ("paused", "33"), ("stopped", "90"),
+                      ("starting", "36"), ("stopping", "36"), ("pausing", "36"),
+                      ("resuming", "36"), ("transitioning", "36"), ("error", "31")])
+    func statusColorsPreserveTable(state: String, code: String) throws {
+        let t = Terminal()
+        t.state = state
+        t.vm = sample("running")
+        try t.run(["ps", "-a", "--color=always"])
+        let colored = t.output.joined(separator: "\n")
+        #expect(colored.hasPrefix("\u{1b}[1;90mNAME"))
+        #expect(colored.contains("\nrunning  macos  \u{1b}[\(code)m\(state)\u{1b}[0m"))
+        t.output = []
+        t.colors.stdoutTTY = true
+        try t.run(["--color", "never", "ps", "-a"])
+        let stripped = colored.replacingOccurrences(of: "\u{1b}\\[[0-9;]+m", with: "", options: .regularExpression)
+        #expect(stripped == t.output.joined(separator: "\n"))
+    }
+
+    @Test func terminalDetection() throws {
+        let t = Terminal()
+        t.colors.stderrTTY = true
+        #expect(t.colors.diagnostic(Failure("oops")) == "\u{1b}[31mspook: oops\u{1b}[0m\n")
+        #expect(t.colors.paint("ok", .success) == "ok")
+        t.colors.stdoutTTY = true
+        t.colors.stderrTTY = false
+        #expect(t.colors.diagnostic(Failure("oops")) == "spook: oops\n")
+        #expect(t.colors.paint("ok", .success) == "\u{1b}[32mok\u{1b}[0m")
+        t.colors.environment = ["TERM": "xterm-256color"]
+        #expect(t.colors.paint("ok", .success) == "\u{1b}[38;5;86mok\u{1b}[0m")
+        t.colors.environment["COLORTERM"] = "truecolor"
+        #expect(t.colors.paint("ok", .success) == "\u{1b}[38;2;89;255;215mok\u{1b}[0m")
+        t.colors.environment["NO_COLOR"] = "1"
+        try t.run(["--color", "auto", "create", "dev"])
+        #expect(t.output == ["Installing macOS for dev…", "ok"])
+        t.output = []
+        try t.run(["--color", "always", "create", "dev"])
+        #expect(t.output == ["\u{1b}[36mInstalling macOS for dev…\u{1b}[0m", "\u{1b}[38;2;89;255;215mok\u{1b}[0m"])
+        t.colors.environment = ["TERM": "dumb"]
+        #expect(t.colors.paint("ok", .success) == "ok")
+    }
+
+    @Test func colorOptionScope() throws {
+        let t = Terminal()
+        for args in [["--color"], ["--color=invalid"], ["ps", "--color=always", "--color", "never"]] {
+            #expect(throws: Failure.self) { try t.run(args) }
+        }
+        #expect(t.requests.isEmpty)
+        try t.run(["--color=never", "exec", "dev", "--", "ls", "--color", "always"])
+        #expect(t.events == ["ssh builder ls|--color|always"])
+    }
+
+    @Test func serviceStatusHighlightsOnlyStatusFields() throws {
+        var cli = CLI()
+        let report = """
+        Service          spookd \(spookVersion) online
+        Virtualization   entitled
+        vmnet            missing entitlement
+        Active machines  1
+        Storage          /Volumes/online
+        """
+        cli.transport = { _, _ in Response(message: report) }
+        var output = ""
+        cli.output = { output = $0 }
+        try cli.run(["service", "status", "--color=always"])
+        #expect(output == """
+        Service          spookd \(spookVersion) \u{1b}[38;2;89;255;215monline\u{1b}[0m
+        Virtualization   \u{1b}[38;2;89;255;215mentitled\u{1b}[0m
+        vmnet            \u{1b}[31mmissing entitlement\u{1b}[0m
+        Active machines  1
+        Storage          /Volumes/online
+        """)
+        try cli.run(["service", "status", "--color=never"])
+        #expect(output == report)
+    }
+
+    @Test(arguments: ["ps --json", "network list --json", "inspect dev", "ip dev",
+                      "image pull", "template list", "snapshot list dev", "--version"])
+    func plainDataEvenWhenForced(_ command: String) throws {
+        let t = Terminal()
+        try t.run(["--color", "always"] + command.components(separatedBy: " "))
+        let text = t.output.joined(separator: "\n")
+        #expect(!text.isEmpty && !text.contains("\u{1b}"))
+        if command.contains("--json") || command.hasPrefix("inspect") {
+            _ = try JSONSerialization.jsonObject(with: Data(text.utf8))
+        }
+    }
+
     @Test(arguments: ["", "-h", "--help", "help", "version", "--version"])
     func localCommands(_ verb: String) throws {
         let t = Terminal()
