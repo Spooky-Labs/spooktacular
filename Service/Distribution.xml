@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Spooktacular VERSION_NUMBER</title>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <volume-check>
+    <allowed-os-versions><os-version min="27.0"/></allowed-os-versions>
+  </volume-check>
+  <welcome file="Welcome.txt"/>
+  <license file="License.txt"/>
+  <conclusion file="Conclusion.txt"/>
+  <choices-outline><line choice="spooktacular"/></choices-outline>
+  <choice id="spooktacular" title="Spooktacular" visible="false">
+    <pkg-ref id="com.spooktacular.app.pkg"/>
+  </choice>
+  <pkg-ref id="com.spooktacular.app.pkg" version="VERSION_NUMBER" onConclusion="none">SpooktacularComponent.pkg</pkg-ref>
+</installer-gui-script>

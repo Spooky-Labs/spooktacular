@@ -14,6 +14,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
     private let fetchImage: (URL) async throws -> URL
     private let routes: () throws -> [String]
+    private let maintenance: () -> Bool
     private var busy = Set<String>()
     private var errors = [String: String]()
     private var installing: Guest?
@@ -22,10 +23,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     init(root: URL,
          makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
-         routes: @escaping () throws -> [String] = Network.routes) throws {
+         routes: @escaping () throws -> [String] = Network.routes,
+         maintenance: @escaping () -> Bool = { false }) throws {
         self.makeGuest = makeGuest
         self.fetchImage = fetchImage
         self.routes = routes
+        self.maintenance = maintenance
         self.root = root
         super.init()
         let fm = FileManager.default
@@ -162,8 +165,16 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
         let name = request.name
+        // The root-owned installer holds this gate from before its status
+        // request until launchd has removed the job. Check on the same actor
+        // as VM creation so a concurrent start cannot slip past an idle check.
+        let locked = maintenance()
+        if locked && ![.info, .ps, .inspect].contains(request.command) {
+            throw Failure("Service maintenance in progress. Retry after installation finishes.")
+        }
         switch request.command {
         case .info:
+            let idle = live.isEmpty && busy.isEmpty && installing == nil && !fetching
             let task = SecTaskCreateFromSelf(nil)
             func enabled(_ key: String) -> Bool {
                 guard let task else { return false }
@@ -175,7 +186,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             vmnet            \(enabled("com.apple.developer.networking.vmnet") ? "entitled" : "missing entitlement")
             Active machines  \(live.count)
             Storage          \(root.path)
-            """)
+            """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""))
         case .templateList:
             return try catalog(templates)
         case .ps:

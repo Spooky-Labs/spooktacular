@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+# Installer runs as root. Never assign access based on a console login.
+# First-time setup is done by the cask or by an explicitly named operator.
+exec /Library/PrivilegedHelperTools/com.spooktacular.app.service restore

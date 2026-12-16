@@ -91,6 +91,25 @@ private final class Host {
 @MainActor
 @Suite("spookd public XPC interface")
 struct DaemonTests {
+    @Test func maintenanceBlocksStartsAndReportsPausedGuests() async throws {
+        let h = try Host()
+        let gate = h.root.appendingPathComponent("maintenance")
+        let manager = try Manager(root: h.root, makeGuest: { _, _ in Runtime() },
+                                  routes: { [] }, maintenance: { FileManager.default.fileExists(atPath: gate.path) })
+        try Data().write(to: gate)
+        let ready = try await manager.handle(Request(command: .info), image: nil)
+        #expect(ready.message.hasSuffix("Maintenance      ready"))
+        await #expect(throws: Failure.self) {
+            try await manager.handle(Request(command: .run, name: "dev"), image: nil)
+        }
+        try FileManager.default.removeItem(at: gate)
+        _ = try await manager.handle(Request(command: .run, name: "dev"), image: nil)
+        _ = try await manager.handle(Request(command: .pause, name: "dev"), image: nil)
+        try Data().write(to: gate)
+        let busy = try await manager.handle(Request(command: .info), image: nil)
+        #expect(busy.message.hasSuffix("Maintenance      busy"))
+    }
+
     @Test func cliToDaemonRoundTrip() async throws {
         let h = try Host([sample(firstBoot: true)])
         let destination = h.listener.endpoint

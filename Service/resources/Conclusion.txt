@@ -1,0 +1,11 @@
+Spooktacular is installed.
+
+Homebrew configures the service for you. If you installed this package directly for the first time, open Terminal as the user who will manage the VMs and run
+
+sudo /Library/PrivilegedHelperTools/com.spooktacular.app.service configure "$USER"
+
+Upgrades reuse the original operator and service account.
+
+Verify the installation with “spook service status”. Read “man spook” for examples and unattended setup instructions.
+
+Support  •  https://github.com/Spooky-Labs/spooktacular/issues

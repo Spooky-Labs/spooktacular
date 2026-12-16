@@ -7,6 +7,7 @@ require "json"
 
 default_platform(:mac)
 ROOT = File.expand_path("..", __dir__)
+require_relative "installer"
 REPO = "Spooky-Labs/spooktacular"
 VERSION_PATTERN = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\z/
 
@@ -25,8 +26,26 @@ def distribution(version)
   "#{ROOT}/build/release/Spooktacular-#{version}-macos-arm64.zip"
 end
 
+def installer_path(version)
+  distribution(version).sub(/\.zip\z/, ".pkg")
+end
+
+def include_installer?
+  # Keep the existing signed ZIP release path available until installer
+  # signing has been provisioned. Once enabled, fail closed on any error.
+  ENV.fetch("SPOOK_PACKAGE", "0") == "1"
+end
+
+def distribution_assets(version)
+  files = [distribution(version)]
+  files << installer_path(version) if include_installer?
+  files.flat_map { |f| [f, "#{f}.sha256"] }
+end
+
 platform :mac do
   private_lane :compile_products do |options|
+    sh("mandoc", "-T", "lint", "-W", "warning", "#{ROOT}/docs/spook.1")
+    sh("ruby", "#{ROOT}/fastlane/check_service.rb")
     work = options.fetch(:work)
     version = options.fetch(:version)
     src = "#{work}/source"
@@ -79,6 +98,7 @@ platform :mac do
       verify_identity(app: app, version: options[:version])
       sh("cmp", "#{work}/Spooktacular/spook", "#{app}/Contents/Helpers/spook")
       sh("cmp", "#{work}/Spooktacular/install.sh", "#{ROOT}/Service/install.sh")
+      sh("cmp", "#{work}/Spooktacular/spook.1", "#{ROOT}/docs/spook.1")
       sh("cmp", "#{work}/Spooktacular/LICENSE", "#{ROOT}/LICENSE")
       sh("xcrun", "stapler", "validate", app)
       sh("spctl", "--assess", "--type", "execute", "--verbose", app)
@@ -93,12 +113,27 @@ platform :mac do
 
   desc "Compile the CLI, archive the daemon and check the command interface"
   lane :build do
-    Dir.mktmpdir("spook-build") { |work| compile_products(work: work, version: release_version) }
+    Dir.mktmpdir("spook-build") do |work|
+      version = release_version
+      archive = compile_products(work: work, version: version)
+      app = "#{archive}/Products/Applications/Spooktacular.app"
+      product = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: false) { |*cmd| sh(*cmd) }
+      SpookInstaller.inspect_package(root: ROOT, path: product, version: version, signed: false) { |*cmd| sh(*cmd) }
+    end
   end
 
-  desc "Verify the ZIP, installer, signatures, entitlements and ticket"
+  private_lane :verify_package do |options|
+    path = options.fetch(:path)
+    digest = Digest::SHA256.file(path).hexdigest
+    UI.user_error!("Installer checksum mismatch") unless File.read("#{path}.sha256") == "#{digest}  #{File.basename(path)}\n"
+    SpookInstaller.inspect_package(root: ROOT, path: path, version: options.fetch(:version), signed: true) { |*cmd| sh(*cmd) }
+    digest
+  end
+
+  desc "Verify the ZIP and optional installer, signatures, entitlements and tickets"
   lane :verify do
     verify_distribution(version: release_version)
+    verify_package(path: installer_path(release_version), version: release_version) if include_installer?
   end
 
   desc "Initialize encrypted Developer ID storage once, without revoking existing certificates"
@@ -108,10 +143,20 @@ platform :mac do
           skip_set_partition_list: true)
   end
 
+  desc "Add a Developer ID Installer identity to encrypted Match storage"
+  lane :bootstrap_installer do
+    UI.user_error!("Run locally as the Apple Account Holder") if is_ci
+    match(type: "developer_id", platform: "macos", username: ENV.fetch("FASTLANE_USER"),
+          additional_cert_types: ["developer_id_installer"], skip_provisioning_profiles: true,
+          readonly: false, skip_set_partition_list: true)
+  end
+
   desc "Install the encrypted Developer ID identity and macOS profile from Match"
   lane :signing do
     setup_ci(set_default_keychain: false) if is_ci
-    match(type: "developer_id", platform: "macos", readonly: true, skip_set_partition_list: !is_ci)
+    match(type: "developer_id", platform: "macos", readonly: true, skip_set_partition_list: !is_ci,
+          additional_cert_types: include_installer? ? ["developer_id_installer"] : [])
+    SpookInstaller.identity if include_installer?
   end
 
   private_lane :signed_products do |options|
@@ -168,12 +213,14 @@ platform :mac do
         UI.user_error!("Set FL_NOTARIZE_KEYCHAIN_PROFILE or configure the App Store Connect API key.")
       end
       app = signed_products(work: work, version: version, use_match: use_match, args: args)
+      SpookInstaller.identity if include_installer?
       notarize(package: app, **auth)
       folder = "#{work}/Spooktacular"
       FileUtils.mkdir_p(folder)
       sh("ditto", app, "#{folder}/Spooktacular.app")
       FileUtils.cp("#{app}/Contents/Helpers/spook", "#{folder}/spook")
       FileUtils.cp("#{ROOT}/Service/install.sh", folder)
+      FileUtils.cp("#{ROOT}/docs/spook.1", folder)
       FileUtils.cp("#{ROOT}/LICENSE", folder)
       zip_path = distribution(version)
       FileUtils.mkdir_p(File.dirname(zip_path))
@@ -181,6 +228,22 @@ platform :mac do
       FileUtils.mv("#{work}/release.zip", zip_path)
       File.write("#{zip_path}.sha256", "#{Digest::SHA256.file(zip_path).hexdigest}  #{File.basename(zip_path)}\n")
       verify_distribution(version: version)
+      if include_installer?
+        product = SpookInstaller.build(root: ROOT, work: work, app: app, version: version, signed: true) { |*cmd| sh(*cmd) }
+        notarize(package: product, **auth)
+        path = installer_path(version)
+        FileUtils.mv(product, path)
+        File.write("#{path}.sha256", "#{Digest::SHA256.file(path).hexdigest}  #{File.basename(path)}\n")
+        verify_package(path: path, version: version)
+      end
+      # Select only the files verified in this run, even on a reused runner.
+      if ENV["GITHUB_OUTPUT"]
+        File.open(ENV.fetch("GITHUB_OUTPUT"), "a") do |output|
+          output.puts("assets<<SPOOK_ASSETS")
+          output.puts(distribution_assets(version))
+          output.puts("SPOOK_ASSETS")
+        end
+      end
     end
   end
 
@@ -193,13 +256,18 @@ platform :mac do
     version = release_version
     digest = verify_distribution(version: version)
     tag = "v#{version}"
-    path = distribution(version)
+    assets = distribution_assets(version)
+    annotation = "Spooktacular #{tag}\n\nSHA256 #{digest}"
+    if include_installer?
+      pkg_digest = verify_package(path: installer_path(version), version: version)
+      annotation += "\nPKG-SHA256 #{pkg_digest}"
+    end
     token = ENV["GH_TOKEN"] || sh("gh", "auth", "token", log: false).strip
-    add_git_tag(tag: tag, message: "Spooktacular #{tag}\n\nSHA256 #{digest}")
+    add_git_tag(tag: tag, message: annotation)
     draft = set_github_release(repository_name: REPO, api_token: token, tag_name: tag, commitish: head,
                        name: "Spooktacular #{tag}", description: File.read("#{ROOT}/fastlane/notes.md"),
-                       is_draft: true, upload_assets: [path, "#{path}.sha256"])
-    UI.user_error!("Expected two draft assets") unless draft && draft["draft"] && draft.fetch("assets").size == 2
+                       is_draft: true, upload_assets: assets)
+    UI.user_error!("Unexpected draft assets") unless draft && draft["draft"] && draft.fetch("assets").size == assets.size
     sh("git", "push", "origin", "refs/tags/#{tag}")
   end
 
@@ -214,19 +282,27 @@ platform :mac do
       head = last_git_commit[:commit_hash]
       releases = JSON.parse(sh("gh", "api", "repos/#{REPO}/releases?per_page=100", log: false))
       draft = releases.find { |r| r["draft"] && r["tag_name"] == tag && r["target_commitish"] == head }
-      UI.user_error!("Expected a matching draft with two assets") unless draft && draft.fetch("assets").size == 2
+      pkg_digest = annotation[/^PKG-SHA256 ([0-9a-f]{64})$/, 1]
+      UI.user_error!("Installer policy differs from staged tag") unless include_installer? == !pkg_digest.nil?
+      assets = distribution_assets(version).map { |f| File.basename(f) }
+      UI.user_error!("Expected matching draft assets") unless draft && draft.fetch("assets").map { |a| a["name"] }.sort == assets.sort
       Dir.mktmpdir("spook-assets") do |work|
         archive = File.join(work, File.basename(distribution(version)))
-        [archive, "#{archive}.sha256"].each do |path|
+        assets.each do |file|
+          path = File.join(work, file)
           asset = draft.fetch("assets").find { |a| a["name"] == File.basename(path) }
           UI.user_error!("Missing release asset") unless asset
           sh("gh api -H 'Accept: application/octet-stream' repos/#{REPO}/releases/assets/#{Integer(asset.fetch('id'))} > #{path.shellescape}")
         end
         UI.user_error!("Tag digest mismatch") unless Digest::SHA256.file(archive).hexdigest == digest
         verify_distribution(version: version, archive: archive)
+        if pkg_digest
+          path = File.join(work, File.basename(installer_path(version)))
+          UI.user_error!("Installer tag digest mismatch") unless verify_package(path: path, version: version) == pkg_digest
+        end
       end
       sh("gh", "api", "--method", "PATCH", "repos/#{REPO}/releases/#{draft.fetch('id')}", "-F", "draft=false", "--jq", ".html_url")
-    elsif annotation.match?(/^SHA256 /)
+    elsif annotation.match?(/^(?:PKG-)?SHA256 /)
       UI.user_error!("Malformed release digest")
     end
     File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |f| f.puts("staged=#{!digest.nil?}") }

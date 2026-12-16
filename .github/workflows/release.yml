@@ -15,6 +15,9 @@ on:
 permissions:
   contents: read
 
+env:
+  SPOOK_PACKAGE: ${{ vars.SPOOK_PACKAGE || '0' }}
+
 concurrency:
   group: spook-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
@@ -86,6 +89,7 @@ jobs:
         run: bundle exec fastlane mac build
       - if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         name: Build and notarize the release
+        id: release
         env:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
@@ -97,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: distribution
-          path: build/release/*
+          path: ${{ steps.release.outputs.assets }}
           if-no-files-found: error
           retention-days: 3
 
@@ -115,7 +119,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum --check *.sha256
+          set -euo pipefail
+          base="Spooktacular-${GITHUB_REF_NAME#v}-macos-arm64"
+          files=("$base.zip" "$base.zip.sha256")
+          sha256sum --check "$base.zip.sha256"
+          if [[ $SPOOK_PACKAGE == 1 ]]; then
+            sha256sum --check "$base.pkg.sha256"
+            files+=("$base.pkg" "$base.pkg.sha256")
+          fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes --title "Spooktacular $GITHUB_REF_NAME" \
-            *.zip *.sha256
+            "${files[@]}"
+
+  notify-tap:
+    needs: [staged, publish]
+    if: >-
+      always() && !cancelled() && github.ref_type == 'tag' && vars.SPOOK_PACKAGE == '1' &&
+      vars.TAP_APP_ID != '' && (needs.staged.outputs.published == 'true' || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: tap
+        with:
+          app-id: ${{ vars.TAP_APP_ID }}
+          private-key: ${{ secrets.TAP_APP_PRIVATE_KEY }}
+          owner: Spooky-Labs
+          repositories: homebrew-tap
+          permission-actions: write
+      - name: Ask the tap to verify the new public release
+        env:
+          GH_TOKEN: ${{ steps.tap.outputs.token }}
+        run: gh workflow run tap.yml --repo Spooky-Labs/homebrew-tap --ref main

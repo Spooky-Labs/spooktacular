@@ -97,6 +97,20 @@ The CLI and daemon check each other’s code signatures. The daemon checks the o
 > [!IMPORTANT]
 > Each guest gets a separate NAT subnet through vmnet. Host routing can still allow traffic between networks. Check local routes, VPNs and firewall rules before running untrusted guests.
 
+## Distribution and terminal output (development version)
+
+### Homebrew distribution
+
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) is preparing for the first signed installer. See the [package and upgrade guide](docs/homebrew.md) for availability, operator setup and VM storage retention.
+
+### Terminal colors and manual
+
+Run `man spook` after installation or `man ./docs/spook.1` from this checkout. The [manual](docs/spook.1) covers every command, unattended setup, SSH access, rollback and troubleshooting.
+
+`spook ps -a` shows running guests in mint (`#59FFD7` on true-color terminals). Paused guests appear in yellow, transitions in cyan, stopped guests in gray and errors in red. The state is always written out.
+
+Color defaults to `auto`. Use `spook --color never ps` or set `NO_COLOR=1` for plain text. Use `spook --color always ps` to send color through a pipe. JSON and `spook ip` stay plain in every mode.
+
 ## Unattended setup (development version)
 
 Create a VM and provide the first password through a pipe from a secret manager. In this example the password is already in the login Keychain.
@@ -152,11 +166,12 @@ Use Xcode 27 on Apple silicon, Ruby 3.3 and Bundler. Run `bundle install` follow
 | --- | --- |
 | `mac test` | Run Swift Testing with code coverage. |
 | `mac bootstrap_match` | Initialize signing locally as the Apple Account Holder. |
+| `mac bootstrap_installer` | Add the Developer ID Installer identity to encrypted Match storage as the Account Holder. |
 | `mac signing` | Read the Developer ID Application certificate, key and profile from private encrypted Match storage. |
 | `mac verify_signing` | Export both products with Match and validate Developer ID signatures and entitlements without notarizing or publishing. |
 | `mac release` | Build, export, verify, notarize, staple and package locally under build/release. |
-| `mac verify` | Check an existing ZIP, checksum, installer, Developer ID team and identifiers, entitlements, version, ticket and Gatekeeper assessment. |
-| `mac stage` | Stage the verified ZIP and checksum on GitHub and push one annotated version tag from a clean, reviewed main branch. |
+| `mac verify` | Check the ZIP, optional signed package, checksums, Developer ID team and identifiers, entitlements, version, ticket and Gatekeeper assessment. |
+| `mac stage` | Stage the verified release assets on GitHub and push one annotated version tag from a clean, reviewed main branch. |
 | `mac publish_staged` | Have Actions verify the draft against the commit and tag digest before publishing. |
 
 [Match](https://docs.fastlane.tools/actions/match/) defaults to read-only access to the private Spooky-Labs/spooktacular-certificates repository on master. For initial setup only, set FASTLANE_USER to the Apple Account Holder email, then run `bundle exec fastlane mac bootstrap_match` locally. Use the regular Apple login and two-factor prompts. Match stores the Developer ID Application signing identity and macOS profile for com.spooktacular.app encrypted in that repository. The verify_signing workflow input checks read-only retrieval separately from releasing. Set MATCH_PASSWORD and provide Git access. GitHub Actions uses MATCH_GIT_BASIC_AUTHORIZATION and a temporary signing keychain. Use SPOOK_SIGNING=xcode for automatic signing with an authorized Xcode account instead.

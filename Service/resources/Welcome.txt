@@ -1,0 +1,10 @@
+Spooktacular
+macOS VMs on Apple Silicon
+
+Spooktacular runs virtual machines in the background so you can keep using your terminal or disconnect from the Mac.
+
+This package installs the spook command, its manual, the Spooktacular background app and a service configuration tool. You need macOS 27 or later on Apple silicon and administrator access.
+
+Before updating, shut down all virtual machines, including paused guests, and finish any downloads or installations. Your VM disks and configuration remain on this Mac.
+
+Spooky Labs  •  https://spooky-labs.github.io/spooktacular/
