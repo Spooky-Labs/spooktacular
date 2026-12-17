@@ -20,6 +20,16 @@ Keep the pull request focused on a single behavior. Describe the command you tri
 
 Update CLI help and README examples when a command changes. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
+## Decisions and responsibilities
+
+Spooky Labs maintains Spooktacular. Propose behavior changes in an issue or discussion. Contributors describe compatibility, risks and tests in the pull request. Maintainers resolve disagreements in the discussion, record the decision and merge through a pull request after required checks pass. A maintainer can author and merge a change. Independent review is encouraged for changes to signing, the installer, XPC and credentials.
+
+Maintainers triage reports and review code. Repository administrators manage permissions, branch rules and recovery. Release maintainers control version tags, verify release checks and coordinate fixes through the [security policy](SECURITY.md). One person may fill several roles. Do not put credentials or recovery codes in an issue.
+
+## Swift conventions
+
+Follow the [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/). Use ASCII identifiers, upper camel case for type names and lower camel case for values and functions. Handle throwing calls explicitly and keep assignment out of expressions. Run `ruby .github/scripts/check-swift-style.rb` with the supported toolchain. CI uses Swift Format to check those rules. Reviewers check API clarity and documentation.
+
 ## Security and testing
 
 SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.

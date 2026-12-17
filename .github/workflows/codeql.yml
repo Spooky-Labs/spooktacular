@@ -6,7 +6,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '37 8 * * 3'
+    - cron: '37 8 * * *'
 
 permissions: {}
 
