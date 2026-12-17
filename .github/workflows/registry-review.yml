@@ -30,6 +30,8 @@ jobs:
           import json, re, subprocess
           known = {line.split()[0] for line in open('published') if line.strip()}
           recipes = signatures = other = 0
+          signed = set()
+          indices = []
           for digest in open('versions').read().splitlines():
               assert re.fullmatch('sha256:[a-f0-9]{64}', digest)
               manifest = json.loads(subprocess.check_output(['docker','buildx','imagetools','inspect','--raw','ghcr.io/spooky-labs/spooktacular@'+digest], stderr=subprocess.DEVNULL))
@@ -39,8 +41,13 @@ jobs:
                   recipes += 1
               elif layers and all('sigstore' in l['mediaType'] or 'simplesigning' in l['mediaType'] for l in layers):
                   signatures += 1
+                  signed.add(digest)
+              elif manifest.get("mediaType") == "application/vnd.oci.image.index.v1+json" and manifest.get("manifests"):
+                  indices.append({item["digest"] for item in manifest["manifests"]})
               else:
                   other += 1
+          other += sum(not refs.issubset(signed) for refs in indices)
+          print(f'{len(indices)} signature indexes')
           print(f'{recipes} published recipe layers, {signatures} signature manifests, {other} unclassified')
           assert recipes and not other
           PY
