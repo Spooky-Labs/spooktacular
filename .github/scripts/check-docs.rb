@@ -3,7 +3,7 @@ require "yaml"
 require "date"
 
 def check_link(source, link)
-  site = "https://spooky-labs.github.io/spooktacular/"
+  site = "https://#{File.read("docs/CNAME").strip}/"
   target, anchor = link.split("#", 2)
   if target.start_with?(site)
     target = "docs/" + target.delete_prefix(site)
