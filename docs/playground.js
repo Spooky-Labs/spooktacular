@@ -78,23 +78,30 @@
     g.targets[1].querySelector('strong').textContent=g.name+(paused?' Ⅱ':'');
   }
 
-  // Commands are plain text. Only the demo fixtures supply formatted output.
+  // Only explicit DOM nodes add formatting. All strings remain literal text.
+  function formatted(tag,text,className=''){
+    const node=document.createElement(tag);
+    if(className) node.className=className;
+    node.textContent=text;
+    return node;
+  }
   function print(command, lines=[]){
     const entry=document.createElement('pre');
-    const sign=document.createElement('i');
-    sign.textContent='❯ ';
-    entry.append(sign,command);
-    if(lines.length) entry.insertAdjacentHTML('beforeend','\n'+lines.join('\n'));
+    entry.append(formatted('i','❯ '),command);
+    for(const line of lines) entry.append('\n',...(Array.isArray(line)?line:[line]));
     output.append(entry);
     if(output.childElementCount>40) output.firstElementChild.remove();
     shell.scrollTop=shell.scrollHeight;
   }
   function list(command='spook ps'){
     const rows=guests.map(g=>{
-      const state=g.paused?'<mark>paused</mark> ':'<i>running</i>';
-      return g.name.padEnd(7)+'macos  '+state+'  4<b class="extra">     8G</b><b class="wide">      '+g.ip+'</b>';
+      const state=g.paused?formatted('mark','paused'):formatted('i','running');
+      return [g.name.padEnd(7)+'macos  ',state,g.paused?'   4':'  4',
+        formatted('b','     8G','extra'),formatted('b','      '+g.ip,'wide')];
     });
-    print(command,['<span>NAME   OS     STATE    CPUS<b class="extra">  MEMORY</b><b class="wide">  RESERVED IP</b></span>',...rows]);
+    const header=formatted('span','NAME   OS     STATE    CPUS');
+    header.append(formatted('b','  MEMORY','extra'),formatted('b','  RESERVED IP','wide'));
+    print(command,[header,...rows]);
   }
   function pause(g,paused){
     const verb=paused?'pause':'resume';
@@ -113,8 +120,10 @@
     print(query(g),[answer]);
   }
   function network(){
-    const rows=guests.map(g=>g.name.padEnd(7)+'<b class="wide">shared  '+g.subnet+'  </b>'+g.ip);
-    print('spook network list',['<span>NAME   <b class="wide">MODE    SUBNET           </b>RESERVED IP</span>',...rows]);
+    const rows=guests.map(g=>[g.name.padEnd(7),formatted('b','shared  '+g.subnet+'  ','wide'),g.ip]);
+    const header=formatted('span','NAME   ');
+    header.append(formatted('b','MODE    SUBNET           ','wide'),'RESERVED IP');
+    print('spook network list',[header,...rows]);
   }
   for(const g of guests){
     g.button.onclick=()=>pause(g,!g.paused);
@@ -135,12 +144,12 @@
     const panel=find('demo');
     clearTimeout(surprise);
     panel.classList.add('boo');
-    print('boo',['<i>✦  Double agents!  ✦</i>','Both guests are undercover.','Their VM states are unchanged.']);
+    print('boo',[formatted('i','✦  Double agents!  ✦'),'Both guests are undercover.','Their VM states are unchanged.']);
     surprise=setTimeout(()=>panel.classList.remove('boo'),5000);
   }
   function help(command='help'){
-    print(command,['<i>Demo commands</i> · use dev or build','spook ps      spook ip dev',
-      'spook pause dev','spook resume dev','spook exec dev -- hostname','spook network list','<span>↑ ↓ history · clear · reset · boo</span>']);
+    print(command,[[formatted('i','Demo commands'),' · use dev or build'],'spook ps      spook ip dev',
+      'spook pause dev','spook resume dev','spook exec dev -- hostname','spook network list',formatted('span','↑ ↓ history · clear · reset · boo')]);
   }
   function run(command){
     if(command==='help'||command==='spook --help'||command==='spook') return help(command);
@@ -161,7 +170,7 @@
         return pause(g,paused);
       }
     }
-    print(command,['<mark>Unknown demo command.</mark> Type help for examples.']);
+    print(command,[[formatted('mark','Unknown demo command.'),' Type help for examples.']]);
   }
   find('help').onclick=()=>{help();input.focus()};
   shell.onclick=event=>{
