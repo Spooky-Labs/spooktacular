@@ -154,15 +154,14 @@
         spookd online
       </text>
     </g>
-  {:else if name === 'recipe' || name === 'preflight'}
-    {@const checks = name === 'preflight'}
+  {:else if name === 'preflight'}
     {@render link('M174 125h34l35-18h36')}
     {@render unit(326, 87, 0.68, 'source')}
     <g transform="translate(20 48)">
       <rect width="158" height="137" rx="9" stroke="var(--edge)" fill="var(--background)" />
-      <text x="79" y="25">{checks ? 'preflight' : 'runner.json'}</text>
+      <text x="79" y="25">preflight</text>
       <path d="M1 38h156" stroke="var(--edge)" opacity=".55" />
-      {#each checks ? ['running', 'SSH', 'login'] : ['download', 'install', 'check'] as title, i}
+      {#each ['running', 'SSH', 'login'] as title, i}
         <g transform={'translate(20 ' + (60 + i * 29) + ')'}>
           <path
             class="tick"
@@ -176,7 +175,7 @@
         </g>
       {/each}
     </g>
-    <text x="326" y="210">{checks ? 'dev' : 'build'}</text>
+    <text x="326" y="210">dev</text>
   {:else if name === 'first'}
     {@render unit(105, 94, 0.65, 'source', false)}
     {@render link('M105 179v10l32 16h157l40-20v-20')}

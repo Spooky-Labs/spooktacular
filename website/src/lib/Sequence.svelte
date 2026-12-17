@@ -4,11 +4,6 @@
 
   type Step = [direction: 'local' | 'out' | 'in' | 'guest', text: string]
   const paths: Record<string, Step[]> = {
-    Control: [
-      ['local', 'spook → spookd  ·  XPC'],
-      ['out', 'spookd → VM  ·  Virtualization'],
-      ['out', 'spook → VM  ·  OpenSSH'],
-    ],
     Access: [
       ['local', 'spook ps  ·  VM running'],
       ['in', 'spook wait  ·  SSH greeting'],

@@ -1,10 +1,12 @@
 # Follow a command from the shell to a VM
 
-When `spook run dev` returns, you can close the terminal. The Mac keeps running your VM because `spookd` owns it.
+Start `dev` from a shell, then close the terminal. The background service on your Mac keeps the VM running.
 
 ## Overview
 
 @Image(source: "Control.png", alt: "The spook client sends a signed XPC request to spookd. The daemon uses Virtualization for guest control. OpenSSH connects from the host directly to the guest over vmnet.")
+
+The startup request stays on the host. A later `spook ssh dev` opens a separate connection directly to the guest.
 
 ### 1. Parse the command
 

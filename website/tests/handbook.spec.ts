@@ -128,14 +128,13 @@ test('each architecture sequence uses the same M4 enclosure as the interactive h
   await page.goto('./')
   const geometry = () =>
     page
-      .locator('svg.mini-art')
+      .locator('.mini-art')
       .first()
       .locator('defs path[id*="mini-"]')
       .evaluateAll((paths) => paths.map((p) => p.getAttribute('d')))
   const hero = await geometry()
   expect(hero).toHaveLength(4)
   for (const [guide, name, action] of [
-    ['architecture', 'Control', 'Virtualization'],
     ['guestaccess', 'Access', 'SSH greeting'],
     ['lifecycle', 'Shutdown', 'guestDidStop'],
   ]) {
@@ -146,5 +145,30 @@ test('each architecture sequence uses the same M4 enclosure as the interactive h
     await expect(scene.locator('.wire .ports')).toHaveCount(1)
     await expect(scene.locator('.wire [mask]')).toHaveCount(1)
     expect(await geometry()).toEqual(hero)
+  }
+  for (const [guide, name] of [
+    ['architecture', 'Control'],
+    ['environments', 'recipe'],
+  ]) {
+    await page.goto('docs/documentation/spooktacular/' + guide + '/')
+    const scene = page.locator('[data-scene="' + name + '"]')
+    expect(await geometry()).toEqual(hero)
+    await expect(scene.locator('.wire .ports')).toHaveCount(1)
+    await expect(scene.locator('.wire [mask]')).toHaveCount(1)
+    await expect(scene.locator('li')).toHaveCount(3)
+    await expect(scene.locator('.online')).toHaveText(
+      name === 'Control' ? 'dev · running' : 'Runner installed',
+    )
+    await expect(scene).toContainText(name === 'Control' ? 'spook run dev' : 'runner.json')
+    await scene.scrollIntoViewIfNeeded()
+    await expect(scene).not.toHaveClass(/waiting/)
+    await expect(scene.locator('.level').last()).toHaveCSS(
+      'animation-name',
+      name === 'Control' ? 'fill-guest' : 'install-runner',
+    )
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(scene.locator('.level').last()).toHaveCSS('animation-name', 'none')
+    await expect(scene.locator('.online')).toHaveCSS('opacity', '1')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
   }
 })

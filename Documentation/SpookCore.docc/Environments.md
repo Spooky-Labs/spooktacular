@@ -1,16 +1,31 @@
 # Build and apply a guest environment
 
-Turn a fresh Mac into a build runner. Keep the installation steps in Git and supply credentials when you register the runner.
+Install GitHub Actions Runner in a macOS VM named `build`. The host prepares the recipe. The guest downloads and installs the software.
 
 ## Overview
 
-A recipe selects a guest operating system. The host resolves local parent files, then streams installation steps and checks into the guest over authenticated SSH. Each step runs in a separate shell. See <doc:Commands> for the full command reference.
+### Build the recipe on the host
+
+From the repository root, combine the macOS base recipe with the GitHub runner steps. `runner.json` contains the instructions. You can inspect it before any command runs in the guest.
 
     spook environment build Environments/github-runner.json --output runner.json
     spook environment inspect runner.json
+
+### Install on a fresh VM
+
+Choose an unused VM name and an existing SSH public key. `environment run` creates the VM and sends the recipe steps over SSH. Each step runs in a separate shell.
+
     spook environment run runner.json --name build --ssh-key ~/.ssh/id_ed25519.pub
 
-Use a fresh guest for the example recipes. Register runners or onboard an agent separately after installation. Only apply trusted files. Installers can modify the guest and read its credentials.
+### Install on an existing VM
+
+If `build` is already running, has SSH access and has no runner installed, you can use `apply` instead.
+
+    spook environment apply build runner.json
+
+Both commands verify the download’s SHA-256 checksum and check the installed runner version. Register the runner with GitHub separately before sending it jobs. Keep registration tokens out of the recipe.
+
+> Important: Only apply recipes you trust. Installers can modify the guest and read its credentials.
 
 ### Keep data across VM resets
 

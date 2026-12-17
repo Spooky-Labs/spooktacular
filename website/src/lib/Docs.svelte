@@ -1,5 +1,6 @@
 <script lang="ts">
   import Scene from './Scene.svelte'
+  import Workflow from './Workflow.svelte'
   import Study from './Study.svelte'
   import {
     ArrowRight,
@@ -59,7 +60,7 @@
           path: guide + 'independentstorage',
           art: 'disks',
         },
-        { name: 'Environments', icon: Box, path: guide + 'environments', art: 'recipe' },
+        { name: 'Environments', icon: Box, path: guide + 'environments', art: '' },
       ],
     },
     {
@@ -200,6 +201,7 @@
       {#if doc.toc.length}
         <details class="local-mobile"><summary>On this page</summary>{@render contents()}</details>
       {/if}
+      {#if doc.route === guide + 'environments'}<Workflow name="recipe" />{/if}
       <div class="prose-doc">{@html doc.html}</div>
       <nav aria-label="Adjacent chapters" class="adjacent">
         {#if selected > 0}<a href={url(items[selected - 1].path)}>

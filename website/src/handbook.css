@@ -471,3 +471,160 @@
     }
   }
 }
+
+/* Boot and environment diagrams share the same projected fill and timeline. */
+.workflow {
+  margin: 1.4rem auto 2rem;
+  max-width: 680px;
+}
+.workflow .scene > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.workflow .scene text {
+  text-anchor: start;
+  font-size: 19px;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 4px;
+}
+.workflow .scene text.center {
+  text-anchor: middle;
+}
+.workflow .accent {
+  fill: var(--signal);
+}
+.workflow .scene ol {
+  list-style: none;
+  counter-reset: phase;
+  padding: 0;
+  margin: 1.4rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  font: 0.88rem/1.5 var(--font-sans);
+}
+.workflow .scene li {
+  counter-increment: phase;
+  position: relative;
+  margin: 0;
+  padding-top: 0.62rem;
+  border-top: 1px solid var(--border);
+}
+.workflow .scene li::before {
+  content: counter(phase, decimal-leading-zero);
+  display: block;
+  margin-bottom: 0.28rem;
+  font: 500 0.78rem var(--font-mono);
+  color: var(--signal);
+}
+.workflow .scene li::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 2px;
+  width: 100%;
+  background: var(--signal);
+  transform-origin: left;
+}
+.workflow .replay-scene {
+  bottom: auto;
+  right: 0;
+  top: 0;
+}
+@media (max-width: 650px) {
+  .workflow .scene ol {
+    display: block;
+    margin-top: 1rem;
+  }
+  .workflow .scene li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.65rem 0;
+  }
+  .workflow .scene li::before {
+    flex: none;
+    margin: 0.26rem 0 0;
+  }
+  .workflow .scene li::after {
+    width: 1rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workflow .playing {
+    .transfer-line {
+      animation: trace var(--duration) var(--start) ease-in-out backwards;
+    }
+    .level {
+      animation: fill-guest 1.52s 2.25s ease-in-out backwards;
+    }
+    &[data-scene='recipe'] .level {
+      animation: install-runner 2.47s 2s ease-in-out backwards;
+    }
+    .bundle {
+      animation: resolve-recipe 0.42s 0.88s ease-out backwards;
+    }
+    .online {
+      animation: appear-state 0.26s 3.75s backwards;
+    }
+    &[data-scene='recipe'] .online {
+      animation-delay: 4.43s;
+    }
+    .returned {
+      animation: appear-state 0.2s 4.12s backwards;
+    }
+    li::after {
+      animation: trace-phase 1.53s var(--start) linear backwards;
+    }
+  }
+  @keyframes fill-guest {
+    from {
+      opacity: 0;
+      transform: translateY(66px);
+    }
+    18% {
+      opacity: 1;
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  @keyframes install-runner {
+    from {
+      opacity: 0;
+      transform: translateY(66px);
+    }
+    15% {
+      opacity: 1;
+    }
+    37%,
+    46% {
+      transform: translateY(43px);
+    }
+    70%,
+    78% {
+      transform: translateY(22px);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  @keyframes resolve-recipe {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+  }
+  @keyframes appear-state {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes trace-phase {
+    from {
+      transform: scaleX(0);
+    }
+  }
+}
