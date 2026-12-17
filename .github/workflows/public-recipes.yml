@@ -5,6 +5,7 @@ on:
     - cron: '27 8 * * 4'
 permissions:
   contents: read
+  attestations: read
 jobs:
   anonymous:
     runs-on: xcode-27
@@ -20,8 +21,7 @@ jobs:
         run: |
           mkdir distribution
           cd distribution
-          gh release download --pattern '*.zip*' --pattern github-runner.json --pattern gitlab-runner.json --pattern openclaw.json --pattern environments.sha256
-          shasum -a 256 -c *.zip.sha256
+          bash ../.github/scripts/download-verified-release.sh
           ditto -x -k Spooktacular-*-macos-arm64.zip .
       - name: Verify tags, digests and signer enforcement without credentials
         working-directory: distribution

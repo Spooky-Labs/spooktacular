@@ -2,6 +2,8 @@
 
 Use this guide to review [Spooktacular’s assessment](https://www.bestpractices.dev/en/projects/18280) against the [Metal Passing criteria](https://www.bestpractices.dev/en/criteria/0). The OpenSSF listing shows the current certification status. The [Scorecard report](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular) measures separate automated checks.
 
+Spooktacular earned the Passing badge. The [Silver review](silver.md) tracks evidence, gaps and work that needs maintainer confirmation.
+
 ## Project details
 
 | Field | Suggested entry |

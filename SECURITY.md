@@ -14,17 +14,35 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, re
 2. We prioritize critical issues immediately. We aim to provide an update at least every two weeks while a confirmed issue is open and to fix confirmed medium and higher severity vulnerabilities within 60 days of the report. These timelines are targets. If a fix takes longer, we will explain the delay and share available mitigations.
 3. We coordinate disclosure with the reporter. We publish affected versions, impact, mitigations and the fixed version in a [GitHub security advisory](https://github.com/Spooky-Labs/spooktacular/security/advisories) and link it in the release notes. We ask before crediting a reporter publicly. Active exploitation may require an earlier warning.
 
+## Trust boundaries
+
+| Boundary | Protection | What the operator must check |
+| --- | --- | --- |
+| Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and runs with the operator’s file access. |
+| Host to guest | [OpenSSH](Sources/CLI/Guest/SSH.swift) verifies host keys. | Verify first use on a trusted network. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
+| Recipe to guest | The [registry client](Sources/CLI/Environments/Registry.swift) verifies signed pulls. | Review inherited commands and pin the digest. A trusted publisher can still ship unsafe commands. Limit shared folders and CI credentials. |
+| Build to operator | Apple signatures identify the publisher. CI provenance binds the downloads to the release workflow. | Verify the version, signer, commit and bytes. A valid signature cannot guarantee correct behavior. |
+
+The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) exercises parsing and simulated operations. [EC2 retest instructions](docs/ec2-retest.md) cover live behavior. Neither replaces independent review of privileged installer changes or isolation on your host.
+
+## Maintainer response and recovery
+
+- Check private reports, dependency alerts and secret alerts. For a suspected exposure, restrict access, revoke or rotate the affected credential at its issuer, review usage and replace dependent secrets before closing the incident. Never test a discovered value or paste it into a ticket. Record evidence for false positives privately.
+- If a release is suspect, pause publication and tap updates, preserve logs, check the tag and provenance, and warn affected users. Publish a corrected version and advisory. Do not move the old tag or overwrite downloads.
+- For loss of maintainer access, an authorized organization owner should restore least-privilege access, review GitHub rules and Actions, and verify control of Apple signing, Match, the tap, GHCR and DNS. Test recovery with a second authorized person and record the date, elapsed time and unresolved dependencies privately. A written procedure alone does not demonstrate continuity.
+
 ## Verify a download
 
 For CI builds starting with v0.4.4, download the artifact and its matching `.sigstore.json` bundle from the same [release](https://github.com/Spooky-Labs/spooktacular/releases). Run the following with a current GitHub CLI, substituting the version and filename you downloaded. The same bundle covers the ZIP, the installer when provided, and the three recipe files.
 
 ```sh
 version=0.4.4
+commit=$(gh api "repos/Spooky-Labs/spooktacular/commits/v$version" --jq .sha) || exit 1
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
   --bundle "Spooktacular-$version.sigstore.json" \
   --repo Spooky-Labs/spooktacular \
   --signer-workflow Spooky-Labs/spooktacular/.github/workflows/release.yml \
-  --source-ref "refs/tags/v$version"
+  --source-ref "refs/tags/v$version" --source-digest "$commit"
 ```
 
 If verification fails, stop and report the discrepancy privately. A locally staged build is labeled in the release notes and has no CI build attestation. Check the [installer signature and checksum](docs/homebrew.md#install-the-package-directly) before installation. GitHub release immutability applies to releases published after v0.4.4.

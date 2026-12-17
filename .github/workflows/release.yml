@@ -89,9 +89,15 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
+      - name: Check Swift style and error handling
+        run: ruby .github/scripts/check-swift-style.rb
       - name: Run Swift Testing suites
         if: github.ref_type != 'tag'
         run: bundle exec fastlane mac test
+      - name: Report SwiftPM source line coverage
+        if: github.ref_type != 'tag'
+        shell: bash
+        run: ruby .github/scripts/coverage.rb "$(swift test --show-codecov-path)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check documentation and build the DocC archive
         if: github.ref_type != 'tag'
         run: bundle exec fastlane mac docc
@@ -220,11 +226,31 @@ jobs:
           gh api --method PATCH "$release" -F draft=false --jq .html_url
           gh api "$release" | jq -e '.draft == false and .immutable == true'
 
+  verify-public:
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify public downloads against the triggering tag and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir distribution
+          cd distribution
+          bash ../.github/scripts/download-verified-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
   notify-tap:
-    needs: [staged, publish]
+    needs: [staged, verify-public]
     if: >-
       always() && !cancelled() && github.ref_type == 'tag' && vars.SPOOK_PACKAGE == '1' &&
-      vars.TAP_APP_ID != '' && (needs.staged.outputs.published == 'true' || needs.publish.result == 'success')
+      vars.TAP_APP_ID != '' && (needs.staged.outputs.published == 'true' || needs.verify-public.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

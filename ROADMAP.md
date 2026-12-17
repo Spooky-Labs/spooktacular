@@ -2,6 +2,10 @@
 
 The first target is a headless Apple silicon Mac running macOS 27 with two independent macOS builders. Keep the CLI usable over SSH, with a single per-host service and local XPC. Checkboxes track source changes. A checked item still needs release and host validation.
 
+## Priorities through December 2027
+
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. A hosted fleet control plane, remote daemon listener and automatic execution of community recipes are outside this plan. Revisit priorities with maintainers before changing those trust boundaries.
+
 ## CLI and automation · in source
 
 - [x] Add a keyboard dashboard, watch mode, uptime, optional guest metrics, service events and per-machine history.
