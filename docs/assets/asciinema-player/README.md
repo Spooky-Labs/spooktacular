@@ -1,1 +1,0 @@
-Self-hosted [asciinema-player 3.19.0](https://www.npmjs.com/package/asciinema-player/v/3.19.0) by Marcin Kulik. The two unmodified dist/bundle files and license come from the npm release. See [Apache 2.0 license](LICENSE.txt).

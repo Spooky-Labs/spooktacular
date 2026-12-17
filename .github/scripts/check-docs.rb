@@ -12,6 +12,8 @@ def check_link(source, link)
   site = "https://#{File.read("docs/CNAME").strip}/"
   target, anchor = link.split("#", 2)
   if target.start_with?(site)
+    # Website CI checks prerendered page routes and fragments in the built site.
+    return if target.end_with?("/")
     target = "docs/" + target.delete_prefix(site)
   elsif target.match?(%r{\A[a-z]+:}i)
     return
@@ -34,8 +36,6 @@ Dir["*.md", "docs/openssf.md", "docs/silver.md", "docs/swift-concurrency.md"].ea
   File.read(file).scan(/\]\(([^)\s]+)\)/).flatten.each { |url| check_link(file, url) }
 end
 
-page = File.read("docs/index.html")
-page.scan(/(?:href|src)="([^"]+)"/).flatten.each { |url| check_link("docs/index.html", url) }
 Dir["docs/**/*.css"].each do |file|
   File.read(file).scan(/url\(["']?([^"')]+)["']?\)/).flatten.each { |url| check_link(file, url) }
 end

@@ -4,7 +4,7 @@ The homepage, Features, Downloads and License are prerendered with Svelte 5 and 
 
 ## Preview
 
-From `website/` use Node 24, Ruby 3.3, and the project's Xcode 27 and SwiftPM toolchain on an Apple Silicon Mac. Build once before running checks so the generated repository metadata and documentation are present.
+From `website/` use Node 26 LTS, Ruby 3.3, and the project's Xcode 27 and SwiftPM toolchain on an Apple Silicon Mac. Build once before running checks so the generated repository metadata and documentation are present.
 
 ```sh
 npm ci

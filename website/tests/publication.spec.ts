@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { api, repository } from '../src/lib/release.mjs'
 
 const license = readFileSync('../LICENSE', 'utf8').replace(/\s+/g, ' ').trim()
@@ -63,4 +63,47 @@ test('the license is present on a narrow screen without JavaScript', async ({
   await expect(page.locator('article')).toContainText(license, { useInnerText: true })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.close()
+})
+
+test('published Markdown links and prerendered page assets resolve in the Pages artifact', async ({
+  page,
+  baseURL,
+}) => {
+  const root = new URL(baseURL!)
+  const urls = new Set<string>()
+  const guides = [
+    ...readdirSync('..').filter((name) => name.endsWith('.md')),
+    'docs/openssf.md',
+    'docs/silver.md',
+    'docs/swift-concurrency.md',
+  ]
+  for (const file of guides) {
+    const text = readFileSync('../' + file, 'utf8')
+    for (const [, path] of text.matchAll(/\]\(https:\/\/spooktacular\.io\/([^)]*)\)/g)) {
+      urls.add(new URL(path, root).href)
+    }
+  }
+  await page.route('https://api.github.com/**', (route) => route.abort())
+  for (const path of ['./', 'downloads/', 'license/', 'features/']) {
+    await page.goto(path)
+    const links = await page
+      .locator('a[href], img[src], script[src], link[href]')
+      .evaluateAll((elements) =>
+        elements.map(
+          (el) =>
+            new URL(el.getAttribute('href') ?? el.getAttribute('src')!, document.baseURI).href,
+        ),
+      )
+    for (const link of links) urls.add(link)
+  }
+  for (const href of urls) {
+    const url = new URL(href)
+    if (url.origin !== root.origin) continue
+    expect(url.pathname.startsWith(root.pathname), href).toBeTruthy()
+    const path = 'build/' + decodeURIComponent(url.pathname.slice(root.pathname.length))
+    const file = path.endsWith('/') ? path + 'index.html' : path
+    expect(existsSync(file), href).toBeTruthy()
+    if (url.hash)
+      expect(readFileSync(file, 'utf8'), href).toContain('id="' + url.hash.slice(1) + '"')
+  }
 })

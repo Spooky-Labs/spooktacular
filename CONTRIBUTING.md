@@ -46,8 +46,8 @@ Follow the [website guide](website/README.md) to build the Svelte site, DocC pag
 
 ```sh
 ruby .github/scripts/check-docs.rb
-node --check docs/design/components.js
-node --check docs/playground.js
+node --check website/scripts/prepare.mjs
+node --check website/scripts/integrate.mjs
 ```
 
 ## Check documentation and recipes on Linux or macOS
