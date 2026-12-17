@@ -39,7 +39,7 @@ The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the 
 
 **On EC2 Mac**, [test HTTPS inside the guest](docs/ec2-retest.md#ec2-networking) before installing runners. The host MTU shown by `spook doctor` alone cannot establish whether guest downloads work.
 
-[Verify build provenance](SECURITY.md#verify-a-download) · [Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md) · [Retry a Homebrew 7 install](docs/homebrew.md#retry-an-interrupted-installation)
+[Verify a download without a GitHub login](SECURITY.md#verify-a-download) · [Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md) · [Retry a Homebrew 7 install](docs/homebrew.md#retry-an-interrupted-installation)
 
 > [!IMPORTANT]
 > Already using the standalone ZIP? Keep it in place. The package installer cannot migrate a ZIP installation. Back up stopped guests before changing installation methods.

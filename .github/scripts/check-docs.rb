@@ -30,7 +30,7 @@ def check_link(source, link)
   abort "#{source} links to missing fragment #{link}"
 end
 
-Dir["*.md", "docs/openssf.md", "docs/silver.md"].each do |file|
+Dir["*.md", "docs/openssf.md", "docs/silver.md", "docs/swift-concurrency.md"].each do |file|
   File.read(file).scan(/\]\(([^)\s]+)\)/).flatten.each { |url| check_link(file, url) }
 end
 

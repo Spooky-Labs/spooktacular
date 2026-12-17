@@ -6,12 +6,20 @@
 
 ### Verify a CI-built download
 
-Use the current GitHub CLI from the directory containing the downloaded file. Substitute the ZIP or recipe filename to check another artifact. To verify the downloaded provenance bundle, add `--bundle Spooktacular-0.4.4.sigstore.json` to the command.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.4.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-gh attestation verify Spooktacular-0.4.4-macos-arm64.pkg --repo Spooky-Labs/spooktacular \
-  --signer-workflow Spooky-Labs/spooktacular/.github/workflows/release.yml --source-ref refs/tags/v0.4.4
+version=0.4.4
+commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
+  "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
+gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
+  --bundle "Spooktacular-$version.sigstore.json" \
+  --repo Spooky-Labs/spooktacular \
+  --signer-workflow Spooky-Labs/spooktacular/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$version" --source-digest "${commit:?Missing tag commit}"
 ```
+
+The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
 [EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.4/docs/ec2-retest.md)
 

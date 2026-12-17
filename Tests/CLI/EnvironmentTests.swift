@@ -25,6 +25,48 @@ struct EnvironmentTests {
         }
     }
 
+    @Test func diagnosticPaths() throws {
+        let valid = try #require(JSONSerialization.jsonObject(with: example.bytes()) as? [String: Any])
+        let cases: [(String, Any?, String)] = [
+            ("$schema", "unused", "Unknown environment field \"$schema\""),
+            ("schema", 2, "Expected the integer 1"),
+            ("name", "Invalid", "Invalid environment field \"name\""),
+            ("os", "other", "Expected \"macos\" or \"linux\""),
+            ("from", false, "Expected a parent path"),
+            ("install", [], "Expected a nonempty array"),
+            ("install", ["true", 42] as [Any], "\"install[1]\""),
+            ("check", ["true", " \t"], "\"check[1]\""),
+            ("check", ["do-not-print\0"], "\"check[0]\""),
+            ("check", NSNull(), "Invalid environment field \"check\""),
+            ("check", nil, "Missing required environment field \"check\"")
+        ]
+        for (field, replacement, message) in cases {
+            var input = valid
+            input[field] = replacement
+            let data = try JSONSerialization.data(withJSONObject: input)
+            let failure = try #require(throws: Failure.self) { try Environment.decode(data) }
+            #expect(failure.localizedDescription.contains(message))
+            #expect(!failure.localizedDescription.contains("do-not-print"))
+        }
+    }
+
+    @Test func documentDiagnostics() throws {
+        for (data, hint) in [(Data(repeating: 32, count: 1_048_577), "exceeds 1 MiB"),
+                             (Data("{".utf8), "Malformed environment JSON"),
+                             (Data("[]".utf8), "Expected a JSON object")] {
+            let failure = try #require(throws: Failure.self) { try Environment.decode(data) }
+            #expect(failure.localizedDescription.contains(hint))
+        }
+        let key = "extra\n\u{1b}[2J" + String(repeating: "x", count: 1024)
+        let data = try JSONSerialization.data(withJSONObject: [key: "hidden", "zzz": "hidden"])
+        let error = try #require(throws: Failure.self) { try Environment.decode(data) }
+        let message = error.localizedDescription
+        #expect(message.contains("extra"))
+        #expect(!message.contains("hidden"))
+        #expect(!message.contains("\n") && !message.contains("\u{1b}"))
+        #expect(message.count < 200)
+    }
+
     @Test func resolveAndApply() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

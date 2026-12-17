@@ -2,6 +2,10 @@
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
+## Verify the download
+
+Follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Check the installer, ZIP and all three recipe files against the same bundle. Verify that a modified copy of a recipe and a mismatched source tag both fail. Keep the originals unchanged.
+
 ## Install and check
 
 Record `brew --version` and the existing inventory. Stop all guests and let pending operations finish. Run `brew update` and `brew list --cask --versions spooktacular`. Upgrade a listed older cask with `brew upgrade --cask spooktacular`. For a clean install or an [untracked 0.4.1 package](homebrew.md#retry-an-interrupted-installation), run `brew install --cask spooky-labs/tap/spooktacular`. Record which path you tested. Use separate disposable hosts for other installation cases.
