@@ -17,6 +17,8 @@ spook snapshot list dev
 
 Use the snapshot as a checkpoint before changing a development environment. To roll back, stop the guest, save any later work elsewhere, then run `spook snapshot restore dev baseline --yes`.
 
+For a two-guest restore on EC2 Mac, follow <doc:IndependentStorage>.
+
 > Warning: Restore replaces the current disk, configuration, and platform files. Changes made since the snapshot are lost.
 
 ### Create an independent guest

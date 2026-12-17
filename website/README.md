@@ -1,6 +1,6 @@
 # Spooktacular website
 
-The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The static build includes the Swift-DocC export, the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders DocC guides, tutorials and Swift symbols to HTML at build time. The static build includes the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
 
 ## Preview
 
@@ -14,6 +14,12 @@ npm run preview -- --host 127.0.0.1 --port 4178
 ```
 
 Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live editing. Swift comments and the [DocC catalog](../Documentation/) supply the documentation. Run the build again after editing them. The generated site, Swift documentation output, and local preview files are ignored by Git.
+
+## Documentation and artwork
+
+`scripts/handbook.mjs` turns DocC render nodes into linked HTML. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The full DocC archive remains available for Xcode.
+
+`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` uses the simulated guest state. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README illustration after changing the shared drawing, run `node scripts/illustrations.mjs` after `npm run build`.
 
 ## Interaction model
 

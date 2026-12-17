@@ -103,15 +103,7 @@ Dir.chdir(ROOT) do
     options = ["--no-transform-for-static-hosting", "--output-dir", archive]
     if WEBSITE
       abort "Expected a website mount point ending in /docs" unless base.end_with?("/docs")
-      copyright = File.read("LICENSE").lines.find { |line| line.start_with?("Copyright") }
-      abort "Missing LICENSE copyright" unless copyright
-      %w[header footer].each do |part|
-        template = File.read("website/scripts/docc-#{part}.html").gsub("%BASE%", base.delete_suffix("/docs"))
-        template.gsub!("%COPYRIGHT%") { CGI.escapeHTML(copyright.strip.sub("Copyright (c)", "©")) }
-        File.write(File.join(catalog, "#{part}.html"), template)
-      end
-      # A later process-archive transform replaces the header with DocC's default.
-      options = ["--experimental-enable-custom-templates", "--transform-for-static-hosting",
+      options = ["--transform-for-static-hosting",
                  "--hosting-base-path", base, "--output-dir", site]
     end
     system("xcrun", "docc", "convert", catalog, "--additional-symbol-graph-dir", graphs,

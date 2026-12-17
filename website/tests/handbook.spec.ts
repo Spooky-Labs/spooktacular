@@ -1,0 +1,150 @@
+import { existsSync, readFileSync, globSync } from 'node:fs'
+import { test, expect } from '@playwright/test'
+import { api } from '../src/lib/release.mjs'
+
+test('guides, CLI, API and tutorial work with scripting disabled', async ({ browser, baseURL }) => {
+  const p = await browser.newPage({
+    baseURL,
+    javaScriptEnabled: false,
+    viewport: { width: 320, height: 720 },
+  })
+  for (const [url, term] of [
+    ['docs/', 'spook doctor'],
+    ['docs/documentation/spooktacular/independentstorage/', 'spook storage attach'],
+    ['docs/documentation/spooktacular/commands/', 'spook storage move'],
+    ['docs/documentation/spookcore/cli/', 'Parse and dispatch'],
+    ['docs/tutorials/spooktacular/firstsession/', 'spook --version'],
+  ]) {
+    await p.goto(url)
+    await expect(p.locator('main article')).toContainText(term)
+    expect(await p.evaluate(() => document.documentElement.scrollWidth), url).toBe(320)
+  }
+  const question = p
+    .locator('article details')
+    .filter({ hasText: 'The guest sent an SSH identification line.' })
+  await question.locator('summary').click()
+  await expect(question.getByText('Correct', { exact: true })).toBeVisible()
+  await p.close()
+})
+
+test('search goes directly to a command and loads no DocC runtime', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (r) => requests.push(r.url()))
+  await page.route(api + '**', (r) => r.abort())
+  await page.goto('docs/')
+  const field = page.getByRole('searchbox')
+  await field.fill('spook storage move')
+  const hit = page.locator('#matches a').first()
+  await expect(hit).toContainText('spook storage move')
+  await hit.click()
+  await expect(page).toHaveURL(/commands\/#spook-storage-move/i)
+  await expect(page.locator('h2:target')).toHaveText('spook storage move')
+  expect(requests.filter((s) => /\/docs\/(data|js|css)\//.test(s))).toEqual([])
+})
+
+test('static handbook pages have working internal links and section targets', () => {
+  const pages = new Map<string, string>()
+  for (const file of globSync('build/docs/**/index.html'))
+    pages.set(file, readFileSync(file, 'utf8'))
+  const errors = new Set<string>()
+  const prefix = process.env.BASE_PATH ?? ''
+  for (const [file, source] of pages) {
+    for (const [, href] of source.matchAll(/(?:href|src)="([^"]*)"/g)) {
+      if (!href.startsWith('/') && !href.startsWith('#')) continue
+      const [path, anchor] = href.split('#')
+      const target = path
+        ? 'build' + path.slice(prefix.length) + (path.endsWith('/') ? 'index.html' : '')
+        : file
+      if (!pages.has(target) && !existsSync(target)) errors.add(href)
+      else if (
+        anchor &&
+        !(pages.get(target) ?? readFileSync(target, 'utf8')).includes('id="' + anchor + '"')
+      )
+        errors.add(href + ' in ' + target)
+    }
+  }
+  expect(pages.size).toBeGreaterThan(700)
+  expect([...errors]).toEqual([])
+})
+
+test('the hero assembles in order, replays and respects reduced motion', async ({ page }) => {
+  await page.route(api + '**', (r) => r.abort())
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('./')
+  const replay = page.getByRole('button', { name: 'Replay VM animation' })
+  await replay.click()
+  const diagram = page.locator('.figure')
+  const timings = await diagram.evaluate((el) =>
+    Object.fromEntries(
+      ['.reveal', '.vm', '.connection', '.ip', '.disk'].map((s) => [
+        s,
+        parseFloat(getComputedStyle(el.querySelector(s)!).animationDelay),
+      ]),
+    ),
+  )
+  expect(timings['.reveal']).toBeLessThan(timings['.vm'])
+  expect(timings['.vm']).toBeLessThan(timings['.connection'])
+  expect(timings['.connection']).toBeLessThan(timings['.ip'])
+  expect(timings['.ip']).toBeLessThan(timings['.disk'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(replay).toBeHidden()
+  await expect(diagram.locator('.disk')).toHaveCount(2)
+  await expect(diagram.locator('.ip').first()).toHaveText('192.168.65.10')
+  await expect(diagram.locator('.disk').first()).toHaveCSS('opacity', '1')
+  await expect(diagram.locator('.vm').first()).toHaveCSS('animation-name', 'none')
+})
+
+test('only the second disk is replaced and the reader can replay the operation', async ({
+  page,
+}) => {
+  await page.route(api + '**', (route) => route.abort())
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('docs/documentation/spooktacular/independentstorage/')
+  const disks = page.locator('.study .volume')
+  await expect(disks.first()).toHaveText('SpookA')
+  await expect(disks.first()).toHaveCSS('animation-name', 'none')
+  await expect(disks.last()).toHaveText('SpookB')
+  await expect(disks.last()).toHaveCSS('animation-name', 'swap')
+  await disks.last().evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  await page.getByRole('button', { name: 'Replay animation for Independent disks' }).click()
+  await expect
+    .poll(() => disks.last().evaluate((el) => el.getAnimations()[0]?.playState))
+    .toBe('running')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(disks.last()).toHaveCSS('animation-name', 'none')
+  const art = readFileSync('../docs/assets/guest-storage.svg', 'utf8')
+  expect(
+    await page.evaluate(
+      (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.localName,
+      art,
+    ),
+  ).toBe('svg')
+})
+
+test('each architecture sequence uses the same M4 enclosure as the interactive hero', async ({
+  page,
+}) => {
+  await page.route(api + '**', (r) => r.abort())
+  await page.goto('./')
+  const geometry = () =>
+    page
+      .locator('svg.mini-art')
+      .first()
+      .locator('defs path[id*="mini-"]')
+      .evaluateAll((paths) => paths.map((p) => p.getAttribute('d')))
+  const hero = await geometry()
+  expect(hero).toHaveLength(4)
+  for (const [guide, name, action] of [
+    ['architecture', 'Control', 'Virtualization'],
+    ['guestaccess', 'Access', 'SSH greeting'],
+    ['lifecycle', 'Shutdown', 'guestDidStop'],
+  ]) {
+    await page.goto('docs/documentation/spooktacular/' + guide + '/')
+    const scene = page.locator('[data-scene="' + name + '"]')
+    await expect(scene).toContainText(action)
+    await expect(scene.locator('.flow')).toHaveCount(3)
+    await expect(scene.locator('.wire .ports')).toHaveCount(1)
+    await expect(scene.locator('.wire [mask]')).toHaveCount(1)
+    expect(await geometry()).toEqual(hero)
+  }
+})

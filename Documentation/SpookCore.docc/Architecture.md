@@ -1,6 +1,6 @@
 # Follow a command from the shell to a VM
 
-Trace how two signed processes share a versioned protocol while the service retains ownership of live guests.
+When `spook run dev` returns, you can close the terminal. The Mac keeps running your VM because `spookd` owns it.
 
 ## Overview
 

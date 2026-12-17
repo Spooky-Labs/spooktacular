@@ -139,7 +139,7 @@ test('Features provides a network demo and operational details', async ({ page }
   await faq.getByRole('button', { name: /Can I run this/ }).click()
   await expect(faq.getByRole('link', { name: /Connect from CI or EC2/ })).toBeVisible()
   await faq.getByRole('link', { name: 'Read docs' }).click()
-  await expect(page.locator('h1')).toContainText('Spooktacular')
+  await expect(page.locator('h1')).toContainText('Documentation')
 })
 
 test('Mobile navigation reaches the DocC tutorial', async ({ page }) => {

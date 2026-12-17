@@ -1,0 +1,298 @@
+.mini-art {
+  .ports {
+    --contact: #aaa;
+    fill: #171717;
+    stroke: #ddd;
+    stroke-width: 0.8;
+  }
+  .wire .ports {
+    --contact: var(--edge);
+    fill: var(--background);
+    stroke: var(--bright);
+    stroke-width: 1.4;
+  }
+  .ports .led {
+    stroke: #343434;
+    stroke-width: 1;
+  }
+  .mesh,
+  .hidden-edge {
+    stroke: var(--bright);
+    stroke-opacity: 0.36;
+    stroke-width: 1;
+  }
+  .hidden-edge {
+    stroke-dasharray: 4 5;
+    stroke-opacity: 0.45;
+  }
+  .wire.inactive {
+    opacity: 0.62;
+  }
+  .led {
+    fill: var(--signal);
+  }
+  .chip {
+    image-rendering: pixelated;
+  }
+}
+
+.scene {
+  --bright: #333;
+  --edge: #858585;
+  --rim: #aaa;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  font-family: ui-monospace, monospace;
+}
+.dark .scene {
+  --bright: #e6e6e6;
+  --rim: #dadada;
+  --edge: #949494;
+}
+.scene text {
+  fill: var(--foreground);
+  stroke: none;
+  font-size: 18px;
+  text-anchor: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene.playing {
+    .left {
+      --dx: 1;
+    }
+    .right {
+      --dx: -1;
+    }
+    .base {
+      animation: settle 1.6s ease-in-out backwards;
+    }
+    .divide {
+      animation: fork 1.6s ease-in-out backwards;
+    }
+    .clone {
+      animation: copy-guest 1.65s 0.42s cubic-bezier(0.45, 0, 0.18, 1) backwards;
+    }
+    .checkpoint {
+      animation: archive 3.5s ease-in-out backwards;
+    }
+    .revert {
+      animation: restore 3.9s ease-in-out;
+    }
+    .back {
+      animation: trace 1.2s 1.5s backwards;
+    }
+    .line {
+      animation: trace 1.05s 1.25s ease-in-out backwards;
+    }
+    .remote {
+      animation: boot 1s ease-out backwards;
+    }
+    .arrive {
+      animation: boot 0.5s 2.15s backwards;
+    }
+  }
+  @keyframes settle {
+    from {
+      transform: translateY(-85px);
+    }
+  }
+  @keyframes fork {
+    from {
+      opacity: 0;
+      transform: translate(calc(var(--dx) * 221px), 82px) scale(1.2);
+    }
+    32% {
+      opacity: 1;
+    }
+  }
+  @keyframes copy-guest {
+    from {
+      opacity: 0;
+      transform: translate(calc(var(--dx) * 218px), -173px) scale(0.76);
+    }
+    45% {
+      opacity: 1;
+    }
+  }
+  @keyframes archive {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    35%,
+    60% {
+      transform: translateY(15px);
+    }
+  }
+  @keyframes restore {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    35%,
+    60% {
+      transform: translateY(-12px);
+    }
+    70% {
+      opacity: 0.25;
+    }
+    90% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes boot {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes trace {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
+/* A snapshot rolls back in the same guest. Only the saved disk layers move. */
+@media (prefers-reduced-motion: no-preference) {
+  .scene.playing {
+    .package {
+      animation: install-package 2.6s ease-in-out both;
+    }
+    .tick {
+      animation: trace 0.45s ease-out backwards;
+    }
+    .first-boot {
+      animation: provision 2.35s cubic-bezier(0.45, 0, 0.18, 1) backwards;
+    }
+    .reply {
+      animation: trace 0.9s 2.2s ease-in-out backwards;
+    }
+    .shell {
+      animation: boot 0.26s 3.05s backwards;
+    }
+    &[data-scene='disks'] .line {
+      animation: none;
+    }
+    .replace .volume {
+      animation: swap 3.65s ease-in-out;
+    }
+    &[data-scene='disks'] .replace .line {
+      animation: reconnect 3.85s ease-in-out;
+    }
+    .replace .target {
+      animation: suspend 3.95s ease-in-out;
+    }
+    .activity {
+      animation: transfer 0.95s linear 4 backwards;
+    }
+  }
+  @keyframes install-package {
+    0% {
+      opacity: 0;
+      transform: translateY(-40px);
+    }
+    24%,
+    55% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    83%,
+    100% {
+      opacity: 0;
+      transform: translateY(75px);
+    }
+  }
+  @keyframes provision {
+    0%,
+    15% {
+      opacity: 0;
+      transform: translate(-360px, 24px);
+    }
+    35% {
+      opacity: 1;
+      transform: translate(-360px, 24px);
+    }
+    60% {
+      transform: translate(-183px, -35px);
+    }
+  }
+  @keyframes swap {
+    0%,
+    24%,
+    84%,
+    100% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    46% {
+      opacity: 0;
+      transform: translateX(65px);
+    }
+    50% {
+      opacity: 0;
+      transform: translateY(42px);
+    }
+  }
+  @keyframes reconnect {
+    0%,
+    100% {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+    25%,
+    78% {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes suspend {
+    18%,
+    83% {
+      opacity: 0.48;
+    }
+  }
+  @keyframes transfer {
+    from {
+      stroke-dashoffset: 0.18;
+    }
+    to {
+      stroke-dashoffset: -1;
+    }
+  }
+}
+
+.study {
+  position: relative;
+  min-width: 0;
+}
+.study .replay-scene {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 7px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.study .replay-scene:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .study .playing + .replay-scene {
+    display: block;
+  }
+  .scene.waiting * {
+    animation-play-state: paused !important;
+  }
+}

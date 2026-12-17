@@ -1,6 +1,6 @@
 # Connect from CI or an EC2 Mac
 
-Separate the guest's network address, SSH server identity, and user credentials when diagnosing a failed login.
+A guest can answer on port 22 and still reject a CI job. Check the VM, the SSH greeting and the login in that order.
 
 ## Overview
 

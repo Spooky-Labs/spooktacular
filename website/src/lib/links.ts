@@ -20,7 +20,7 @@ export const docs = import.meta.env.BASE_URL + 'docs/'
 export const guides = docs + 'documentation/spooktacular/'
 export const installation = guides + 'installation/'
 export const links = [
-  { title: 'Documentation', url: docs, note: 'Browse the complete DocC catalog', icon: BookOpen },
+  { title: 'Documentation', url: docs, note: 'Guides, operations and Swift internals', icon: BookOpen },
   {
     title: 'Installation',
     url: installation,

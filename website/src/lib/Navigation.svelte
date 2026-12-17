@@ -11,7 +11,11 @@
   let mobile = $state(false)
   let opened = $state(false)
   import type { SitePage } from './pages'
-  let { page, version, stars }: { stars: number | null; page: SitePage; version?: string } = $props()
+  let {
+    page,
+    version,
+    stars,
+  }: { stars: number | null; page: SitePage | 'docs'; version?: string } = $props()
   const menu = [
     { title: 'Features', url: features, key: 'features' },
     { title: 'Downloads', url: downloads, key: 'downloads' },
@@ -57,6 +61,7 @@
     <a
       class="mr-auto flex items-center gap-1.5 text-base min-[380px]:text-lg sm:gap-2 sm:text-xl font-semibold tracking-[-.045em]"
       href={import.meta.env.BASE_URL}
+      aria-label={page === 'docs' ? 'Spooktacular home' : undefined}
     >
       <img
         class="ghost max-[370px]:size-6"
@@ -71,7 +76,10 @@
     >
       {@render pageLink(menu[0])}
       <Popover.Root bind:open={opened}>
-        <Popover.Trigger class="flex cursor-pointer items-center gap-1 hover:text-foreground">
+        <Popover.Trigger
+          aria-current={page === 'docs' ? 'page' : undefined}
+          class="flex cursor-pointer items-center gap-1 hover:text-foreground"
+        >
           Docs <ChevronDown size={15} aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Content

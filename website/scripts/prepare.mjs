@@ -11,8 +11,6 @@ const target = base + '/docs'
 const site = '../build/WebsiteDocumentation/site'
 const home = site + '/documentation/spookcore/index.html'
 const inputs = [
-  'scripts/docc-header.html',
-  'scripts/docc-footer.html',
   '../LICENSE',
   '../Package.swift',
   '../Sources',
@@ -43,14 +41,7 @@ if (
 }
 const docs = 'static/docs'
 await rm(docs, { recursive: true, force: true })
-await cp(site, docs, { recursive: true })
-const rendered = await readFile(docs + '/documentation/spookcore/index.html', 'utf8')
-if (
-  !rendered.includes('id="custom-footer"') ||
-  !rendered.includes('id="custom-header"') ||
-  !rendered.includes(`baseUrl = "${target}/"`)
-)
-  throw Error('DocC navigation or hosting path is missing')
+await cp(site + '/images', docs + '/images', { recursive: true })
 await writeFile('static/.nojekyll', '')
 await mkdir('src/lib/generated', { recursive: true })
 
@@ -114,6 +105,7 @@ const resources = [
   'commands.md',
   'homebrew.md',
   'ec2-retest.md',
+  'ec2-storage.md',
   'openssf.md',
   'silver.md',
   'swift-concurrency.md',

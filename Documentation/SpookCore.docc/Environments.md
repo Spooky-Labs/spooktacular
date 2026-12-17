@@ -1,6 +1,6 @@
 # Build and apply a guest environment
 
-Create portable installation steps and checks. Give each VM its own credentials and storage.
+Turn a fresh Mac into a build runner. Keep the installation steps in Git and supply credentials when you register the runner.
 
 ## Overview
 
@@ -12,7 +12,7 @@ A recipe selects a guest operating system. The host resolves local parent files,
 
 Use a fresh guest for the example recipes. Register runners or onboard an agent separately after installation. Only apply trusted files. Installers can modify the guest and read its credentials.
 
-## Keep data across VM resets
+### Keep data across VM resets
 
     spook volume create workspace --size 16G
     spook run build --volume workspace

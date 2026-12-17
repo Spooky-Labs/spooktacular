@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Study from './Study.svelte'
   import {
     ArrowRight,
     ArrowDown,
@@ -19,9 +20,10 @@
   const workflows = [
     {
       id: 'clean-builds',
+      figure: 'branch',
       icon: Layers3,
       label: 'Clean builds',
-      title: 'Did the last job leave something behind?',
+      title: 'Start each job from the same template',
       text: 'An old cache or a package installed by another job can change a test result. Start each run from the same macOS template. Each job gets its own writable disk, network address and machine identity.',
       task: 'Create the template once, before first boot',
       lines: ['spook create base', 'spook template create clean --from base'],
@@ -36,9 +38,10 @@
     },
     {
       id: 'rollback',
+      figure: 'stack',
       icon: History,
       label: 'Toolchain upgrades',
-      title: 'Will the new Xcode break the build?',
+      title: 'Try a new Xcode against the same tests',
       text: 'Take a snapshot of your development VM before you upgrade. Run the same tests with the new toolchain. If they fail, you can return to yesterday’s setup without reinstalling macOS or changing the host.',
       task: 'Save a checkpoint while dev is stopped',
       lines: ['spook ps -a', 'spook snapshot create dev baseline', 'spook snapshot list dev'],
@@ -48,9 +51,10 @@
     },
     {
       id: 'remote',
+      figure: 'network',
       icon: EthernetPort,
       label: 'Remote access',
-      title: 'Lost your SSH connection mid-build?',
+      title: 'Pick up a build from another shell',
       text: 'The Mac runs your VM as a background service. Reconnect to the host, find the guest by name and check it from a new shell. Its reserved IP stays the same.',
       task: 'Reconnect to a guest with SSH configured',
       lines: ['spook ps', 'spook exec build -- hostname', 'spook ssh build'],
@@ -109,6 +113,7 @@
     class="shell grid items-start gap-7 py-14 lg:grid-cols-[2fr_3fr] lg:gap-16 lg:py-20"
   >
     <div>
+      <div class="mb-6 max-w-sm"><Study name={workflow.figure} title={workflow.label} /></div>
       <p class="eyebrow">{workflow.label}</p>
       <h2 class="section-title" id={workflow.id + '-title'}>{workflow.title}</h2>
       <p class="section-lead mt-4">{workflow.text}</p>

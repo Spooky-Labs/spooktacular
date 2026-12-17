@@ -2,28 +2,24 @@
 
 # Spooktacular
 
-> Run macOS VMs on Apple Silicon from the command line. Start a VM on your Mac or an EC2 Mac, close Terminal, then reconnect later with `spook ssh dev`.
+Run macOS VMs on Apple Silicon from your shell. Start a CI runner in a VM on an EC2 Mac, close your laptop, then reconnect with `spook ssh build`. The host keeps the VM running.
 
 [![Latest release](https://img.shields.io/github/v/release/Spooky-Labs/spooktacular?color=006b53)](https://github.com/Spooky-Labs/spooktacular/releases/latest)
 [![Build and Swift tests](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml?query=branch%3Amain+event%3Apush)
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
-[![Homebrew checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
-[![OCI recipes](https://img.shields.io/badge/GHCR-signed_recipes-006b53)](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18280/badge)](https://www.bestpractices.dev/en/projects/18280)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Spooky-Labs/spooktacular/badge)](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Try the browser demo](https://spooktacular.io/features/#demo) · [Replay a Swift test run](https://spooktacular.io/#walkthrough) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
+[Install](#install) · [Quick start](#quick-start) · [Documentation](https://spooktacular.io/docs/) · [Command reference](https://spooktacular.io/docs/documentation/spooktacular/commands/) · [Try the CLI in your browser](https://spooktacular.io/features/#demo)
 
-- **Run up to two macOS guests at once.** Keep your development VM running while you test a clean install in the other. Linux VMs can run alongside them.
-- **Automate setup.** Install a GitHub Actions runner, GitLab Runner or OpenClaw with a recipe. Add your own tools and checks.
-- **Reuse a clean starting point.** Create disposable VMs from a template or roll back a stopped VM to a snapshot.
+One Mac can run two macOS guests at once. Keep `dev` on the Xcode version your team ships with. Give `build` a clean copy of macOS for each CI job, or use it to try the next SDK. You can run Linux guests alongside them.
 
 [![Example of spookylabs$ spook ps showing two running macOS guests, build and dev, on separate subnets. Try the simulated terminal in your browser.](docs/assets/terminal.svg)](https://spooktacular.io/features/#demo)
 
 <a id="install"></a>
 
 ## 📦 Install
+
+[![Homebrew checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 
 Use an **Apple Silicon Mac running macOS 27 or later**. You need administrator access to install the service and space for Apple's restore image, the installed OS and future writes. New macOS disks grow as you write to them, with a default capacity of 64 GiB.
 
@@ -100,11 +96,13 @@ spook stop dev
 spook ps -a
 ```
 
-macOS can wait for confirmation. If the request times out after 120 seconds and the guest is still running, `spook stop dev --ssh` asks macOS to shut down from inside the VM. It can prompt for the guest’s administrator password. For unattended shutdown, use the [CI example](#workflows). A timeout never forces power off. [Shutdown guide](Documentation/SpookCore.docc/Lifecycle.md)
+macOS can wait for confirmation. If the request times out after 120 seconds and the guest is still running, `spook stop dev --ssh` asks macOS to shut down from inside the VM. It can prompt for the guest’s administrator password. For unattended shutdown, use the [CI example](#workflows). A timeout never forces power off. [Shutdown guide](https://spooktacular.io/docs/documentation/spooktacular/lifecycle/)
 
 <a id="environments"></a>
 
 ## 🧩 Give each VM a job
+
+[![OCI recipes](https://img.shields.io/badge/GHCR-signed_recipes-006b53)](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular)
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
@@ -180,7 +178,7 @@ spook exec ci -- sw_vers
 security find-generic-password -s spook-ci -w | spook stop ci --ssh --password-stdin
 ```
 
-`--wait` checks for an SSH greeting. `spook exec` confirms authenticated access. The last command supplies the guest administrator password to sudo over verified SSH. Use `spook restart ci --ssh --password-stdin --wait` with the same pipe to restart a running VM. For a password-only guest, use [the provisioning guide](Documentation/SpookCore.docc/GuestAccess.md) to add a key. Keep secrets out of arguments, recipes and templates.
+`--wait` checks for an SSH greeting. `spook exec` confirms authenticated access. The last command supplies the guest administrator password to sudo over verified SSH. Use `spook restart ci --ssh --password-stdin --wait` with the same pipe to restart a running VM. For a password-only guest, use [the provisioning guide](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/) to add a key. Keep secrets out of arguments, recipes and templates.
 
 </details>
 
@@ -198,7 +196,7 @@ spook run job --wait
 
 Each child gets a new machine identity, network reservation and writable disk overlay. Stopping `job` deletes that VM. Copy out any results you need first. The template remains available for the next job.
 
-**Already provisioned a template?** On a trusted network with trusted sibling VMs, boot a new clone, then run `spook provision job --rotate-host-keys` before the first login under its new alias. This requires a trusted source host key, an inherited SSH login key and the guest administrator password. Rotation leaves all other copied credentials in place. [Prepared clone instructions](Documentation/SpookCore.docc/GuestAccess.md)
+**Already provisioned a template?** On a trusted network with trusted sibling VMs, boot a new clone, then run `spook provision job --rotate-host-keys` before the first login under its new alias. This requires a trusted source host key, an inherited SSH login key and the guest administrator password. Rotation leaves all other copied credentials in place. [Prepared clone instructions](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/)
 
 </details>
 
@@ -212,7 +210,7 @@ spook snapshot create dev baseline
 spook disk inspect dev --json
 ```
 
-[Restoring a snapshot](Documentation/SpookCore.docc/Storage.md) replaces the VM’s current disk and configuration. For data that should survive a rollback or VM deletion, attach a separate volume. The example also shares an existing `$HOME/Installers` directory read-only. Include only files the guest may read. Sharing requires the operator and service account to match.
+[Restoring a snapshot](https://spooktacular.io/docs/documentation/spooktacular/storage/) replaces the VM’s current disk and configuration. For data that should survive a rollback or VM deletion, attach a separate volume. The example also shares an existing `$HOME/Installers` directory read-only. Include only files the guest may read. Sharing requires the operator and service account to match.
 
 ```sh
 spook volume create workspace --size 16G
@@ -236,11 +234,28 @@ spook ssh worker
 
 </details>
 
+<a id="storage"></a>
+
+## 💾 One disk per VM
+
+Keep `dev` running while you restore `build`. On an EC2 Mac, attach two EBS volumes to the **host**. [Prepare both as APFS volumes](docs/ec2-storage.md) and check the mount points before creating either guest.
+
+<p align="center">
+  <img src="docs/assets/guest-storage.svg" width="440" alt="Two macOS guests with separate boot disks. SpookA stays online while the operator replaces SpookB." />
+</p>
+
+For two new VMs with unused names, run these commands on the host with v0.5.0 or later.
+
+```sh
+spook create dev --storage /Volumes/SpookA
+spook create build --storage /Volumes/SpookB
+```
+
+Each volume holds that guest’s boot disk, Mac identity and snapshots. Stop the guest and use `spook storage detach build --yes` to keep its files when moving it. `spook rm` deletes them.
+
+[Recover one guest](https://spooktacular.io/docs/documentation/spooktacular/independentstorage/) · [Move an existing VM and verify the restore](docs/ec2-storage.md)
+
 <a id="architecture"></a>
-
-## 💾 Independent VM storage
-
-Keep each persistent guest on a separate mounted APFS volume with `spook create dev --storage /Volumes/Dev`. On EC2 Mac, this lets you back up one stopped guest while the other keeps working. The [two-volume test guide](docs/ec2-storage.md) covers EBS preparation, moving an existing VM and restoring a guest on a compatible Mac. Use v0.5.0 or later for both the CLI and service.
 
 ## 🧭 How it works
 
@@ -258,7 +273,7 @@ flowchart LR
 - **Capacity.** Up to two macOS guests can be active per host. Paused guests still occupy a slot. Linux guests share the host’s CPU, memory, storage and available subnets.
 - **Networking.** Each guest gets a DHCP reservation on a separate vmnet NAT subnet. Host routing can still allow traffic between networks. Check routes and firewall rules before running untrusted workloads.
 
-[Explore the network demo](https://spooktacular.io/features/#network) · [Read the architecture guide](Documentation/SpookCore.docc/Architecture.md)
+[Replay a Swift test run](https://spooktacular.io/#walkthrough) · [Explore the network demo](https://spooktacular.io/features/#network) · [Read the architecture guide](https://spooktacular.io/docs/documentation/spooktacular/architecture/)
 
 <a id="support"></a>
 
@@ -267,7 +282,7 @@ flowchart LR
 | Symptom | First check |
 | --- | --- |
 | First boot timed out | Run `spook inspect dev`. If the VM is running, retry the SSH probe with `spook wait dev`. |
-| Host key verification failed | Verify the guest fingerprint and check its [per-VM SSH alias](Documentation/SpookCore.docc/GuestAccess.md) before changing trust records. |
+| Host key verification failed | Verify the guest fingerprint and check its [per-VM SSH alias](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/) before changing trust records. |
 | Shutdown timed out | Run `spook ps -a` and `spook logs dev --since 10m`. Forced power-off can lose data. |
 
 Spooky Labs maintains Spooktacular. Read the [support guide](SUPPORT.md), [ask the community](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) or [report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml). Include the CLI version, host and guest versions, and a minimal example with private details removed. [Report vulnerabilities privately](SECURITY.md). Follow our [OpenSSF Best Practices assessment](https://www.bestpractices.dev/en/projects/18280).
@@ -275,6 +290,9 @@ Spooky Labs maintains Spooktacular. Read the [support guide](SUPPORT.md), [ask t
 <a id="contribute"></a>
 
 ## 🤝 Contribute
+
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18280/badge)](https://www.bestpractices.dev/en/projects/18280)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Spooky-Labs/spooktacular/badge)](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular)
 
 - **Code.** Read the [contributing guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Run `swift test` for Swift changes and describe live guest checks separately.
 - **Docs and design.** [Flag a confusing step](https://github.com/Spooky-Labs/spooktacular/issues/new?template=documentation.md) or [report an accessibility barrier](https://github.com/Spooky-Labs/spooktacular/issues/new?template=accessibility.yml). Include the command or page and what you expected. See the [accessibility guide](ACCESSIBILITY.md).
