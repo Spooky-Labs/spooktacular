@@ -1,0 +1,140 @@
+import { expect, test } from '@playwright/test'
+import { api, installer, repository } from '../src/lib/release.mjs'
+import metadata from '../src/lib/generated/repository.json' with { type: 'json' }
+
+const version = 'v9.8.7'
+const name = 'Spooktacular-9.8.7-macos-arm64.pkg'
+const url = repository + '/releases/download/' + version + '/' + name
+const tag = repository + '/releases/tag/' + version
+const release = {
+  tag_name: version,
+  assets: ['', '.sha256'].map((suffix) => ({
+    name: name + suffix,
+    browser_download_url: url + suffix,
+    state: 'uploaded',
+    size: suffix ? 101 : 6700000,
+    digest: 'sha256:' + 'f'.repeat(64),
+  })),
+}
+
+test('the site never links an incomplete or mismatched package', () => {
+  expect(installer(release)?.url).toBe(url)
+  for (const invalid of [
+    { ...release, prerelease: true },
+    { ...release, draft: true },
+    { ...release, tag_name: 'v1.0.0' },
+    { ...release, assets: release.assets.slice(0, 1) },
+    { ...release, assets: release.assets.map((a) => ({ ...a, state: 'open' })) },
+    {
+      ...release,
+      assets: release.assets.map((a) => ({
+        ...a,
+        browser_download_url: 'https://example.com/' + a.name,
+      })),
+    },
+  ])
+    expect(installer(invalid)).toBeNull()
+})
+
+test('version, package, notes, and verification commands follow the same new release', async ({
+  page,
+}) => {
+  await page.route(api, (r) => r.abort())
+  await page.route(api + '/releases/latest', (r) => r.fulfill({ json: release }))
+  await page.goto('./')
+  const nav = page.getByRole('navigation', { name: 'Main', exact: true })
+  const destination = nav.getByRole('link', { name: /^Downloads/ })
+  await expect(destination).toContainText(version)
+  await page.locator('#install').getByRole('tab', { name: 'Download', exact: true }).click()
+  await expect(
+    page.locator('#install').getByRole('link', { name: 'Download ' + version }),
+  ).toHaveAttribute('href', url)
+  await destination.click()
+  await expect(page).toHaveURL(/\/downloads\/$/)
+  await expect(destination).toHaveAttribute('aria-current', 'page')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Download ' + version })).toHaveAttribute('href', url)
+  await expect(main.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', tag)
+  await expect(main.getByRole('link', { name: 'Download checksum' })).toHaveAttribute(
+    'href',
+    url + '.sha256',
+  )
+  await expect(main).toContainText('shasum -a 256 -c ' + name + '.sha256')
+  await expect(main).toContainText('pkgutil --check-signature ' + name)
+  await expect(main).toContainText('f'.repeat(64))
+  // Intercept the request before leaving the page. Synthetic attachment responses
+  // do not produce a download event consistently in WebKit.
+  await page.route(url, (route) => route.fulfill({ status: 204 }))
+  const [request] = await Promise.all([
+    page.waitForRequest(url),
+    main.getByRole('link', { name: 'Download ' + version }).click(),
+  ])
+  expect(request.method()).toBe('GET')
+  expect(request.isNavigationRequest()).toBe(true)
+})
+
+test('the installation guide leads to first boot and back to Downloads', async ({ page }) => {
+  await page.route('https://api.github.com/**', (route) => route.abort())
+  await page.goto('downloads/')
+  const main = page.getByRole('main')
+  if (metadata.snapshot)
+    await expect(
+      main.getByRole('link', { name: 'Download ' + metadata.snapshot.version }),
+    ).toHaveAttribute('href', metadata.snapshot.url)
+  else
+    await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
+      'href',
+      repository + '/releases/latest',
+    )
+  await main.getByRole('link', { name: 'Installation and upgrades' }).click()
+  await expect(page.getByRole('heading', { name: 'Installation', level: 1 })).toBeVisible()
+  for (const title of [
+    'Homebrew',
+    'Download',
+    'Verify the host',
+    'Start your first VM',
+    'Upgrade an existing installation',
+  ])
+    await expect(page.getByRole('heading', { name: title, level: 3 })).toBeVisible()
+  await expect(page.locator('body')).toContainText('service-control configure')
+  await page
+    .getByRole('navigation', { name: 'Footer', exact: true })
+    .getByRole('link', { name: 'Downloads' })
+    .click()
+  await expect(page).toHaveURL(/\/downloads\/$/)
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(
+    'Spooktacular',
+  )
+})
+
+test('direct page loads have unique metadata, anchor links and no horizontal scrolling', async ({
+  page,
+}) => {
+  await page.route('https://api.github.com/**', (r) => r.abort())
+  for (const route of ['features/', 'downloads/', 'license/']) {
+    await page.goto(route)
+    await expect(page).toHaveTitle(
+      route === 'features/'
+        ? 'Features — Spooktacular'
+        : route === 'license/'
+          ? 'MIT License — Spooktacular'
+          : 'Downloads — Spooktacular',
+    )
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      'https://spooktacular.io/' + route,
+    )
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [320, 375, 768, 850, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 850 })
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        route + ' at ' + width,
+      ).toBe(width)
+    }
+    const footer = page.getByRole('navigation', { name: 'Footer', exact: true })
+    await expect(footer.getByRole('link', { name: 'Installation' })).toBeVisible()
+    await footer.getByRole('link', { name: 'Try the CLI' }).click()
+    await expect(page.locator('#console-title')).toBeInViewport()
+  }
+})

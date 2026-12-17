@@ -13,7 +13,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Spooky-Labs/spooktacular/badge)](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Try the browser demo](https://spooktacular.io/#demo) · [Watch spook top](https://spooktacular.io/#dashboard) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
+[Try the browser demo](https://spooktacular.io/#demo) · [Replay a Swift test run](https://spooktacular.io/#dashboard) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
 
 - **Run up to two macOS guests at once.** Keep your development VM running while you test a clean install in the other. Linux VMs can run alongside them.
 - **Automate setup.** Install a GitHub Actions runner, GitLab Runner or OpenClaw with a recipe. Add your own tools and checks.

@@ -1,0 +1,126 @@
+<script lang="ts">
+  import { Menu, ChevronDown } from '@lucide/svelte'
+  import * as Sheet from '$lib/components/ui/sheet'
+  import * as Popover from '$lib/components/ui/popover'
+  import { buttonVariants } from '$lib/components/ui/button'
+  import { Separator } from '$lib/components/ui/separator'
+  import { links, downloads, features } from './links'
+  import ModeToggle from './ModeToggle.svelte'
+  import Stars from './Stars.svelte'
+
+  let mobile = $state(false)
+  let opened = $state(false)
+  import type { SitePage } from './pages'
+  let { page, version, stars }: { stars: number | null; page: SitePage; version?: string } = $props()
+  const menu = [
+    { title: 'Features', url: features, key: 'features' },
+    { title: 'Downloads', url: downloads, key: 'downloads' },
+  ]
+</script>
+
+{#snippet pageLink(item: (typeof menu)[number])}
+  <a
+    class="inline-flex items-center gap-2 hover:text-foreground aria-[current=page]:text-foreground"
+    href={item.url}
+    aria-current={page === item.key ? 'page' : undefined}
+    onclick={() => (mobile = false)}
+  >
+    {item.title}
+    {#if item.key === 'downloads' && version}
+      <span class="rounded border px-1.5 py-0.5 font-mono text-[11px] leading-4 text-signal">
+        {version}
+      </span>
+    {/if}
+  </a>
+{/snippet}
+
+{#snippet docLinks()}
+  {#each links as item (item.title)}
+    <a
+      class="flex items-center gap-3 rounded-md p-3 hover:bg-accent focus-visible:bg-accent"
+      href={item.url}
+    >
+      <item.icon class="size-5" aria-hidden="true" />
+      <span class="flex flex-col">
+        <strong class="text-sm font-medium">{item.title}</strong><small
+          class="text-xs text-muted-foreground"
+        >
+          {item.note}
+        </small>
+      </span>
+    </a>
+  {/each}
+{/snippet}
+
+<header class="sticky top-0 z-20 border-b bg-background">
+  <nav class="shell flex h-[68px] items-center gap-1 sm:gap-3 md:gap-5 lg:gap-8" aria-label="Main">
+    <a
+      class="mr-auto flex items-center gap-1.5 text-base min-[380px]:text-lg sm:gap-2 sm:text-xl font-semibold tracking-[-.045em]"
+      href={import.meta.env.BASE_URL}
+    >
+      <img
+        class="ghost max-[370px]:size-6"
+        src={import.meta.env.BASE_URL + 'ghost.png'}
+        alt=""
+        width="32"
+        height="32"
+      />Spooktacular
+    </a>
+    <div
+      class="hidden items-center gap-7 text-sm font-medium text-muted-foreground min-[850px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"
+    >
+      {@render pageLink(menu[0])}
+      <Popover.Root bind:open={opened}>
+        <Popover.Trigger class="flex cursor-pointer items-center gap-1 hover:text-foreground">
+          Docs <ChevronDown size={15} aria-hidden="true" />
+        </Popover.Trigger>
+        <Popover.Content
+          sideOffset={16}
+          class="max-h-[var(--bits-popover-content-available-height)] w-[316px] overflow-y-auto p-2"
+          aria-label="Documentation links"
+        >
+          {@render docLinks()}
+        </Popover.Content>
+      </Popover.Root>
+      {@render pageLink(menu[1])}
+    </div>
+    <div class="flex items-center gap-1.5">
+      <Stars {stars} />
+      <ModeToggle />
+    </div>
+    <div class="min-[850px]:hidden">
+      <Sheet.Root bind:open={mobile}>
+        <Sheet.Trigger
+          class={buttonVariants({ variant: 'ghost', size: 'icon-lg' })}
+          aria-label="Open navigation"
+        >
+          <Menu />
+        </Sheet.Trigger>
+        <Sheet.Content side="right" class="overflow-y-auto">
+          <Sheet.Header>
+            <Sheet.Title>Spooktacular</Sheet.Title>
+            <Sheet.Description class="sr-only">Site links and documentation</Sheet.Description>
+          </Sheet.Header>
+          <!-- Grouped navigation adapted from the shadcn-svelte sidebar-03 block. -->
+          <nav
+            class="flex flex-col gap-5 px-5 pb-8 text-sm font-medium"
+            aria-label="Mobile navigation"
+          >
+            {#each menu as item (item.title)}
+              {@render pageLink(item)}
+            {/each}
+            <Separator />
+            <div class="flex flex-col gap-4">
+              <a href={links[0].url}>Docs</a>
+              <ul class="flex flex-col gap-4 border-l pl-4 text-muted-foreground">
+                {#each links.slice(1) as item (item.title)}
+                  <li><a href={item.url}>{item.title}</a></li>
+                {/each}
+              </ul>
+            </div>
+          </nav>
+        </Sheet.Content>
+      </Sheet.Root>
+    </div>
+  </nav>
+</header>
