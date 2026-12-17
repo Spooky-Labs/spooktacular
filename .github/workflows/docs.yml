@@ -18,6 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the JSON Schema validator
-        run: python3 -m pip install jsonschema==4.25.1
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r .github/scripts/requirements.txt
       - name: Check links, scripts, media, agent index and recipe schemas
         run: bash .github/scripts/check-contributor.sh

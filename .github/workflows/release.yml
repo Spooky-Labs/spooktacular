@@ -169,7 +169,7 @@ jobs:
           path: source
       - name: Validate exported recipes against the public schema
         run: |
-          python3 -m pip install jsonschema==4.25.1
+          python3 -m pip install --require-hashes --only-binary=:all: -r source/.github/scripts/requirements.txt
           cd source
           python3 .github/scripts/check-recipes.py ../github-runner.json ../gitlab-runner.json ../openclaw.json
       - name: Publish the tagged GitHub release

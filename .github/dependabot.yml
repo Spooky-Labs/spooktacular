@@ -18,3 +18,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: pip
+    directory: "/.github/scripts"
+    schedule:
+      interval: weekly

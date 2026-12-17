@@ -48,6 +48,8 @@ Keep `"schema": 1` in each recipe. The CLI rejects extra fields including `$sche
 
 ## Compose your own recipe
 
+Share your example in the [Recipe Showcase](https://github.com/Spooky-Labs/spooktacular/discussions/65). Review any community recipe as untrusted shell code and try it in a disposable guest first.
+
 Place this file beside the [macOS parent](macos-arm64.json) as `tool.json`.
 
 ```json
