@@ -88,6 +88,126 @@ private final class Host {
 @MainActor
 @Suite("spookd public XPC interface")
 struct DaemonTests {
+
+    @Test func storageBoundaries() async throws {
+        let h = try Host([])
+        for path in ["/", "/dev/rdisk2", "/Volumes/../tmp", "/Volumes/X/sub", "/Volumes/missing-\(UUID())"] {
+            #expect(throws: (any Error).self) { try GuestStorage.mounted(path) }
+        }
+        try await h.call(Request(command: .volumeCreate, name: "data", disk: gib))
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .storage)) }
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .storageDetach, name: "dev", force: true)) }
+        let folder = h.root.appendingPathComponent("unsafe")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("disk.img"), withDestinationURL: h.root)
+        #expect(throws: Failure.self) { try GuestStorage.validateFiles(folder) }
+    }
+
+    /// Opt in with two freshly mounted, disposable APFS disk images.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SPOOK_TEST_DISKS"] != nil))
+    func independentAPFSVolumes() async throws {
+        let suffix = try #require(ProcessInfo.processInfo.environment["SPOOK_TEST_DISKS"])
+        let a = "/Volumes/SpookTestA-" + suffix
+        let b = "/Volumes/SpookTestB-" + suffix
+        let fm = FileManager.default
+        let dir = "Spooktacular"
+        let paths = [a, b].map { URL(fileURLWithPath: $0).appendingPathComponent(dir) }
+        try #require(paths.allSatisfy { !fm.fileExists(atPath: $0.path) })
+        let h = try Host([])
+        let disk = try temporaryFile(String(repeating: "a", count: 1024 * 1024))
+        defer {
+            try? fm.removeItem(at: disk)
+            for path in paths { try? fm.removeItem(at: path) }
+        }
+        if let model = ProcessInfo.processInfo.environment["SPOOK_TEST_MAC_MODEL"] {
+            try await verifyMacStorage(on: a, directory: paths[0], model: model)
+        }
+        func create(_ name: String, _ path: String?) async throws {
+            let file = try FileHandle(forReadingFrom: disk)
+            defer { try? file.close() }
+            try await h.call(Request(command: path == nil ? .create : .createPlaced, name: name,
+                                     guest: .linux, storageMount: path), image: file)
+        }
+        try await create("dev", a)
+        await #expect(throws: Failure.self) { try await create("collision", a) }
+        try await create("other", nil)
+        try await h.call(Request(command: .snapshotCreate, name: "other", source: "before"))
+        try await h.call(Request(command: .storageMove, name: "other", dryRun: true, storageMount: b))
+        #expect(!fm.fileExists(atPath: paths[1].path))
+        try await h.call(Request(command: .storageMove, name: "other", force: true, storageMount: b))
+        let devID = try await h.status().storageUUID
+        #expect(try await h.status("other").storageUUID != devID)
+        let usage = try await h.call(Request(command: .diskUsage))
+        #expect(usage.files?.suffix(2).map(\.name) == ["storage/dev", "storage/other"])
+        await #expect(throws: Failure.self) {
+            try await h.call(Request(command: .runAttached, name: "other", share: paths[0].path))
+        }
+        try await h.call(Request(command: .snapshotRestore, name: "other", source: "before", force: true))
+        try await h.call(Request(command: .snapshotCreate, name: "dev", source: "gold"))
+        try await h.call(Request(command: .snapshotRestore, name: "dev", source: "gold", force: true))
+        try await h.call(Request(command: .run, name: "other"))
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .storageDetach, name: "other", force: true)) }
+        let absent = paths[0].deletingLastPathComponent().appendingPathComponent("offline")
+        try fm.moveItem(at: paths[0], to: absent)
+        #expect(try await h.status().state == "unavailable")
+        #expect(try await h.status("other").state == "running")
+        let reopened = try Manager(root: h.root, makeGuest: { _,_ in Runtime() }, routes: { [] })
+        let ps = try await reopened.handle(Request(command: .ps), image: nil)
+        #expect(ps.machines.map(\.state) == ["unavailable", "stopped"])
+        await #expect(throws: (any Error).self) { try await h.call(Request(command: .run, name: "dev")) }
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .rm, name: "dev", force: true)) }
+        #expect(!fm.fileExists(atPath: paths[0].path))
+        try fm.moveItem(at: absent, to: paths[0])
+        let replaced = try Manager(root: h.root, makeGuest: { _,_ in Runtime() }, routes: { [] }, resolveMount: { path in
+            let mount = try GuestStorage.mounted(path)
+            return path == a ? LibraryLocation(url: mount.url, volume: UUID().uuidString) : mount
+        })
+        let result = try await replaced.handle(Request(command: .ps), image: nil)
+        #expect(result.machines.map(\.state) == ["unavailable", "stopped"])
+        await #expect(throws: Failure.self) {
+            try await replaced.handle(Request(command: .run, name: "dev"), image: nil)
+        }
+        let original = try await h.status().machine.instanceID
+        try await h.call(Request(command: .storageDetach, name: "dev", force: true))
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .storageAttach, name: "wrong", storageMount: a)) }
+        try await h.call(Request(command: .storageAttach, name: "dev", storageMount: a))
+        #expect(try await h.status().machine.instanceID == original)
+        try await h.call(Request(command: .templateCreate, name: "dev", source: "base"))
+        try await h.call(Request(command: .rm, name: "dev", force: true))
+        try await h.call(Request(command: .createPlaced, name: "dev", source: "base", storageMount: a))
+        #expect(try await h.status().machine.instanceID != original)
+        #expect(try await h.status().machine.layers == 1)
+        try await h.call(Request(command: .storageDetach, name: "dev", force: true))
+        try await h.call(Request(command: .storageAttach, name: "dev", storageMount: a))
+        #expect(try await h.status("other").state == "running")
+        try await h.call(Request(command: .run, name: "dev"))
+    }
+
+    // Uses only Apple's restore metadata, a genuine platform identity and a blank ASIF.
+    // It does not download an IPSW, install the OS or start a Mac.
+    private func verifyMacStorage(on mount: String, directory: URL, model: String) async throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: model))
+        let hardwareModel = try #require(VZMacHardwareModel(dataRepresentation: data))
+        var machine = sample(firstBoot: true)
+        machine.instanceID = UUID()
+        let host = try Host([machine])
+        let hardware = Hardware(folder: host.root.appendingPathComponent("machines/dev"))
+        try FileManager.default.removeItem(at: hardware.disk)
+        try FileManager.default.removeItem(at: hardware.auxiliary)
+        try hardware.initializeMac(hardwareModel, size: machine.disk)
+        let id = try Data(contentsOf: hardware.identifier)
+        try await host.call(Request(command: .snapshotCreate, name: "dev", source: "baseline"))
+        try await host.call(Request(command: .storageMove, name: "dev", force: true, storageMount: mount))
+        try await host.call(Request(command: .storageDetach, name: "dev", force: true))
+        let replacement = try Host([])
+        try await replacement.call(Request(command: .storageAttach, name: "dev", storageMount: mount))
+        try await replacement.call(Request(command: .snapshotRestore, name: "dev", source: "baseline", force: true))
+        let restored = Hardware(folder: directory.appendingPathComponent("machine"))
+        #expect(try Data(contentsOf: restored.identifier) == id)
+        #expect(try await replacement.status().machine.instanceID == machine.instanceID)
+        try await replacement.call(Request(command: .rm, name: "dev", force: true))
+    }
+
     @Test func maintenanceBlocksStartsAndReportsPausedGuests() async throws {
         let h = try Host()
         let gate = h.root.appendingPathComponent("maintenance")

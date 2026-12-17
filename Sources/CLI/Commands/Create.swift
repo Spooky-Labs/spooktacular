@@ -18,7 +18,11 @@ extension CLI {
             throw Failure("Supply a valid VM name and choose macos or linux.", code: 2)
         }
         let user = o.user ?? defaults["user"]
-        var request = Request(command: .create, name: name, guest: guest, user: user ?? "developer")
+        var request = Request(command: o.storage == nil ? .create : .createPlaced, name: name, guest: guest, user: user ?? "developer", storageMount: o.storage)
+        if let mount = o.storage {
+            try validateMountPath(mount)
+            guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
+        }
         request.source = o.from
         request.ephemeral = o.ephemeral
         guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }
@@ -42,7 +46,7 @@ extension CLI {
         }
         let image = try (o.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
         defer { try? image?.close() }
-        if dryRun { return try result("Would create \(name) from \(o.from ?? guest.rawValue).") }
+        if dryRun { return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(o.storage.map { " on " + $0 } ?? "").") }
         if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
         try install(request, image: image)
     }

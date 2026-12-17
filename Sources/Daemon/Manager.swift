@@ -8,6 +8,8 @@ import Security
 @MainActor
 final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let home: URL
+    private var placements = [String: GuestStorage]()
+    private let resolveMount: (String) throws -> LibraryLocation
     private var location: LibraryLocation?
     private var root: URL { location?.url ?? home }
     private let activity: Activity
@@ -42,13 +44,16 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///   - makeGuest: A factory for the machine's runtime and virtual hardware.
     ///   - fetchImage: A provider for the latest compatible restore image.
     ///   - routes: A provider of IPv4 destinations to avoid when allocating subnets.
+    ///   - resolveMount: Resolves an independently mounted APFS filesystem.
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL, operatorID: uid_t = geteuid(),
          makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
          routes: @escaping () throws -> [Network.Route] = Network.routes,
+         resolveMount: @escaping (String) throws -> LibraryLocation = GuestStorage.mounted,
          maintenance: @escaping () -> Bool = { false }) throws {
+        self.resolveMount = resolveMount
         self.makeGuest = makeGuest
         self.fetchImage = fetchImage
         self.routes = routes
@@ -74,6 +79,15 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             }
             records[record.name] = record
         }
+        if fm.fileExists(atPath: registry.path) {
+            placements = try JSONDecoder().decode([String: GuestStorage].self, from: Data(contentsOf: registry))
+            for (name, entry) in placements {
+                guard Self.validName(name), name == entry.machine.name, records[name] == nil else {
+                    throw Failure("Conflicting VM registration.")
+                }
+                records[name] = entry.machine
+            }
+        }
     }
 
     // MARK: - Machine records and capacity
@@ -83,7 +97,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         name.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil
     }
 
-    private func folder(_ name: String) -> URL { machines.appendingPathComponent(name) }
+    private func folder(_ name: String) -> URL { placements[name]?.folder ?? machines.appendingPathComponent(name) }
 
     private func save(_ machine: Machine, to directory: URL) throws {
         let data = try JSONEncoder().encode(machine)
@@ -106,7 +120,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             default: return "transitioning"
             }
         } ?? "stopped"
-        return Status(machine: machine, state: state, lastError: errors[name], startedAt: live[name] == nil ? nil : starts[name])
+        let placement = placements[name]
+        let refreshed = placement.flatMap { try? current($0) }
+        let unavailable = placement != nil && refreshed == nil
+        return Status(machine: refreshed ?? machine, state: unavailable && live[name] == nil ? "unavailable" : state,
+                      lastError: unavailable ? "Check the registered storage volume for \(name)." : errors[name],
+                      startedAt: live[name] == nil ? nil : starts[name], storageMount: placement?.mount.url.path,
+                      storageUUID: placement?.mount.volume)
     }
 
     private func checkCapacity(_ guest: Guest) throws {
@@ -137,13 +157,16 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             else { throw Failure("Check macOS account options. SSH keys require Remote Login.") }
         }
         try checkResources(request.cpus, request.memory)
-        if let source = request.source { return try instantiate(request, source: source, image: image) }
+        let mount = request.command == .createPlaced ? try destination(request) : nil
+        guard mount == nil || request.ephemeral != true else { throw Failure("Dedicated storage requires a persistent VM.") }
+        let parent = try mount.map { try GuestStorage.prepare($0, preview: false) } ?? machines
+        if let source = request.source { return try await instantiate(request, source: source, image: image, parent: parent, mount: mount) }
         try checkCapacity(request.guest)
         installing = request.guest
         defer { installing = nil }
-        guard try LibraryStorage.available(root) > 512 * 1024 * 1024 else { throw Failure("Less than 512 MiB available on the VM volume.") }
+        guard try LibraryStorage.available(parent) > 512 * 1024 * 1024 else { throw Failure("Less than 512 MiB available on the VM volume.") }
         Activity.current?(JobProgress(stage: "Preparing VM storage"))
-        let stage = machines.appendingPathComponent(".install-\(UUID().uuidString)")
+        let stage = parent.appendingPathComponent(".install-\(UUID().uuidString)")
         let fm = FileManager.default
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: stage) }
@@ -200,8 +223,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             if image != nil { try fm.removeItem(at: restore) }
         }
         try save(record, to: stage)
-        try fm.moveItem(at: stage, to: folder(name))
-        records[name] = record
+        try publish(record, stage: stage, mount: mount)
         return Response(message: "Created \(name). Start with spook run \(name).")
     }
 
@@ -227,7 +249,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             return try await dispatch(request, image: image)
         default:
             if request.dryRun == true {
-                guard [.prune, .storage].contains(request.command) else { throw Failure("Unsupported preview.") }
+                guard [.prune, .storage, .storageMove, .storageAttach, .storageDetach].contains(request.command) else { throw Failure("Unsupported preview.") }
                 return try await dispatch(request, image: image)
             }
             return try await activity.perform(request) { try await dispatch(request, image: image) }
@@ -284,8 +306,10 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         default: break
         }
         guard Self.validName(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
-        if request.command == .create { return try await create(request, image: image) }
+        if request.command == .storageAttach { return try attach(request) }
+        if request.command == .create || request.command == .createPlaced { return try await create(request, image: image) }
         if request.command == .templateRemove {
+            guard installing == nil else { throw Failure("Retry after installation finishes.") }
             guard request.force else { throw Failure("Confirm with --yes.") }
             try requireEntry(templates.appendingPathComponent(name))
             try discard(templates.appendingPathComponent(name))
@@ -295,9 +319,16 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         if request.command == .inspect { return Response(machines: [status(record)]) }
         guard busy.insert(name).inserted else { throw Failure("\(name) is busy.") }
         defer { busy.remove(name) }
+        if request.command == .storageDetach { return try detach(request) }
+        if let entry = placements[name], ![.stop, .pause, .resume].contains(request.command) {
+            do { record = try current(entry) }
+            catch { throw Failure("Storage unavailable for \(name). Check \(entry.mount.url.path) and its registered identity.") }
+            records[name] = record
+        }
+        if request.command == .storageMove { return try await move(request, record: record) }
         switch request.command {
         case .templateCreate, .snapshotList, .snapshotCreate, .snapshotRemove, .snapshotRestore:
-            return try capture(request, machine: record)
+            return try await capture(request, machine: record)
         case .diskInspect:
             guard live[name] == nil else { throw Failure("Stop the machine before inspecting its disk.") }
             return Response(disks: try Disks.inspect(folder(name), count: record.layers ?? 0))
@@ -416,9 +447,10 @@ extension Manager {
     }
 
     private func removeMachine(_ name: String) throws {
-        let history = snapshots.appendingPathComponent(name)
+        let history = history(name)
         if FileManager.default.fileExists(atPath: history.path) { try discard(history) }
         try discard(folder(name))
+        if placements[name] != nil { try persist(name, nil) }
         records[name] = nil
         errors[name] = nil
     }
@@ -445,11 +477,13 @@ extension Manager {
 
     // MARK: - Snapshots and templates
 
-    private func capture(_ request: Request, machine: Machine) throws -> Response {
+    private func capture(_ request: Request, machine: Machine) async throws -> Response {
         let fm = FileManager.default
         let name = machine.name
-        let history = snapshots.appendingPathComponent(name)
-        try fm.createDirectory(at: history, withIntermediateDirectories: true)
+        let history = history(name)
+        if !fm.fileExists(atPath: history.path) {
+            try fm.createDirectory(at: history, withIntermediateDirectories: placements[name] == nil, attributes: [.posixPermissions: 0o700])
+        }
         if request.command == .snapshotList { return try catalog(history) }
         guard let label = request.source, Self.validName(label) else { throw Failure("Invalid template or snapshot name.") }
         let template = request.command == .templateCreate
@@ -461,13 +495,20 @@ extension Manager {
             return Response(message: "Removed snapshot \(label).")
         }
         guard live[name] == nil else { throw Failure("Shut down \(name) before capturing or restoring it.") }
-        let staged = root.appendingPathComponent(".capture-\(UUID())")
+        let staged = (template ? root : placements[name]?.directory ?? root).appendingPathComponent(".capture-\(UUID())")
         defer { try? fm.removeItem(at: staged) }
         if request.command == .snapshotRestore {
             guard request.force else { throw Failure("Restore replaces the current disk. Confirm with --yes.") }
+            if placements[name] != nil { try GuestStorage.validateFiles(target) }
             let restored = try readRecord(target)
             guard restored.name == name, restored.instanceID == machine.instanceID, restored.mac == machine.mac else {
                 throw Failure("Snapshot belongs to another VM.")
+            }
+            if let entry = placements[name] {
+                guard restored.subnet == machine.subnet, restored.guest == machine.guest,
+                      try GuestStorage.validate(restored, folder: target) == entry.macIdentifier else {
+                    throw Failure("Snapshot identity mismatch.")
+                }
             }
             try Disks.clone(target, to: staged)
             _ = try Disks.attachment(staged, count: restored.layers ?? 0)
@@ -479,12 +520,18 @@ extension Manager {
             return Response(message: "Restored \(name) from \(label).")
         }
         guard !fm.fileExists(atPath: target.path) else { throw Failure("That name is already in use.") }
-        try Disks.clone(folder(name), to: staged)
+        if template && placements[name] != nil {
+            try await GuestStorage.copy(folder(name), to: staged)
+            try GuestStorage.validateFiles(staged)
+            _ = try Disks.inspect(staged, count: machine.layers ?? 0)
+        } else {
+            try Disks.clone(folder(name), to: staged)
+        }
         try fm.moveItem(at: staged, to: target)
         return Response(message: "Created \(template ? "template" : "snapshot") \(label).")
     }
 
-    private func instantiate(_ request: Request, source: String, image: FileHandle?) throws -> Response {
+    private func instantiate(_ request: Request, source: String, image: FileHandle?, parent: URL, mount: LibraryLocation?) async throws -> Response {
         guard Self.validName(source), image == nil, request.disk == nil else {
             throw Failure("Use a valid template name without an image or disk size.")
         }
@@ -494,9 +541,16 @@ extension Manager {
         guard base.firstBoot || request.account == nil else {
             throw Failure("A provisioned template inherits its existing account.")
         }
-        let stage = machines.appendingPathComponent(".branch-\(UUID())")
+        let stage = parent.appendingPathComponent(".branch-\(UUID())")
         defer { try? FileManager.default.removeItem(at: stage) }
-        try Disks.clone(template, to: stage)
+        if mount != nil {
+            installing = base.guest
+            defer { installing = nil }
+            try await GuestStorage.copy(template, to: stage)
+            try GuestStorage.validateFiles(stage)
+        } else {
+            try Disks.clone(template, to: stage)
+        }
         let count = base.layers ?? 0
         try Disks.branch(stage, count: count)
         let hardware = Hardware(folder: stage)
@@ -515,8 +569,7 @@ extension Manager {
                             templateInstanceID: base.firstBoot ? nil : base.instanceID, instanceID: UUID())
         _ = try makeGuest(hardware, child)
         try save(child, to: stage)
-        try FileManager.default.moveItem(at: stage, to: folder(child.name))
-        records[child.name] = child
+        try publish(child, stage: stage, mount: mount)
         let hint = child.guest == .macos && !child.firstBoot
             ? " This copy inherits credentials and SSH host keys. On a trusted network, run spook provision \(child.name) --rotate-host-keys after boot." : ""
         return Response(message: "Created \(child.name) from \(source)." + hint)
@@ -528,10 +581,15 @@ extension Manager {
 extension Manager {
     private func storageReport(_ request: Request) throws -> Response {
         if request.command == .diskUsage {
-            let items = try [machines, templates, snapshots, images, volumes].map {
+            var items = try [machines, templates, snapshots, images, volumes].map {
                 try LibraryStorage.measure(URL(fileURLWithPath: $0.path, isDirectory: true))
             }
-            return Response(message: "Shared APFS blocks can be counted more than once. Allocated size is not reclaimable space.",
+            for (name, entry) in placements.sorted(by: { $0.key < $1.key }) {
+                guard (try? current(entry)) != nil, let item = try? LibraryStorage.measure(entry.directory) else { continue }
+                items.append(StorageItem(name: "storage/\(name)", logicalBytes: item.logicalBytes, allocatedBytes: item.allocatedBytes))
+            }
+            let note = placements.isEmpty ? "" : " Only accessible dedicated volumes are listed. Free space refers to the host library."
+            return Response(message: "Shared APFS blocks can be counted more than once. Allocated size is not reclaimable space." + note,
                             files: items, volumeFree: try LibraryStorage.available(root))
         }
         let cached = try LibraryStorage.images(images)
@@ -559,7 +617,7 @@ extension Manager {
             throw Failure("Storage selection requires an empty, idle library. Existing guests are never moved.")
         }
         let fm = FileManager.default
-        for directory in [images, templates, machines, snapshots] {
+        for directory in [images, templates, machines, snapshots, volumes] {
             guard try fm.contentsOfDirectory(atPath: directory.path).isEmpty else {
                 throw Failure("Current storage contains files. Refusing to hide existing data.")
             }
@@ -597,7 +655,7 @@ extension Manager {
         guard operatorID == geteuid(), path == resolved, path != "/",
               attributes[.type] as? FileAttributeType == .typeDirectory,
               (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == operatorID,
-              ![root,home].contains(where: {
+              !([root, home] + placements.values.map(\.directory)).contains(where: {
                   let base = $0.resolvingSymlinksInPath().path
                   return path == base || path.hasPrefix(base + "/") || base.hasPrefix(path + "/")
               }) else {
@@ -645,5 +703,198 @@ extension Manager {
         try Disks.create(stage, size: bytes)
         try fm.moveItem(at: stage, to: volumes.appendingPathComponent(name + ".asif"))
         return Response(message: "Created unformatted volume \(name).")
+    }
+}
+
+// MARK: - Dedicated guest volumes
+
+extension Manager {
+    private var registry: URL { home.appendingPathComponent("placements.json") }
+
+    private func persist(_ name: String, _ placement: GuestStorage?) throws {
+        var next = placements
+        next[name] = placement
+        try JSONEncoder().encode(next).write(to: registry, options: .atomic)
+        placements = next
+    }
+
+    private func checkMount(_ mount: LibraryLocation) throws {
+        guard try resolveMount(mount.url.path).volume == mount.volume else {
+            throw Failure("The registered APFS volume has changed.")
+        }
+    }
+
+    private func destination(_ request: Request) throws -> LibraryLocation {
+        guard let path = request.storageMount else { throw Failure("Specify --storage /Volumes/NAME.") }
+        let mount = try resolveMount(path)
+        guard !placements.values.contains(where: { $0.mount.volume == mount.volume || $0.mount.url.path == mount.url.path }),
+              try root.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString != mount.volume,
+              try home.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString != mount.volume else {
+            throw Failure("Use a separate APFS volume for each guest, distinct from the host library.")
+        }
+        return mount
+    }
+
+    private func history(_ name: String) -> URL {
+        placements[name]?.history ?? snapshots.appendingPathComponent(name)
+    }
+
+    private func current(_ entry: GuestStorage) throws -> Machine {
+        try checkMount(entry.mount)
+        try GuestStorage.privateDirectory(entry.directory, on: entry.mount)
+        try GuestStorage.validateFiles(entry.folder)
+        let record = try readRecord(entry.folder)
+        guard record.name == entry.machine.name, record.instanceID == entry.machine.instanceID,
+              record.mac == entry.machine.mac, record.subnet == entry.machine.subnet,
+              record.guest == entry.machine.guest, record.ephemeral != true,
+              try platformID(record, at: entry.folder) == entry.macIdentifier else {
+            throw Failure("Guest identity changed. Check the mounted volume.")
+        }
+        if FileManager.default.fileExists(atPath: entry.history.path) {
+            try GuestStorage.privateDirectory(entry.history, on: entry.mount)
+        }
+        return record
+    }
+
+    private func platformID(_ machine: Machine, at folder: URL) throws -> Data? {
+        guard machine.guest == .macos else { return nil }
+        return try Data(contentsOf: Hardware(folder: folder).identifier)
+    }
+
+    private func publish(_ record: Machine, stage: URL, mount: LibraryLocation?) throws {
+        if let mount {
+            try checkMount(mount)
+            let entry = GuestStorage(mount: mount, machine: record, macIdentifier: try platformID(record, at: stage))
+            try FileManager.default.moveItem(at: stage, to: entry.folder)
+            // A failed registry write leaves a complete, attachable guest on disk.
+            try persist(record.name, entry)
+        } else {
+            try FileManager.default.moveItem(at: stage, to: folder(record.name))
+        }
+        records[record.name] = record
+    }
+
+    private func validateHistory(_ directory: URL, record: Machine, id: Data?) throws {
+        if FileManager.default.fileExists(atPath: directory.path) {
+            for label in try FileManager.default.contentsOfDirectory(atPath: directory.path) {
+                guard Self.validName(label) else { throw Failure("Unexpected snapshot entry.") }
+                let snap = directory.appendingPathComponent(label)
+                try GuestStorage.validateFiles(snap)
+                let saved = try readRecord(snap)
+                guard saved.name == record.name, saved.instanceID == record.instanceID, saved.mac == record.mac,
+                      saved.subnet == record.subnet, saved.guest == record.guest,
+                      try GuestStorage.validate(saved, folder: snap) == id else { throw Failure("Snapshot identity mismatch.") }
+            }
+        }
+    }
+
+    private func attach(_ request: Request) throws -> Response {
+        let name = request.name
+        guard records[name] == nil, installing == nil else { throw Failure("Name in use or installation in progress.") }
+        let mount = try destination(request)
+        let dir = mount.url.appendingPathComponent("Spooktacular", isDirectory: true)
+        try GuestStorage.privateDirectory(dir, on: mount)
+        let path = dir.appendingPathComponent("machine", isDirectory: true)
+        try GuestStorage.validateFiles(path)
+        let record = try readRecord(path)
+        guard record.name == name else { throw Failure("The stored VM name does not match \(name).") }
+        try checkResources(record.cpus, record.memory)
+        let id = try GuestStorage.validate(record, folder: path)
+        let entry = GuestStorage(mount: mount, machine: record, macIdentifier: id)
+        _ = try current(entry)
+        try validateHistory(entry.history, record: record, id: id)
+        for other in records.values {
+            guard other.instanceID != record.instanceID, other.mac.lowercased() != record.mac.lowercased(),
+                  other.subnet != record.subnet else { throw Failure("VM identity, MAC or subnet already registered.") }
+            if let id, other.guest == .macos {
+                let otherID = try placements[other.name]?.macIdentifier ?? platformID(other, at: folder(other.name))
+                guard id != otherID else { throw Failure("Virtual Mac identity already registered.") }
+            }
+        }
+        let parts = record.subnet.split(separator: ".")
+        guard parts.count == 3, ["192.168", "172.30", "10.231"].contains(parts.prefix(2).joined(separator: ".")),
+              let index = Int(parts[2]), (64...254).contains(index), String(index) == parts[2],
+              record.subnet == parts.joined(separator: "."),
+              !(try routes()).contains(where: { $0.intersects(record.subnet) }) else { throw Failure("Invalid or conflicting subnet.") }
+        if request.dryRun == true { return Response(message: "Would attach \(name).") }
+        try persist(name, entry)
+        records[name] = record
+        return Response(message: "Attached \(name) from \(mount.url.path).")
+    }
+
+    private func detach(_ request: Request) throws -> Response {
+        let name = request.name
+        guard placements[name] != nil, live[name] == nil else { throw Failure("Select a stopped VM on a dedicated volume.") }
+        if request.dryRun == true { return Response(message: "Would detach \(name).") }
+        guard request.force else { throw Failure("Confirm with --yes.") }
+        try persist(name, nil)
+        records[name] = nil
+        errors[name] = nil
+        return Response(message: "Detached \(name). Files and mount unchanged.")
+    }
+}
+
+extension Manager {
+    private func move(_ request: Request, record: Machine) async throws -> Response {
+        let name = record.name
+        let fm = FileManager.default
+        guard placements[name] == nil, live[name] == nil, installing == nil, record.ephemeral != true else {
+            throw Failure("Move requires a stopped persistent library VM and an idle installer.")
+        }
+        let mount = try destination(request)
+        let preview = request.dryRun == true
+        guard preview || request.force else { throw Failure("Confirm with --yes.") }
+        let source = folder(name)
+        let oldHistory = history(name)
+        let id = try GuestStorage.validate(record, folder: source)
+        try validateHistory(oldHistory, record: record, id: id)
+        let entry = GuestStorage(mount: mount, machine: record, macIdentifier: id)
+        _ = try GuestStorage.prepare(mount, preview: preview)
+        if preview { return Response(message: "Would move \(name) to \(mount.url.path).") }
+        installing = record.guest
+        defer { installing = nil }
+        let stage = entry.directory.appendingPathComponent(".copy-\(UUID())")
+        defer { try? fm.removeItem(at: stage) }
+        try await GuestStorage.copy(source, to: stage)
+        try checkMount(mount)
+        guard try GuestStorage.validate(record, folder: stage) == id else { throw Failure("Copied identity mismatch.") }
+        let hasHistory = fm.fileExists(atPath: oldHistory.path)
+        let stagedHistory = entry.directory.appendingPathComponent(".history-\(UUID())")
+        defer { try? fm.removeItem(at: stagedHistory) }
+        var copiedHistory = false
+        var committed = false
+        defer {
+            if !committed && copiedHistory { try? fm.removeItem(at: entry.history) }
+        }
+        if hasHistory {
+            try await GuestStorage.copy(oldHistory, to: stagedHistory)
+            try checkMount(mount)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stagedHistory.path)
+            try validateHistory(stagedHistory, record: record, id: id)
+            try fm.moveItem(at: stagedHistory, to: entry.history)
+            copiedHistory = true
+        }
+        try checkMount(mount)
+        try fm.moveItem(at: stage, to: entry.folder)
+        // Keep the old data until both registration and the same-volume rename succeed.
+        let backup = machines.appendingPathComponent(".moved-\(name)-\(UUID())")
+        let past = snapshots.appendingPathComponent(backup.lastPathComponent)
+        do {
+            try fm.moveItem(at: source, to: backup)
+            do {
+                if hasHistory { try fm.moveItem(at: oldHistory, to: past) }
+                try persist(name, entry)
+            } catch {
+                if hasHistory { try? fm.moveItem(at: past, to: oldHistory) }
+                try fm.moveItem(at: backup, to: source)
+                throw error
+            }
+        } catch {
+            try? fm.moveItem(at: entry.folder, to: stage)
+            throw error
+        }
+        committed = true
+        return Response(message: "Moved \(name) to \(mount.url.path). Retained original at \(backup.path)" +
+                        (hasHistory ? " and \(past.path)" : "") + ". Verify the guest before removing the backup.")
     }
 }

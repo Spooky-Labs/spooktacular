@@ -29,6 +29,7 @@ extension CLI {
         if dryRun { return try result("Would restart " + name) }
         if viaSSH && noInput && !sudoStdin { throw Failure("Use --ssh --password-stdin for unattended guest shutdown.") }
         let status = try inspect(name)
+        guard status.state != "unavailable" else { throw Failure(status.lastError ?? "VM storage is unavailable.") }
         if wait && status.machine.account?.remoteLogin == false { throw Failure("Remote Login is disabled.") }
         guard firstKeys.isEmpty || (status.machine.firstBoot && status.machine.account?.remoteLogin != false) else {
             throw Failure("run --ssh-key requires first macOS boot with Remote Login. Use spook provision for a running Mac.")

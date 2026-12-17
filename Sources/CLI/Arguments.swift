@@ -10,7 +10,7 @@ struct Spook: AsyncParsableCommand {
         discussion: "Start with spook create dev, then spook run dev --wait. See man spook for examples.",
         version: "spook \(spookVersion) · Spooky Labs",
         subcommands: [
-            Info.self, Environment.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
+            Info.self, Environment.self, Storage.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
             Template.self, Snapshot.self, Account.self, Config.self, System.self,
             Create.self, Run.self, Restart.self, Wait.self, Provision.self,
             Ps.self, Top.self, Stats.self, Inspect.self, Ip.self,
@@ -52,6 +52,45 @@ extension Spook {
         /// Parser settings and help for the `doctor` command.
         static let configuration = CommandConfiguration(
             commandName: "doctor", abstract: "Diagnose the host, service, entitlements and storage.")
+    }
+
+    /// Manage VM directories on dedicated APFS volumes.
+    struct Storage: ParsableCommand {
+        /// Subcommands that operate on VM registrations.
+        static let configuration = CommandConfiguration(commandName: "storage", abstract: "Manage independent VM storage on mounted APFS volumes.",
+            subcommands: [StorageAttach.self, StorageDetach.self, StorageMove.self])
+    }
+
+    /// Register a previously provisioned VM on this host.
+    struct StorageAttach: ParsableCommand {
+        /// Parser settings for registration.
+        static let configuration = CommandConfiguration(commandName: "attach", abstract: "Register an existing VM from a trusted APFS volume.")
+        /// Expected VM name on the volume.
+        @Argument var name: String
+        /// Mounted APFS volume.
+        @Option(help: "Mount point under /Volumes.", completion: .directory) var storage: String
+    }
+
+    /// Remove only the local registration of a stopped VM.
+    struct StorageDetach: ParsableCommand {
+        /// Parser settings for detaching.
+        static let configuration = CommandConfiguration(commandName: "detach", abstract: "Forget a stopped VM without deleting its files or unmounting the disk.")
+        /// VM to unregister.
+        @Argument(completion: .machines) var name: String
+        /// Confirm registration removal.
+        @Flag var yes = false
+    }
+
+    /// Transfer an existing library VM and its history to a dedicated volume.
+    struct StorageMove: ParsableCommand {
+        /// Parser settings for migration.
+        static let configuration = CommandConfiguration(commandName: "move", abstract: "Move a stopped library VM to a dedicated APFS volume.")
+        /// VM to move.
+        @Argument(completion: .machines) var name: String
+        /// Mounted APFS volume.
+        @Option(help: "Mount point under /Volumes.", completion: .directory) var storage: String
+        /// Confirm migration.
+        @Flag var yes = false
     }
 
     /// Manage the local daemon.
@@ -123,6 +162,8 @@ extension Spook {
         /// Parser settings and help for the `create` command.
         static let configuration = CommandConfiguration(
             commandName: "create", abstract: "Create a macOS VM or import an installed Linux disk.")
+        /// Optional dedicated APFS mount for this VM and its snapshots.
+        @Option(help: "Dedicated APFS mount under /Volumes.", completion: .directory) var storage: String?
         /// VM name. Optional in interactive mode.
         @Argument(help: "VM name. Optional in interactive mode.") var name: String?
         /// Choose settings in the terminal.

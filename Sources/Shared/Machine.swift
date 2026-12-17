@@ -81,6 +81,10 @@ struct Status: Codable {
     var lastError: String?
     /// The time the current boot completed on the host.
     var startedAt: Date?
+    /// Registered APFS mount, including when the disk is offline.
+    var storageMount: String?
+    /// Expected filesystem identifier of the dedicated volume.
+    var storageUUID: String?
 }
 
 /// One file in a validated boot chain or an independent data disk.

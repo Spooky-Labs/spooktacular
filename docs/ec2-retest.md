@@ -1,5 +1,7 @@
 # Spooktacular 0.4.5 retest on EC2 Mac
 
+For the unreleased per-VM storage commands, follow the [two-volume EC2 Mac test](ec2-storage.md).
+
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
 ## Verify the download

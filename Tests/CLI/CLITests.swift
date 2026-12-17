@@ -161,6 +161,10 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("create dev --storage /Volumes/One", "createPlaced"),
+        ("storage attach dev --storage /Volumes/One", "storageAttach"),
+        ("storage move dev --storage /Volumes/One --yes", "storageMove"),
+        ("storage detach dev --yes", "storageDetach"),
         ("disk inspect dev", "diskInspect"), ("run dev --volume cache", "runAttached"),
         ("volume create cache --size 2G", "volumeCreate"), ("volume list", "volumeList"),
         ("volume rm cache --yes", "volumeRemove"),
@@ -189,6 +193,7 @@ struct CLITests {
         #expect(request.command.rawValue == expected)
         if command.contains("dev") { #expect(request.name == "dev") }
         if command.contains("gold") { #expect(request.source == "gold") }
+        if command.contains("--storage") { #expect(request.storageMount == "/Volumes/One") }
         #expect(request.force == (command.contains("--yes") || command.contains("--force")))
         #expect(!t.output.isEmpty)
     }
@@ -226,6 +231,24 @@ struct CLITests {
         try t.run(["create", "job", "--from", "base", "--ephemeral"])
         #expect(t.requests.last?.source == "base")
         #expect(t.requests.last?.ephemeral == true)
+    }
+
+    @Test func storageConfirmationAndPreview() throws {
+        for args in [["create", "dev", "--storage", "/dev/disk2"],
+                     ["create", "dev", "--storage", "/Volumes/A", "--ephemeral"],
+                     ["storage", "move", "dev", "--storage", "/Volumes/A"],
+                     ["storage", "detach", "dev"]] {
+            let terminal = Terminal()
+            #expect(throws: Failure.self) { try terminal.run(args) }
+            #expect(terminal.requests.isEmpty)
+        }
+        for action in ["attach", "move", "detach"] {
+            let terminal = Terminal()
+            let options = action == "detach" ? [] : ["--storage", "/Volumes/A"]
+            try terminal.run(["--dry-run", "storage", action, "dev"] + options)
+            #expect(terminal.requests.last?.dryRun == true)
+            #expect(terminal.requests.last?.force == false)
+        }
     }
 
     @Test(arguments: ["--image", "--ipsw"])

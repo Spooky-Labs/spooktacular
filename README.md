@@ -238,6 +238,10 @@ spook ssh worker
 
 <a id="architecture"></a>
 
+## 💾 Independent VM storage (unreleased)
+
+Keep each persistent guest on a separate mounted APFS volume with `spook create dev --storage /Volumes/Dev`. On EC2 Mac, this lets you back up one stopped guest while the other keeps working. The [two-volume test guide](docs/ec2-storage.md) covers EBS preparation, moving an existing VM and restoring a guest on a compatible Mac. Both the CLI and service need this build.
+
 ## 🧭 How it works
 
 On each host, `spook` sends local XPC requests to `spookd`, a non-root service managed by launchd. The two processes verify each other’s code signatures. The service checks the operator’s user ID and keeps VMs running through Apple’s Virtualization framework. Guest commands and file transfers use OpenSSH directly from the host.

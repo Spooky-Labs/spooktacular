@@ -30,3 +30,11 @@ spook network list
 A clone gets a new machine identity, MAC, and subnet. A provisioned disk may already contain accounts, credentials, and SSH host keys. Use an unprovisioned template when different operators need separate identities. Removing the template later does not delete existing clones.
 
 The daemon uses ``Disks`` for APFS cloning and disk overlays. It permits up to eight overlay layers. Start from a shallower template if you reach that limit. ``LibraryLocation`` checks that a registered storage volume is still mounted before the daemon uses it.
+
+### Keep one guest on a dedicated volume
+
+Use `spook create dev --storage /Volumes/Dev` for a persistent guest on a mounted APFS volume. Check available space there with `df -h /Volumes/Dev`. Its boot disk, overlays, platform identity and snapshots travel together. Templates, named data disks, shared folders and SSH trust remain on the host. Copying between volumes can take time and consume extra space.
+
+``GuestStorage`` associates a registered guest with an expected mount point and filesystem UUID. If the mount is missing, `spook ps -a` reports the stopped guest as unavailable and reserves its network. Restore the original mount to resume. To move a stopped guest to a different host, run `spook storage detach dev --yes`, unmount and transfer its volume, then run `spook storage attach dev --storage /Volumes/Dev` on the destination. Only attach trusted volumes. Verify the host supports the original hardware model.
+
+> Warning: `spook rm dev --yes` deletes the VM and its local snapshots. Use storage detach to preserve them.
