@@ -16,6 +16,10 @@ The CLI opens the launchd Mach service and requires the daemon's signing identit
 
 ``Service/perform(_:image:reply:)`` decodes the message and hands it to ``Manager/handle(_:image:)`` on the main actor. The CLI can exit after a successful start because the daemon retains the running VM.
 
+For `spook stats --guest`, ``CLI/sendAsync(_:)`` suspends while the daemon returns a snapshot. Cancellation ends the local wait and invalidates that connection. Always check state before retrying an interrupted mutation.
+
+``GuestReading/collect(_:includeUsage:probe:)`` reads up to two running guests concurrently over OpenSSH. Only the parent updates the result array, preserving the order of the snapshot. A probe failure affects one row. A cancelled sample produces no partial report.
+
 ### 3. Build the hardware
 
 ``Hardware/makeVM(_:)`` combines platform identity, storage, and networking. Each machine has a dedicated shared-mode vmnet network with a DHCP reservation.

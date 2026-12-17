@@ -108,15 +108,15 @@ macOS can wait for confirmation. If the request times out after 120 seconds and 
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.4.4 recipe | Guest | Next step |
+| Download a v0.4.5 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -158,7 +158,7 @@ See the [environment guide](Environments/README.md) for working examples, Linux 
 | See reserved addresses and subnets | `spook network list` |
 | Pause a VM, then resume it | `spook pause dev` · `spook resume dev` |
 | Follow lifecycle events for one VM | `spook logs dev --since 10m --follow` |
-| Sample guest resource use over SSH | `spook stats --guest` |
+| Sample up to two running guests at a time over SSH | `spook stats --guest` |
 | Copy a local directory into a running guest | `spook cp ./src dev:src` |
 | Check disk usage on the host | `spook system df` |
 
@@ -296,6 +296,8 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 </details>
 
 ## 📋 Changelog
+
+[v0.4.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.5) adds [concurrent guest statistics](docs/swift-concurrency.md), cancellable service requests for async commands and field-specific recipe errors.
 
 [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4) adds GitHub build attestations, editor validation for environment recipes and a dashboard recording.
 

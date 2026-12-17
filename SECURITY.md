@@ -35,10 +35,10 @@ The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) ex
 
 CI builds include a provenance bundle starting with [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4). For another [release](https://github.com/Spooky-Labs/spooktacular/releases), change the version in both filenames and the example.
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.4.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.5.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.4.4
+version=0.4.5
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \

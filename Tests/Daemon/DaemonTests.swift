@@ -75,16 +75,8 @@ private final class Host {
 
     @discardableResult
     func call(_ request: Request, image: FileHandle? = nil) async throws -> Response {
-        // NSXPCListenerEndpoint is immutable. Create and use the actual
-        // connection exclusively on the blocking caller's dispatch queue.
-        let destination = listener.endpoint
-        // The synchronous CLI client must never block the daemon's MainActor.
-        return try await withCheckedThrowingContinuation { reply in
-            DispatchQueue.global().async {
-                let connection = NSXPCConnection(listenerEndpoint: destination)
-                reply.resume(with: Result { try exchange(request, image: image, over: connection, timeout: .now() + 10) })
-            }
-        }
+        let connection = NSXPCConnection(listenerEndpoint: listener.endpoint)
+        return try await exchangeAsync(request, image: image, over: connection, deadline: .now + .seconds(10))
     }
 
     func status(_ name: String = "dev") async throws -> Status {

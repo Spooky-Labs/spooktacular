@@ -398,8 +398,11 @@ Use
 .Fl -guest
 to sample CPU, estimated memory use, root filesystem usage and cumulative
 network bytes over SSH for each running VM.
-Sampling takes additional time and requires trusted keys and guest tools.
-Missing measurements are shown as dashes.
+Probe up to two running guests at a time with a 15-second timeout per guest.
+Results stay in inventory order.
+Each refresh waits for the previous sample to finish.
+Sampling requires trusted keys and guest tools.
+Missing measurements appear as dashes with a diagnostic for the affected VM.
 .It Cm logs Ar name Oo Fl -since Ar duration Oc Op Fl -follow
 Read the VM's lifecycle records and optionally follow new entries.
 These are service events, not guest console logs.

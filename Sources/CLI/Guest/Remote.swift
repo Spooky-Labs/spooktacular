@@ -14,6 +14,15 @@ struct RemoteResult: Codable, Sendable {
 
 /// Shared OpenSSH argument construction, quoting, and bounded subprocess execution.
 enum Remote {
+    /// How a local SSH client delivers output.
+    enum Output: Sendable {
+        /// Inherit the terminal streams.
+        case terminal
+        /// Capture standard output for JSON and preserve stderr.
+        case json
+        /// Limit counter output and keep simultaneous SSH errors off the terminal.
+        case metrics
+    }
     /// Builds batch options that require an already trusted per-VM host key and a short connection timeout.
     static func arguments(_ machine: Machine) -> [String] {
         ["-o","HostKeyAlias=\(machine.hostAlias)", "-o","BatchMode=yes",
@@ -32,22 +41,29 @@ enum Remote {
     ///   - executable: The local executable path.
     ///   - args: Arguments passed directly to the process.
     ///   - timeout: A per-process limit in seconds, or nil to wait for completion.
-    ///   - capture: Whether to capture up to 4 MiB of standard output instead of streaming it.
+    ///   - output: Terminal streams, captured JSON output, or bounded guest metrics.
     /// - Returns: The process exit code and any captured output.
     /// - Throws: A launch or capture error, or a timeout with code 124. A remote process can outlive the local timeout.
     static func run(_ machine: Machine, executable: String, args: [String],
-                    timeout: Int?, capture: Bool) async throws -> RemoteResult {
+                    timeout: Int?, output: Output) async throws -> RemoteResult {
         try await withThrowingTaskGroup(of: RemoteResult.self) { group in
             group.addTask {
+                try Task.checkCancellation()
                 let target = Subprocess.Executable.path(FilePath(executable))
                 let status: Subprocess.TerminationStatus
                 var text: String?
-                if capture {
+                switch output {
+                case .metrics:
+                    let result = try await Subprocess.run(target, arguments: .init(args),
+                        output: .string(limit: 16 * 1024), error: .discarded)
+                    status = result.terminationStatus
+                    text = result.standardOutput
+                case .json:
                     let result = try await Subprocess.run(target, arguments: .init(args),
                         output: .string(limit: 4 * 1024 * 1024), error: .currentStandardError)
                     status = result.terminationStatus
                     text = result.standardOutput
-                } else {
+                case .terminal:
                     let result = try await Subprocess.run(target, arguments: .init(args),
                         output: .currentStandardOutput, error: .currentStandardError)
                     status = result.terminationStatus
@@ -73,10 +89,10 @@ enum Remote {
     }
 
     /// Executes one prepared command over noninteractive SSH without a pseudo-terminal.
-    static func ssh(_ machine: Machine, command: String, timeout: Int?, capture: Bool) async throws -> RemoteResult {
+    static func ssh(_ machine: Machine, command: String, timeout: Int?, output: Output) async throws -> RemoteResult {
         try await run(machine, executable: "/usr/bin/ssh",
                       args: arguments(machine) + ["-T", "\(machine.user)@\(machine.ip)", command],
-                      timeout: timeout, capture: capture)
+                      timeout: timeout, output: output)
     }
 
     /// Splits a valid VM name and path at the first colon, returning nil for a local operand.
@@ -93,8 +109,8 @@ extension CLI {
     func executeRemote(_ action: Spook.Exec) async throws {
         let seconds = try action.timeout.map { Int(try settings.timeout($0)) }
         let targets: [Status]
-        if let name = action.name { targets = [try inspect(name)] }
-        else { targets = try send(Request(command: .ps)).machines.filter { $0.state == "running" } }
+        if let name = action.name { targets = [try await inspectAsync(name)] }
+        else { targets = try await sendAsync(Request(command: .ps)).machines.filter { $0.state == "running" } }
         guard !targets.isEmpty else { throw Failure("No running guests.") }
         var results = [RemoteResult]()
         for row in targets {
@@ -103,7 +119,7 @@ extension CLI {
             if action.all && !asJSON && !quiet { diagnostics?("→ \(row.machine.name)") }
             do {
                 results.append(try await Remote.ssh(row.machine, command: Remote.shell(action.command),
-                                                    timeout: seconds, capture: asJSON))
+                                                    timeout: seconds, output: asJSON ? .json : .terminal))
             } catch let error as Failure where action.all {
                 diagnostics?(error.localizedDescription)
                 results.append(RemoteResult(machine: row.machine.name, exitCode: error.code, stdout: nil))
@@ -124,7 +140,7 @@ extension CLI {
             throw Failure("Use one VM:path and one local path.", code: 2)
         }
         let seconds = try settings.timeout(action.timeout)
-        let row = try inspect(endpoint.name)
+        let row = try await inspectAsync(endpoint.name)
         guard row.state == "running" else { throw Failure("Start \(endpoint.name) first.") }
         let m = row.machine
         let local = URL(fileURLWithPath: from == nil ? action.source : action.destination).path
@@ -132,7 +148,7 @@ extension CLI {
         let paths = from == nil ? [local, remote] : [remote, local]
         if dryRun { return try result("Would copy \(action.source) to \(action.destination).") }
         let transfer = try await Remote.run(m, executable: "/usr/bin/scp",
-            args: Remote.arguments(m) + ["-r","--"] + paths, timeout: Int(seconds), capture: asJSON)
+            args: Remote.arguments(m) + ["-r","--"] + paths, timeout: Int(seconds), output: asJSON ? .json : .terminal)
         guard transfer.exitCode == 0 else { throw Failure("Copy failed. Check trusted SSH keys and both paths.", code: transfer.exitCode) }
         try result("Copy complete.")
     }

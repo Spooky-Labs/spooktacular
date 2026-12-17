@@ -132,7 +132,7 @@ extension CLI {
     func watch(interval: Double, all: Bool) async throws {
         for await _ in ticks(every: interval) {
             if colors.stdoutTTY && !asJSON && colors.environment["TERM"] != "dumb" { output("\u{1b}[H\u{1b}[2J") }
-            try listMachines(network: false, all: all)
+            try renderMachines(await sendAsync(Request(command: .ps)).machines, network: false, all: all)
             fflush(stdout)
         }
     }
@@ -153,7 +153,7 @@ extension CLI {
         var seen = Set<UUID>()
         let format = ISO8601DateFormatter()
         for await _ in ticks(every: 1) {
-            guard let events = try send(Request(command: .events)).events else { throw Failure("Update spookd to read events.") }
+            guard let events = try await sendAsync(Request(command: .events)).events else { throw Failure("Update spookd to read events.") }
             for event in events where event.date.timeIntervalSinceReferenceDate >= cutoff && (name == nil || name == event.machine) && !seen.contains(event.id) {
                 if asJSON { try json(event) }
                 else { output("\(format.string(from: event.date))  \(event.machine.isEmpty ? "host" : event.machine)  \(event.action)  \(event.outcome)") }

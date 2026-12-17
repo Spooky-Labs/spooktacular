@@ -616,7 +616,8 @@ OVERVIEW: Show host load, VM allocations and uptime.
 USAGE: spook stats [--guest] [--watch] [--interval <interval>]
 
 OPTIONS:
-  --guest                 Measure CPU, memory, network and disk inside guests over trusted SSH.
+  --guest                 Measure CPU, memory, network and disk over trusted SSH for up to two
+                          guests at a time.
   --watch                 Refresh continuously.
   --interval <interval>   Refresh interval in seconds (0.25–3600). (default: 2.0)
   --version               Show the version.

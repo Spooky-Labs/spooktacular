@@ -91,7 +91,9 @@ struct WorkflowTests {
         var lines = [String]()
         cli.output = { lines.append($0) }
         let event = VMEvent(machine:"dev", action:"run", outcome:"completed")
-        cli.transport = { _,_ in Response(machines: [Status(machine: sample(), state: "running")], events: [event]) }
+        let response = Response(machines: [Status(machine: sample(), state: "running")], events: [event])
+        cli.transport = { _,_ in response }
+        cli.asyncTransport = { _ in response }
         for words in ["logs dev --since 1h", "events --once", "stats", "top", "ps", "info"] {
             try await cli.perform(["--json"] + words.components(separatedBy:" "))
         }
@@ -186,7 +188,7 @@ struct WorkflowTests {
         var output = [String]()
         var requests = [Request]()
         cli.output = { output.append($0) }
-        cli.transport = { request,_ in
+        cli.asyncTransport = { request in
             requests.append(request)
             guard request.command == .inspect else { return Response() }
             return Response(machines: [Status(machine: sample(request.name), state: "running")])
@@ -214,7 +216,7 @@ struct WorkflowTests {
         let next = VMEvent(machine: "dev", action: "runtime", outcome: "stopped")
         var calls = 0
         cli.output = { output.append($0) }
-        cli.transport = { request,_ in
+        cli.asyncTransport = { request in
             #expect(request.command == .events)
             calls += 1
             switch calls {
@@ -255,10 +257,10 @@ struct WorkflowTests {
         #expect(Remote.shell(["echo","it's"]) == "'echo' 'it'\\''s'")
         #expect(Remote.endpoint("dev:/tmp/a b")?.path == "/tmp/a b")
         #expect(Remote.endpoint("/tmp/foo") == nil)
-        let result = try await Remote.run(sample(), executable: "/bin/sh", args: ["-c","printf okay; exit 7"],timeout: 5,capture: true)
+        let result = try await Remote.run(sample(), executable: "/bin/sh", args: ["-c","printf okay; exit 7"],timeout: 5,output: .json)
         #expect(result.stdout == "okay" && result.exitCode == 7)
         do {
-            _ = try await Remote.run(sample(), executable: "/bin/sleep", args: ["30"],timeout: 1,capture: false)
+            _ = try await Remote.run(sample(), executable: "/bin/sleep", args: ["30"],timeout: 1,output: .terminal)
             Issue.record("Missing timeout")
         } catch let error as Failure { #expect(error.code == 124) }
     }

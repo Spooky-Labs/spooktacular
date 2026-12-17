@@ -95,7 +95,7 @@ extension CLI {
     /// Displays an interactive inventory and handles selection, SSH, pause, resume, and shutdown requests.
     func dashboard(interval: Double, guest: Bool = false) async throws {
         guard interactiveScreen, !noInput, isatty(STDIN_FILENO) == 1 else {
-            return try listMachines(network: false, all: true)
+            return try renderMachines(await sendAsync(Request(command: .ps)).machines, network: false, all: true)
         }
         let screen = try DashboardScreen()
         defer { screen.close() }
@@ -111,7 +111,7 @@ extension CLI {
         var last = ""
         while !Task.isCancelled {
             if refresh <= .now {
-                rows = try send(Request(command: .ps)).machines
+                rows = try await sendAsync(Request(command: .ps)).machines
                 refresh = .now.advanced(by: .seconds(interval))
             }
             var index = rows.firstIndex(where: { $0.machine.name == selected }) ?? 0
@@ -148,7 +148,7 @@ extension CLI {
             notice = ""
             do {
                 if confirmed {
-                    notice = try send(Request(command: .stop, name: name)).message
+                    notice = try await sendAsync(Request(command: .stop, name: name)).message
                     refresh = .now
                 } else {
                     switch key {
@@ -163,7 +163,7 @@ extension CLI {
                         return
                     case 112,80:
                         guard ["running","paused"].contains(row.state) else { notice = "Select a running or paused guest."; continue }
-                        notice = try send(Request(command: row.state == "paused" ? .resume : .pause, name: name)).message
+                        notice = try await sendAsync(Request(command: row.state == "paused" ? .resume : .pause, name: name)).message
                         refresh = .now
                     case 115,83:
                         confirmation = name
