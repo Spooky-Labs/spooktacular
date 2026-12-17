@@ -12,6 +12,8 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``perform(_:)``
 - ``send(_:image:)``
 - ``inspect(_:)``
+- ``sendAsync(_:)``
+- ``inspectAsync(_:)``
 
 ### Manage machines
 

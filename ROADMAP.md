@@ -13,12 +13,13 @@ Focus on safe single-host operation, reliable guest provisioning, bounded concur
 - [x] Add timed remote commands, batch execution, file transfers, cached-image cleanup and APFS accounting.
 - [x] Generate the command reference and completions from the parser and check the manual against the built binary.
 
-## Concurrent guest operations · proposed
+## Concurrent guest operations
 
 Follow the [Swift concurrency plan](docs/swift-concurrency.md) for Apple guidance, the migration sequence and acceptance checks.
 
 - [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
-- [ ] Replace blocking waits on async paths and sample guest statistics with bounded task groups.
+- [x] Suspend asynchronous commands during XPC requests and collect guest statistics with a bounded task group.
+- [ ] Migrate SSH greeting and lifecycle polling to suspending waits.
 - [ ] Add authenticated readiness and opt-in parallel batch execution while keeping existing scripts sequential.
 - [x] Report host MTU as context and check guest HTTPS against each recipe’s download endpoint.
 

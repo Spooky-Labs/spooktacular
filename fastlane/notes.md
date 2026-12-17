@@ -1,15 +1,15 @@
-## Spooktacular 0.4.4 for Apple Silicon
+## Spooktacular 0.4.5 for Apple Silicon
 
-- The tagged build adds GitHub attestations for the final ZIP, installer and three downloadable environment recipes.
-- [Validate a recipe in your editor](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.4/Environments/README.md#validate-in-an-editor) without changing its JSON.
-- [Watch the dashboard](https://spooktacular.io/#dashboard) with sample VMs and explore the [agent documentation index](https://spooktacular.io/llms.txt).
+- `spook stats --guest` reads two running guests at a time, keeps inventory order and reports unavailable measurements separately. Watch mode finishes one sample before starting another.
+- The dashboard, watches, event and log streams, and noninteractive exec and file transfer paths suspend while waiting for the daemon. A cancelled local wait can leave a remote operation running. Check state before retrying.
+- Recipe errors name invalid fields and command indices. The manual explains zero-based indices. Signed-out release verification uses the attached bundle.
 
 ### Verify a CI-built download
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.4.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.5.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.4.4
+version=0.4.5
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -21,11 +21,11 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
 
 The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
-[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.4/docs/ec2-retest.md)
+[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.5/docs/ec2-retest.md)
 
 ### Install on a clean Mac
 
-Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.4/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
+Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.5/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
@@ -41,4 +41,4 @@ man spook
 
 **Existing ZIP installations** have no automatic migration path. Keep your current installation in place and back up stopped guests before changing installation methods. The package refuses to overwrite a manual installation.
 
-[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.4/docs/spook.1) · [Changes since v0.4.3](https://github.com/Spooky-Labs/spooktacular/compare/v0.4.3...v0.4.4)
+[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.5/docs/spook.1) · [Changes since v0.4.4](https://github.com/Spooky-Labs/spooktacular/compare/v0.4.4...v0.4.5)

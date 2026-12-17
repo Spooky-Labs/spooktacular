@@ -259,8 +259,8 @@ extension Spook {
         /// Parser settings and help for the `stats` command.
         static let configuration = CommandConfiguration(
             commandName: "stats", abstract: "Show host load, VM allocations and uptime.")
-        /// Measure CPU, memory, network and disk inside guests over trusted SSH.
-        @Flag(help: "Measure CPU, memory, network and disk inside guests over trusted SSH.") var guest = false
+        /// Measure CPU, memory, network and disk over trusted SSH for up to two guests at a time.
+        @Flag(help: "Measure CPU, memory, network and disk over trusted SSH for up to two guests at a time.") var guest = false
         /// Refresh continuously.
         @Flag(help: "Refresh continuously.") var watch = false
         /// Refresh interval in seconds (0.25–3600).

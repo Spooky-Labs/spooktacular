@@ -1,6 +1,6 @@
 # Concurrent guest operations
 
-Start with a single read-only path, `spook stats --guest`. Suspend during the inventory request, then collect up to two independent SSH readings at a time. Keep the current OpenSSH client, the XPC wire format and the daemon's isolation. All flags and runtime changes below are proposals. The v0.4.4 EC2 Mac results are the sequential baseline.
+In v0.4.5, asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. The daemon, wire format and OpenSSH trust policy are unchanged. Authenticated readiness and parallel batch execution remain proposals.
 
 ## What users should notice
 
@@ -29,9 +29,9 @@ Apple requires VM operations on the VM's designated queue. Keep Virtualization o
 
 [Virtualization queue contract](https://developer.apple.com/documentation/virtualization/vzvirtualmachine/queue) · [Swift 6 data race safety](https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/enabledataracesafety/) · [Swift concurrency and actor isolation](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/)
 
-### 2. Replace blocking waits on asynchronous paths
+### 2. Cancellable service requests in v0.4.5
 
-First add an async inventory request for `stats` alongside the existing synchronous transport. [XPCClient.swift](../Sources/CLI/XPCClient.swift) currently blocks on a semaphore. Keep synchronous callers working during migration. Never block a cooperative worker to wait for the new transport.
+[XPCClient.swift](../Sources/CLI/XPCClient.swift) shares connection setup and response decoding between the synchronous client and the async transport. Stats, the dashboard, watches, journal reads, batch execution and file transfers use the latter. Synchronous commands retain the blocking client.
 
 1. Create a single-use connection with the same signing requirement and response validation. Carry the existing timeout into a monotonic deadline. Keep the connection alive until the request finishes.
 2. Bridge the proxy with `withCheckedThrowingContinuation` and wrap the operation in `withTaskCancellationHandler`. XPC delivers either a reply or a proxy error for a request with a reply handler. Cancellation, connection interruption, invalidation and the deadline can still race that callback.
@@ -40,50 +40,20 @@ First add an async inventory request for `stats` alongside the existing synchron
 
 [Apple's XPC proxy contract](https://developer.apple.com/documentation/foundation/nsxpcproxycreating/remoteobjectproxywitherrorhandler(_:)) · [Cancellation handlers and locks](https://developer.apple.com/documentation/swift/withtaskcancellationhandler(operation:oncancel:isolation:))
 
-Migrate readiness and provisioning separately once inventory cancellation works.
+Remaining work for readiness and provisioning
 
 - Evaluate Network.framework’s asynchronous `NetworkConnection` for TCP greetings. Preserve the existing fragmented-banner parser, size limits and VM identity checks. Use a `ContinuousClock` deadline and suspending sleeps for SSH retries and [shutdown polling](../Sources/CLI/Commands/Lifecycle.swift).
 - Review synchronous process waits in provisioning and the registry before calling them from concurrent tasks. Use Swift Subprocess for noninteractive operations where it preserves file descriptors, secret handling and teardown. Keep passwords out of arguments and logs. Do not use detached tasks to hide blocking waits.
 
 [Apple on forward progress](https://developer.apple.com/videos/play/wwdc2021/10254/) · [Checked continuations](https://developer.apple.com/documentation/swift/checkedcontinuation) · [Networking API choices](https://developer.apple.com/documentation/technotes/tn3151-choosing-the-right-networking-api) · [ContinuousClock](https://developer.apple.com/documentation/swift/continuousclock)
 
-### 3. Prove bounded concurrency with guest statistics
+### 3. Bounded guest statistics in v0.4.5
 
-[Stats.swift](../Sources/CLI/Commands/Stats.swift) currently awaits each reading in a loop. The macOS probe itself takes two CPU samples one second apart. Benchmark before changing SSH transports.
+[GuestReading.collect](../Sources/CLI/Commands/Stats.swift) starts from one inventory snapshot. Stopped and paused guests retain their rows. The first two running guests can start immediately. Before admitting each additional probe, the parent awaits one result, then uses `addTaskUnlessCancelled`. The limit applies per CLI invocation.
 
-1. Take one inventory snapshot. Preserve rows for stopped or paused guests and probe only running guests.
-2. Use a task group with an initial limit of two active probes per invocation. Start one more when a result arrives. Use `addTaskUnlessCancelled` and check cancellation before launching SSH. This limit is tunable independently of macOS guest capacity.
-3. Each child returns its original index and a reading or guest-specific error. Only the parent assembles the ordered sample and renders output. Keep the 15-second per-guest deadline. A failed probe must leave other readings intact.
-4. Finish or cancel the current sample before starting another. Drop stale dashboard results when the selection changes. Preserve every lifecycle event even when display updates are coalesced.
+Each probe has a 15-second deadline. [Remote](../Sources/CLI/Guest/Remote.swift) limits captured metrics to 16 KiB and suppresses raw SSH stderr so concurrent errors cannot interleave. A failed guest gets a sanitized diagnostic. Only the parent writes indexed readings and renders the sample. Watch mode requests its next tick after rendering. On cancellation, the group stops admitting work and drains the children.
 
-**Scheduling example for the first implementation.** Pass the distinct indices of running guests. The closure captures an immutable snapshot and returns a reading or an unavailable result for ordinary guest failures. Check parent cancellation in the error path and propagate it. Preserve the existing sanitized message and collect stderr per guest before enabling overlapping probes. The current subprocess inherits stderr, so simply parallelizing the loop could interleave diagnostics.
-
-```swift
-func collect<Reading: Sendable>(
-    indices: [Int],
-    probe: @escaping @Sendable (Int) async throws -> Reading
-) async throws -> [Int: Reading] {
-    try await withThrowingTaskGroup(of: (Int, Reading).self) { group in
-        var results = [Int: Reading]()
-        for (position, index) in indices.enumerated() {
-            if position >= 2, let (finished, reading) = try await group.next() {
-                results[finished] = reading
-            }
-            guard group.addTaskUnlessCancelled(operation: {
-                try Task.checkCancellation()
-                return (index, try await probe(index))
-            }) else { throw CancellationError() }
-        }
-        for try await (finished, reading) in group {
-            results[finished] = reading
-        }
-        try Task.checkCancellation()
-        return results
-    }
-}
-```
-
-Render by walking the original inventory and looking up each index. Do not iterate the results dictionary for display. Use this same operation for one-shot and watch modes. Keep the existing pull-based tick loop so a slow sample cannot overlap the next one. Task cancellation is cooperative. Test local SSH teardown independently of the task group, including timeout and Ctrl-C. A deadline cannot guarantee the remote process stopped.
+[Swift tests](../Tests/CLI/ConcurrencyTests.swift) exercise cancellation, disconnection, deadlines, out-of-order completion and partial failures with simulated guests. [EC2 retest instructions](ec2-retest.md#concurrent-guest-statistics) cover live SSH, cancellation and timing. A local timeout cannot establish whether remote work stopped.
 
 [Apple’s bounded task group example](https://developer.apple.com/videos/play/wwdc2023/10170/) · [TaskGroup scheduling and cancellation](https://developer.apple.com/documentation/swift/taskgroup)
 

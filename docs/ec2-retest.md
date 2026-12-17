@@ -1,4 +1,4 @@
-# Spooktacular 0.4.4 retest on EC2 Mac
+# Spooktacular 0.4.5 retest on EC2 Mac
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
@@ -20,7 +20,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.4.4. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.4.5. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## EC2 networking
 
@@ -79,9 +79,15 @@ spook ps -a
 
 All three fingerprints should differ. Both ephemeral guests should disappear after shutdown. Stop on any unexpected identity change. Keep host-key verification enabled.
 
+## Concurrent guest statistics
+
+On a disposable host with two running test guests and trusted key login, record `spook ps -a --json`, then run `spook stats --guest --json`. Check names and order against the inventory and compare each guest’s counters with a single-guest run. Confirm no more than two simultaneous probe clients for this invocation. A stopped or paused guest keeps its row without a probe.
+
+Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and check for exit 130 and no remaining local probe processes. Repeat with one guest that lacks a trusted login. Expect a diagnostic on that row, a healthy reading for the other guest and no SSH prompt. Keep host-key checks enabled. Record sampling times and compare with v0.4.4 on the same host before drawing performance conclusions.
+
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.4.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.5). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

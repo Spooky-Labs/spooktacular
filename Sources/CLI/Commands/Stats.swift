@@ -1,7 +1,7 @@
 import Foundation
 
 /// Guest-side measurements collected over authenticated SSH.
-struct Usage: Codable {
+struct Usage: Codable, Sendable {
     /// Combined CPU utilization on a scale from zero to 100.
     let cpuPercent: Double
     /// Guest memory in use, in bytes.
@@ -30,7 +30,7 @@ struct Usage: Codable {
 
     /// Runs the read-only guest probe with a 15-second deadline.
     static func read(_ machine: Machine) async throws -> Usage {
-        let result = try await Remote.ssh(machine, command: probe, timeout: 15, capture: true)
+        let result = try await Remote.ssh(machine, command: probe, timeout: 15, output: .metrics)
         guard result.exitCode == 0 else { throw Failure("SSH or guest probe failed.") }
         return try Usage(line: result.stdout ?? "")
     }
@@ -59,7 +59,7 @@ struct Usage: Codable {
 }
 
 /// The allocation and optional live counters for one guest.
-struct GuestReading: Codable {
+struct GuestReading: Codable, Sendable {
     /// The guest name.
     let name: String
     /// The lifecycle state at sampling time.
@@ -74,6 +74,46 @@ struct GuestReading: Codable {
     var usage: Usage?
     /// The guest-specific sampling failure, if any.
     var error: String?
+
+    /// Samples up to two running guests at a time, returning all rows in inventory order.
+    ///
+    /// Only the parent mutates the snapshot. A guest failure is local to its row,
+    /// while cancellation discards the unfinished snapshot and stops new probes.
+    static func collect(_ rows: [Status], includeUsage: Bool,
+                        probe: @escaping @Sendable (Machine) async throws -> Usage = Usage.read) async throws -> [Self] {
+        try Task.checkCancellation()
+        var readings = rows.map { row in
+            Self(name: row.machine.name, state: row.state, virtualCPUs: row.machine.cpus,
+                 assignedBytes: row.machine.memory, uptimeSeconds: row.uptime)
+        }
+        guard includeUsage else { return readings }
+        try await withThrowingTaskGroup(of: (Int, Self).self) { group in
+            let running = rows.indices.filter { rows[$0].state == "running" }
+            for (position, index) in running.enumerated() {
+                if position >= 2, let (finished, reading) = try await group.next() {
+                    readings[finished] = reading
+                }
+                let machine = rows[index].machine
+                let initial = readings[index]
+                guard group.addTaskUnlessCancelled(operation: {
+                    try Task.checkCancellation()
+                    var reading = initial
+                    do {
+                        reading.usage = try await probe(machine)
+                    } catch {
+                        try Task.checkCancellation()
+                        reading.error = "Metrics unavailable. Check trusted SSH login and guest tools."
+                    }
+                    return (index, reading)
+                }) else { throw CancellationError() }
+            }
+            for try await (finished, reading) in group {
+                readings[finished] = reading
+            }
+        }
+        try Task.checkCancellation()
+        return readings
+    }
 }
 
 /// One host and guest statistics snapshot.
@@ -94,25 +134,11 @@ extension CLI {
     /// Reports allocations and host load, optionally collecting per-guest usage over SSH.
     func stats(_ options: Spook.Stats) async throws {
         for await _ in ticks(every: options.interval) {
-            let rows = try send(Request(command: .ps)).machines
+            let rows = try await sendAsync(Request(command: .ps)).machines
             let host = ProcessInfo.processInfo
             var load = 0.0
             let average = getloadavg(&load, 1) == 1 ? load : nil
-            var guests: [GuestReading] = []
-            for row in rows {
-                let machine = row.machine
-                var item = GuestReading(name: machine.name, state: row.state, virtualCPUs: machine.cpus,
-                                        assignedBytes: machine.memory, uptimeSeconds: row.uptime)
-                if options.guest && row.state == "running" {
-                    do {
-                        item.usage = try await Usage.read(machine)
-                    } catch {
-                        try Task.checkCancellation()
-                        item.error = "Metrics unavailable. Check trusted SSH login and guest tools."
-                    }
-                }
-                guests.append(item)
-            }
+            let guests = try await GuestReading.collect(rows, includeUsage: options.guest)
             let sample = Sample(date: Date(), hostCPUs: host.processorCount, hostMemoryBytes: host.physicalMemory,
                                 loadAverage1m: average, guests: guests)
             if asJSON { try json(sample) }

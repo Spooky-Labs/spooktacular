@@ -26,7 +26,12 @@ extension CLI {
 
     /// Displays machine or network inventory, optionally including stopped guests.
     func listMachines(network: Bool, all: Bool) throws {
-        let rows = try send(Request(command: .ps)).machines.filter { all || $0.state != "stopped" }
+        try renderMachines(send(Request(command: .ps)).machines, network: network, all: all)
+    }
+
+    /// Renders a completed inventory using the same filters for snapshots and watches.
+    func renderMachines(_ machines: [Status], network: Bool, all: Bool) throws {
+        let rows = machines.filter { all || $0.state != "stopped" }
         if asJSON { try json(rows); return }
         if network {
             table([["NAME", "MODE", "SUBNET", "RESERVED IP", "MAC"]] + rows.map {

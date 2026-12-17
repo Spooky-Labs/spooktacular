@@ -9,6 +9,8 @@ struct CLI {
     var colors = TerminalColors()
     /// The injectable XPC exchange used for requests and optional image handles.
     var transport: (Request, FileHandle?) throws -> Response = { try sendRequest($0, image: $1) }
+    /// Nonblocking service transport for commands that run in a cancellable task.
+    var asyncTransport: (Request) async throws -> Response = sendAsyncRequest
     /// The destination for normal command output.
     var output: (String) -> Void = { Swift.print($0) }
     /// A credential reader that accepts terminal or piped input.
@@ -33,7 +35,19 @@ struct CLI {
     /// - Throws: The transport error or a version mismatch if the daemon and CLI are incompatible.
     func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
-        let response = try transport(request, image)
+        return try checked(transport(request, image))
+    }
+
+    /// Suspends until a validated reply arrives or the local request is cancelled.
+    func sendAsync(_ request: Request) async throws -> Response {
+        try Task.checkCancellation()
+        if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
+        let response = try await asyncTransport(request)
+        try Task.checkCancellation()
+        return try checked(response)
+    }
+
+    private func checked(_ response: Response) throws -> Response {
         guard (response.protocolVersion ?? 1) == 1 else {
             throw Failure("Incompatible service protocol. Update the CLI and daemon together.")
         }
@@ -42,7 +56,16 @@ struct CLI {
 
     /// Retrieves the current status and configuration for a named VM.
     func inspect(_ name: String) throws -> Status {
-        guard let status = try send(Request(command: .inspect, name: name)).machines.first else {
+        try machineStatus(send(Request(command: .inspect, name: name)))
+    }
+
+    /// Looks up a guest without blocking the cooperative executor.
+    func inspectAsync(_ name: String) async throws -> Status {
+        try machineStatus(await sendAsync(Request(command: .inspect, name: name)))
+    }
+
+    private func machineStatus(_ response: Response) throws -> Status {
+        guard let status = response.machines.first else {
             throw Failure("No machine details returned.")
         }
         return status
