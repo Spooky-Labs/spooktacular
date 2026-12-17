@@ -69,16 +69,16 @@ Run `spook environment build tool.json --output portable.json`. Parent files are
 
 ## Signed OCI artifacts
 
-Install the optional registry tools with `brew install oras cosign`. Pull these [public recipes](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) without signing in. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.5.
+Install the optional registry tools with `brew install oras cosign`. Pull these [public recipes](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) without signing in. Authenticate for private repositories. The commands below use the release workflow identity for version 0.5.0.
 
 ```sh
-ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.5
+ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.5.0
 spook environment pull "$ref" --output verified.json
 spook environment inspect verified.json
 spook run "oci://$ref" --name second --ssh-key ~/.ssh/id_ed25519.pub
 ```
 
-For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.5` and `openclaw-0.4.5`. GitHub release files remain available independently of registry access.
+For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.5.0` and `openclaw-0.5.0`. GitHub release files remain available independently of registry access.
 
 Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted GitHub Actions workflow with registry credentials and OIDC signing permission. The OCI manifest has artifact type `application/vnd.spooktacular.environment.v1` and one JSON layer with the same type suffixed by `+json`. The signer covers the manifest digest. Pull verifies that signature, the layer SHA-256 and the recipe schema. To trust a different workflow explicitly, pass `--identity https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/tags/TAG`. The default pins the Spooktacular workflow for the installed CLI version. A signature authenticates the publisher. Review scripts and any software they download before use.
 

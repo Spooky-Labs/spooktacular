@@ -1,6 +1,6 @@
 # Test independent VM storage on EC2 Mac
 
-This feature is unreleased. Use a signed build containing the new CLI and service together. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
+Install Spooktacular v0.5.0 or later. Use the same version of the CLI and service. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
 
 ## Prepare the Mac
 

@@ -8,6 +8,7 @@ entries = {
   "Guest accounts, SSH and authentication" => "Documentation/SpookCore.docc/GuestAccess.md",
   "Provisioning and recipe examples" => "Environments/README.md",
   "Troubleshooting" => "SUPPORT.md",
+  "Independent APFS and EBS storage" => "docs/ec2-storage.md",
   "EC2 Mac checks" => "docs/ec2-retest.md",
   "Reporting vulnerabilities privately" => "SECURITY.md"
 }
