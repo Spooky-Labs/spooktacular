@@ -6,6 +6,12 @@ extension CLI {
     func manageStorage(_ action: any ParsableCommand) throws {
         var request: Request
         switch action {
+        case let a as Spook.StorageAttach:
+            request = Request(command: .storageAttach, name: a.name, storageMount: a.storage)
+        case let a as Spook.StorageDetach:
+            request = Request(command: .storageDetach, name: a.name, force: a.yes)
+        case let a as Spook.StorageMove:
+            request = Request(command: .storageMove, name: a.name, force: a.yes, storageMount: a.storage)
         case let a as Spook.VolumeCreate:
             request = Request(command: .volumeCreate, name: a.name, disk: try Settings.size(a.size))
             if dryRun { return try result("Would create volume \(a.name).") }
@@ -24,6 +30,13 @@ extension CLI {
         case is Spook.Df: request = Request(command: .diskUsage)
         case let a as Spook.Prune: request = Request(command: .prune, force: a.yes, dryRun: dryRun || !a.yes)
         default: throw Failure("Specify a subcommand. See spook --help.", code: 2)
+        }
+        if let mount = request.storageMount { try validateMountPath(mount) }
+        if [.storageAttach, .storageDetach, .storageMove].contains(request.command) {
+            guard request.command == .storageAttach || request.force || dryRun else {
+                throw Failure("Confirm the storage change with --yes.", code: 2)
+            }
+            request.dryRun = dryRun
         }
         if [.volumeRemove, .templateRemove, .snapshotRemove, .snapshotRestore, .imageRemove].contains(request.command) {
             if dryRun { return try result("Would perform \(request.command.rawValue) on \(request.name) \(request.source ?? "")") }
@@ -73,4 +86,11 @@ extension CLI {
 /// Formats a byte count using binary size units for terminal output.
 func formatSize(_ size: UInt64) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(clamping: size), countStyle: .binary)
+}
+
+extension CLI {
+    /// Rejects ambiguous paths before opening an image or contacting the service.
+    func validateMountPath(_ path: String) throws {
+        guard Request.validMount(path) else { throw Failure("Specify a mount such as /Volumes/Runner.", code: 2) }
+    }
 }

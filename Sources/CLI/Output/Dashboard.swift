@@ -64,7 +64,7 @@ extension CLI {
 
     /// Lays out a bounded dashboard frame from an inventory snapshot and the current selection.
     func dashboardRows(_ rows: [Status], selected: Int, width: Int, height: Int, notice: String) -> [String] {
-        let active = rows.filter { $0.machine.guest == .macos && $0.state != "stopped" }.count
+        let active = rows.filter { $0.machine.guest == .macos && !["stopped", "unavailable"].contains($0.state) }.count
         let host = ProcessInfo.processInfo
         let narrow = width < 72
         let capacity = max(1, height - 6)

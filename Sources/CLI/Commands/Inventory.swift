@@ -31,7 +31,7 @@ extension CLI {
 
     /// Renders a completed inventory using the same filters for snapshots and watches.
     func renderMachines(_ machines: [Status], network: Bool, all: Bool) throws {
-        let rows = machines.filter { all || $0.state != "stopped" }
+        let rows = machines.filter { all || !["stopped", "unavailable"].contains($0.state) }
         if asJSON { try json(rows); return }
         if network {
             table([["NAME", "MODE", "SUBNET", "RESERVED IP", "MAC"]] + rows.map {

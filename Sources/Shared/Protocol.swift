@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.4.5"
+let spookVersion = "0.5.0"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -48,6 +48,14 @@ struct Request: Codable {
         case info
         /// Install macOS, import Linux, or clone a template.
         case create
+        /// Place a new VM on a dedicated volume. Older daemons must reject this request.
+        case createPlaced
+        /// Register a complete guest from a mounted APFS volume.
+        case storageAttach
+        /// Forget a VM locally, preserving the volume.
+        case storageDetach
+        /// Migrate a stopped library VM and its snapshots.
+        case storageMove
         /// Start a saved machine with optional first-boot credentials.
         case run
         /// Read the inventory including stopped VMs.
@@ -139,6 +147,15 @@ struct Request: Codable {
     var volumes: [String]?
     /// A host directory explicitly offered read-only for this boot.
     var share: String?
+    /// Explicit host mount for per-VM storage operations.
+    var storageMount: String?
+
+    /// Accepts one absolute mount point, never a device path or relative component.
+    static func validMount(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        return path.hasPrefix("/Volumes/") && url.pathComponents.count == 3 &&
+            url.standardizedFileURL.path == url.path && !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+    }
 }
 
 /// The result of a daemon operation or a diagnostic describing its failure.

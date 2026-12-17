@@ -1,4 +1,6 @@
-# Spooktacular 0.4.5 retest on EC2 Mac
+# Spooktacular 0.5.0 retest on EC2 Mac
+
+For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
@@ -20,7 +22,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.4.5. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.0. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## EC2 networking
 
@@ -87,7 +89,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.4.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.5). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.0). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

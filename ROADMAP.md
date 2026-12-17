@@ -35,6 +35,9 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 ## Templates and storage
 
+- [x] Place each persistent guest and its snapshots on a dedicated APFS mount. Support offline moves, detachment and registration.
+- [ ] Verify [independent EBS recovery on EC2 Mac](docs/ec2-storage.md) while a second guest stays available.
+
 - [x] Capture stopped machines with `spook template create TEMPLATE --from NAME`. Preserve the disk, auxiliary storage or EFI variables, and hardware model. Assign a fresh Mac hardware identifier, MAC address, SSH alias and subnet to each child.
 - [x] Create disposable children with `--from TEMPLATE --ephemeral`. Keep templates independent of the source and allow removing them while children exist.
 - [x] Implement named offline snapshots, listing, atomic restore and removal. A rollback covers VM files and configuration. It excludes RAM and host shares.

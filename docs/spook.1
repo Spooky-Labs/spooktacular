@@ -128,7 +128,7 @@ List cached restore images with logical and allocated sizes.
 .It Cm image rm Ar filename Fl -yes
 Remove one named cached image when no installation or download is active.
 .It Cm system df
-Show storage by category and free space on the VM volume.
+Show library usage by category, accessible dedicated VM directories and free space on the library volume.
 APFS clones can share blocks, so allocated sizes can overstate recoverable space.
 .It Cm system prune Op Fl -yes
 Preview cached images older than the highest build by filename.
@@ -139,6 +139,23 @@ VMs, templates and snapshots are preserved.
 .El
 .Ss Data disks and environments
 .Bl -tag -width Ds
+.It Cm storage attach Ar name Fl -storage Ar mount
+Register an existing persistent VM from a trusted mounted APFS volume.
+Use the original name and ensure no other host is running a copy.
+The VM identity, disk chain, platform and network must be compatible.
+.It Cm storage detach Ar name Fl -yes
+Forget a stopped dedicated VM, including an unavailable registration.
+Leaves files and the host mount intact.
+Unmount the volume separately before detaching in AWS.
+.It Cm storage move Ar name Fl -storage Ar mount Fl -yes
+Copy a stopped persistent library VM and its local snapshot history to a
+dedicated APFS volume and switch its registration.
+The original is retained at the hidden backup paths printed on success.
+Verify the new guest before removing those backups.
+Independent data disks and shared folders stay on the host.
+Use
+.Fl -dry-run
+to preview registration changes.
 .It Cm disk inspect Ar name
 Validate a stopped VM's boot chain and show capacity and allocation.
 Use
@@ -226,6 +243,16 @@ Only a template captured before macOS first boot accepts new account settings.
 .Pp
 Creation options follow the machine name.
 .Bl -tag -width Ds
+.It Fl -storage Ar mount
+Place a persistent guest and its snapshots on a separate mounted APFS volume,
+for example
+.Pa /Volumes/Runner .
+Enable ownership and give the service user a private, empty
+.Pa Spooktacular
+folder with mode 0700 at its root.
+The daemon can create this folder when permitted.
+Use one filesystem per guest.
+Inspect reports the mount and UUID even when the volume is unavailable.
 .It Fl -interactive
 Choose a source and fill in missing settings in a terminal.
 The VM name can be supplied at the prompt.

@@ -136,6 +136,55 @@ OPTIONS:
   -h, --help              Show help information.
 ```
 
+## spook storage attach
+
+```text
+OVERVIEW: Register an existing VM from a trusted APFS volume.
+
+USAGE: spook storage attach <name> --storage <storage>
+
+ARGUMENTS:
+  <name>
+
+OPTIONS:
+  --storage <storage>     Mount point under /Volumes.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook storage detach
+
+```text
+OVERVIEW: Forget a stopped VM without deleting its files or unmounting the disk.
+
+USAGE: spook storage detach <name> [--yes]
+
+ARGUMENTS:
+  <name>
+
+OPTIONS:
+  --yes
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook storage move
+
+```text
+OVERVIEW: Move a stopped library VM to a dedicated APFS volume.
+
+USAGE: spook storage move <name> --storage <storage> [--yes]
+
+ARGUMENTS:
+  <name>
+
+OPTIONS:
+  --storage <storage>     Mount point under /Volumes.
+  --yes
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
 ## spook volume create
 
 ```text
@@ -477,6 +526,7 @@ ARGUMENTS:
   <name>                  VM name. Optional in interactive mode.
 
 OPTIONS:
+  --storage <storage>     Dedicated APFS mount under /Volumes.
   --interactive           Choose settings in the terminal.
   --profile <profile>     Named configuration profile.
   --os <os>               macos (default) or linux.

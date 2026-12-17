@@ -121,7 +121,7 @@ extension CLI {
             } else if ["-h","--help"].contains(local[0]) { showHelp(); return nil }
             if local == ["--version"] { output("spook \(spookVersion) · Spooky Labs"); return nil }
             let action = try Spook.parseAsRoot(local)
-            if dryRun && !["environment","volume","create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
+            if dryRun && !["storage","environment","volume","create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
                 throw Failure("This command does not support --dry-run.", code: 2)
             }
             return action
