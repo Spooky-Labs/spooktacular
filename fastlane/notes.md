@@ -31,7 +31,7 @@ Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacu
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
 ```
 
-After a direct package installation, register the account that will manage the guests.
+On the first direct package install, run the setup command as the existing Mac user who will manage the VMs. Homebrew sets up the service automatically.
 
 ```sh
 sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER"

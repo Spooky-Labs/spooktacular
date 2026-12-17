@@ -35,7 +35,7 @@ spook service status
 spook doctor
 ```
 
-The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the signed, notarized package and registers your account. Look for `spookd` online with both Virtualization and vmnet entitled. Resolve any failed checks before creating a VM.
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the signed, notarized package and sets up the background service for your current Mac user. No signup is required. Look for `spookd` online with both Virtualization and vmnet entitled. Resolve any failed checks before creating a VM.
 
 **On EC2 Mac**, [test HTTPS inside the guest](docs/ec2-retest.md#ec2-networking) before installing runners. The host MTU shown by `spook doctor` alone cannot establish whether guest downloads work.
 

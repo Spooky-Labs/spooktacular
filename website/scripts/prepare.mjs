@@ -89,6 +89,7 @@ const snapshot = installer(selected)
 if (!snapshot) throw Error('The verification snapshot must contain an installer and its checksum.')
 const assets = {
   tag_name: selected.tag_name,
+  published_at: snapshot.published,
   assets: selected.assets
     .filter((a) => a?.name === snapshot.name || a?.name === snapshot.name + '.sha256')
     .map(({ name, browser_download_url, state, size, digest }) => ({

@@ -30,6 +30,10 @@ export function installer(release) {
   return {
     version,
     name,
+    published:
+      typeof release.published_at === 'string' && Number.isFinite(Date.parse(release.published_at))
+        ? release.published_at
+        : null,
     url,
     checksum: url + '.sha256',
     notes: repository + '/releases/tag/' + version,

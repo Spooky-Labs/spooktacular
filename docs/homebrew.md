@@ -12,7 +12,7 @@ spook service status
 man spook
 ```
 
-Use Homebrew from the account that will manage the guests. On first install the cask registers the non-root user who invokes sudo, including in an SSH session. The service runs under that user. Existing package installations retain their operator and service account across updates.
+Run Homebrew as the existing Mac user who will manage the guests. No signup or new macOS user is required. On first install the cask configures the service for the non-root user who invokes sudo, including in an SSH session. The service runs as that user. Existing package installations retain their operator and service account across updates.
 
 ### Shell completion
 
@@ -44,7 +44,7 @@ Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://gi
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktacular-*.pkg
 ```
 
-After verification, open the package in Installer. When installation finishes, register the user who will manage the guests. Homebrew handles this step automatically.
+After verification, open the package in Installer. On first install only, run the setup command as the existing Mac user who will manage the guests. This starts the local service and limits VM management to that user. Homebrew handles this step automatically.
 
 ```sh
 sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER"

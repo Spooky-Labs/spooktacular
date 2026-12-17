@@ -20,7 +20,7 @@ export const pages = {
     path: 'downloads/',
     title: 'Downloads — Spooktacular',
     description:
-      'Download the signed Spooktacular package for Apple Silicon, verify the checksum and get your first virtual Mac running.',
+      'Install Spooktacular with Homebrew or the signed macOS installer. Check your Mac and start your first VM on Apple Silicon.',
   },
 } as const
 export type SitePage = keyof typeof pages
