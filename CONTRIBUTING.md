@@ -32,15 +32,11 @@ node --check docs/playground.js
 
 ## Check documentation and recipes on Linux or macOS
 
-With Ruby, Node.js and Python 3.10 or later installed, run from the repository root.
+Use Ruby 3.3, Bundler and Node.js. Run from the repository root.
 
 ```sh
-python3 -m venv build/checks
-. build/checks/bin/activate
-python3 -m pip install --require-hashes --only-binary=:all: -r .github/scripts/requirements.txt
+bundle install
 bash .github/scripts/check-contributor.sh
 ```
-
-To refresh the validator lock, put the selected `jsonschema==VERSION` requirement in `build/recipes.in` and run `uv pip compile --no-header --no-annotate --universal --generate-hashes --python-version 3.10 build/recipes.in -o .github/scripts/requirements.txt`. Review dependency changes before merging.
 
 Run `ruby .github/scripts/agent-index.rb` when changing the CLI version or documentation index. Keep recipe cases in `Environments/tests/validation.json` aligned with the Swift decoder. Full Swift tests and DocC use the macOS SDK.
