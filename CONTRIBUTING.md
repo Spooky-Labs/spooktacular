@@ -16,9 +16,19 @@ The build checks both products without distribution credentials. Running a VM al
 
 ## Submit a change
 
-Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Include tests for public behavior when working on a branch with the SwiftPM test suite. Run `swift test` there. Identify any live VM checks separately.
+Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Add automated tests for new functionality and regression tests for bug fixes. Exercise success and failure paths. Run `swift test` from the repository root. Identify any live VM checks separately.
 
 Update CLI help and README examples when a command changes. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Security and testing
+
+SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
+
+The default Swift suite exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
+
+```sh
+SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
+```
 
 ## Documentation and website
 

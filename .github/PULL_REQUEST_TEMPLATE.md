@@ -10,5 +10,6 @@
 
 <!-- Note any changes to CLI output, XPC, stored VMs, networking or installation. -->
 
+- [ ] I added or updated automated tests for changed behavior and reviewed new warnings.
 - [ ] I reviewed help text and documentation for affected commands.
 - [ ] I removed secrets, private logs, signing material and VM images.

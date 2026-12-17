@@ -351,7 +351,10 @@ platform :mac do
           UI.user_error!("Installer tag digest mismatch") unless verify_package(path: path, version: version) == pkg_digest
         end
       end
-      sh("gh", "api", "--method", "PATCH", "repos/#{REPO}/releases/#{draft.fetch('id')}", "-F", "draft=false", "--jq", ".html_url")
+      endpoint = "repos/#{REPO}/releases/#{Integer(draft.fetch('id'))}"
+      sh("gh", "api", "--method", "PATCH", endpoint, "-F", "draft=false", "--jq", ".html_url")
+      published = JSON.parse(sh("gh", "api", endpoint, log: false))
+      UI.user_error!("Published release is not immutable") unless published["immutable"] == true && published["draft"] == false
     elsif annotation.match?(/^(?:PKG-)?SHA256 /)
       UI.user_error!("Malformed release digest")
     end
