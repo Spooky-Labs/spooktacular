@@ -44,8 +44,8 @@
       </Tabs.List>
       <Tabs.Content value="brew">
         <p class="mb-3 leading-relaxed text-muted-foreground">
-          Run Homebrew as the user who will manage the VMs. The first install registers that
-          account.
+          Run this as the Mac user who will manage your VMs. Homebrew sets up the background
+          service automatically.
         </p>
         <Commands lines={[brew]} />
       </Tabs.Content>
@@ -64,7 +64,7 @@
             >
               installation guide
             </a>
-            to verify the package, install it and register your account.
+            to verify the package and set up the local service.
           </p>
         </div>
       </Tabs.Content>

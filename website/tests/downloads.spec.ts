@@ -8,6 +8,7 @@ const url = repository + '/releases/download/' + version + '/' + name
 const tag = repository + '/releases/tag/' + version
 const release = {
   tag_name: version,
+  published_at: '2026-12-14T23:59:59Z',
   assets: ['', '.sha256'].map((suffix) => ({
     name: name + suffix,
     browser_download_url: url + suffix,
@@ -24,7 +25,10 @@ test('the site never links an incomplete or mismatched package', () => {
     { ...release, draft: true },
     { ...release, tag_name: 'v1.0.0' },
     { ...release, assets: release.assets.slice(0, 1) },
-    { ...release, assets: release.assets.map((a) => ({ ...a, state: 'open' })) },
+    {
+      ...release,
+      assets: release.assets.map((a) => ({ ...a, state: 'open' })),
+    },
     {
       ...release,
       assets: release.assets.map((a) => ({
@@ -59,6 +63,11 @@ test('version, package, notes, and verification commands follow the same new rel
     'href',
     url + '.sha256',
   )
+  await expect(main.getByRole('link', { name: 'Download ' + version })).toHaveAccessibleName(
+    'Download ' + version + ' for macOS on Apple Silicon (.pkg, 6.7 MB)',
+  )
+  await expect(main.locator('time')).toHaveText('December 14, 2026')
+  await main.locator('summary').click()
   await expect(main).toContainText('shasum -a 256 -c ' + name + '.sha256')
   await expect(main).toContainText('pkgutil --check-signature ' + name)
   await expect(main).toContainText('f'.repeat(64))
@@ -132,9 +141,48 @@ test('direct page loads have unique metadata, anchor links and no horizontal scr
         route + ' at ' + width,
       ).toBe(width)
     }
-    const footer = page.getByRole('navigation', { name: 'Footer', exact: true })
+    const footer = page.getByRole('navigation', {
+      name: 'Footer',
+      exact: true,
+    })
     await expect(footer.getByRole('link', { name: 'Installation' })).toBeVisible()
     await footer.getByRole('link', { name: 'Try the CLI' }).click()
     await expect(page.locator('#console-title')).toBeInViewport()
   }
+})
+
+test('Homebrew is first and direct setup is clearly separated on mobile', async ({ page }) => {
+  await page.route(api + '**', (route) => route.abort())
+  await page.setViewportSize({ width: 375, height: 740 })
+  await page.goto('downloads/')
+  const main = page.getByRole('main')
+  const brew = main.getByRole('region', { name: 'Homebrew' })
+  await expect(brew.getByRole('button', { name: /Copy brew install/ })).toBeInViewport()
+  await expect(brew).toContainText('No signup required')
+  await expect(brew).not.toContainText('sudo')
+  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('Homebrew')
+  await expect(main).not.toContainText('register your account')
+  const pkg = main.getByRole('region', { name: 'macOS installer' })
+  const details = pkg.locator('summary')
+  await details.press('Enter')
+  await expect(pkg.getByText(/sudo .*service-control configure/)).toBeVisible()
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 820 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await main.getByRole('link', { name: 'Upgrading?' }).click()
+  await expect(main.getByRole('heading', { name: 'Upgrade Spooktacular' })).toBeInViewport()
+})
+
+test.describe('static downloads', () => {
+  test.use({ javaScriptEnabled: false })
+  test('both install methods remain usable without JavaScript', async ({ page }) => {
+    await page.goto('downloads/')
+    const main = page.getByRole('main')
+    await expect(main.getByText(/brew install --cask/)).toBeVisible()
+    await main.locator('summary').click()
+    await expect(main.getByText(/pkgutil --check-signature/)).toBeVisible()
+    await expect(main.getByText(/sudo .*service-control configure/)).toBeVisible()
+    await expect(main.getByRole('button', { name: /^Copy / })).toHaveCount(0)
+  })
 })

@@ -6,8 +6,16 @@
 </script>
 
 {#if release}
-  <Button href={release.url} size="lg" class="h-11 gap-2.5 px-5! text-[15px]">
-    <Download data-icon="inline-start" />Download {release.version}
+  <Button
+    href={release.url}
+    size="lg"
+    class="min-h-11 h-auto! whitespace-normal text-center gap-2 px-4! text-sm"
+  >
+    <Download data-icon="inline-start" /><span>
+      Download {release.version}<span class="sr-only"> for macOS on Apple Silicon</span> (.pkg, {(
+        release.size / 1000000
+      ).toFixed(1)} MB)
+    </span>
   </Button>
 {:else}
   <Button href={repository + '/releases/latest'} size="lg" class="h-11">
