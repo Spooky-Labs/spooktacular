@@ -1,0 +1,24 @@
+<style>
+.spookfoot{display:flex;align-items:center;flex-wrap:wrap;gap:16px 24px;padding:28px clamp(20px,4vw,76px);background:#0a0a0a;color:#aaa;font:14px -apple-system,BlinkMacSystemFont,sans-serif}
+.spookfoot strong{color:#fff;font-weight:600;margin-right:auto}
+.spookfoot a{color:inherit;text-decoration:none}
+.spookfoot a:hover,.spookfoot a:focus-visible{color:#59ffd7}
+@media(max-width:620px){.spookfoot strong{width:100%}}
+.spookfoot .credit{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;flex-basis:100%;padding-top:20px;border-top:1px solid #333;font-size:13px}
+.spookfoot .credit a{text-decoration:underline;text-underline-offset:3px}
+.spookfoot .credit span:last-child{margin-left:auto}
+@media(max-width:620px){.spookfoot .credit span:last-child{margin-left:0;flex-basis:100%}}
+</style>
+<nav class="spookfoot" aria-label="Footer">
+  <strong>An open source project from <a href="https://spookylabs.ai/">SpookyLabs.ai</a></strong>
+  <a href="%BASE%/features/">Features</a>
+  <a href="%BASE%/features/#demo">Try the CLI</a>
+  <a href="%BASE%/docs/documentation/spooktacular/installation/">Installation</a>
+  <a href="%BASE%/downloads/">Downloads</a>
+  <a href="https://github.com/Spooky-Labs/spooktacular">GitHub ↗</a>
+  <div class="credit">
+    <span>%COPYRIGHT%</span>
+    <a href="%BASE%/license/">MIT License</a>
+    <span>Made with 🌲🌲🌲 in Cascadia</span>
+  </div>
+</nav>

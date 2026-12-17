@@ -1,0 +1,199 @@
+import { test, expect, type Page } from '@playwright/test'
+
+const api = 'https://api.github.com/repos/Spooky-Labs/spooktacular'
+test.beforeEach(async ({ page }) => {
+  await page.route(api + '/releases/latest', (route) => route.abort())
+})
+const installation = /\/docs\/documentation\/spooktacular\/installation\/$/
+const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main', exact: true })
+
+async function mockClipboard(page: Page) {
+  // Browsers expose different clipboard permission APIs. Avoid touching the system clipboard.
+  await page.addInitScript(() => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          text = value
+        },
+        readText: async () => text,
+      },
+    })
+  })
+}
+
+test('GitHub stars revalidate on reload and show a zero count', async ({ page }) => {
+  let requests = 0
+  await page.route(api, (route) => {
+    requests++
+    return route.fulfill({ json: { stargazers_count: requests === 1 ? 0 : 17 } })
+  })
+  await page.goto('./')
+  const counter = mainNav(page).getByRole('link', { name: /Star Spooktacular on GitHub/ })
+  await expect(counter).toHaveText(/0$/)
+  await expect(counter).toHaveAttribute('href', 'https://github.com/Spooky-Labs/spooktacular')
+  await page.reload()
+  await mainNav(page).getByRole('button', { name: 'Docs' }).click()
+  await expect(
+    page.getByLabel('Documentation links').getByRole('link', { name: /^Installation/ }),
+  ).toHaveAttribute('href', installation)
+  await expect(counter).toHaveText(/17$/)
+  expect(requests).toBe(2)
+})
+
+test('desktop navigation reaches Features, native docs and the homepage', async ({ page }) => {
+  await page.route(api, (route) => route.abort())
+  await page.goto('./')
+  const nav = mainNav(page)
+  await expect(nav.getByRole('link', { name: /Star Spooktacular/ })).toBeVisible()
+  await expect(nav.getByRole('link', { name: /^Downloads/ })).toHaveAttribute(
+    'href',
+    /\/downloads\/$/,
+  )
+  await nav.getByRole('link', { name: 'Features' }).click()
+  await expect(page).toHaveURL(/\/features\/$/)
+  await nav.getByRole('button', { name: 'Docs' }).click()
+  await page
+    .getByLabel('Documentation links')
+    .getByRole('link', { name: /^Installation/ })
+    .click()
+  await expect(page.locator('h1')).toContainText('Installation')
+  await page.getByRole('link', { name: 'Spooktacular home' }).click()
+  await expect(page.locator('#walkthrough')).toBeVisible()
+  await nav.getByRole('button', { name: 'Docs' }).click()
+  await page
+    .getByLabel('Documentation links')
+    .getByRole('link', { name: /Command reference/ })
+    .click()
+  await expect(page.locator('h1')).toContainText('Command reference')
+  await page.goto('docs/documentation/spookcore/cli')
+  await expect(page.locator('h1')).toContainText('CLI')
+  await page.reload()
+  await expect(page.locator('h1')).toContainText('CLI')
+})
+
+test('Get started offers the Homebrew command and the current download on the homepage', async ({
+  page,
+}) => {
+  await page.route(api, (route) => route.abort())
+  await mockClipboard(page)
+  await page.goto('./')
+  const main = page.getByRole('main')
+  await expect(main.locator('#demo')).toHaveCount(0)
+  await expect(main.getByRole('heading', { name: 'Operational details' })).toHaveCount(0)
+  await main.getByRole('link', { name: 'Get started' }).click()
+  await expect(page).toHaveURL(/#install$/)
+  const install = main.locator('#install')
+  await expect(install.getByRole('tab', { name: 'Homebrew' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await install.getByRole('button', { name: /Copy brew install/ }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'brew install --cask spooky-labs/tap/spooktacular',
+  )
+  await install.getByRole('tab', { name: 'Download', exact: true }).click()
+  await expect(install.getByRole('link', { name: /^Download v\d/ })).toBeVisible()
+})
+
+test('Features allows copying the commands shown in each workflow', async ({ page }) => {
+  await page.route(api, (route) => route.abort())
+  await mockClipboard(page)
+  await page.goto('features/')
+  for (const id of ['clean-builds', 'rollback', 'remote']) {
+    const card = page.locator('#' + id)
+    const firstCommand = card
+      .locator('code')
+      .filter({ hasText: /^\s*spook / })
+      .first()
+    await expect(firstCommand).toBeVisible()
+    const command = (await firstCommand.innerText()).trim()
+    await card.getByRole('button', { name: 'Copy ' + command, exact: true }).click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+  }
+})
+
+test('Features provides a network demo and operational details', async ({ page }) => {
+  await page.route(api, (route) => route.abort())
+  await page.goto('features/')
+  const demo = page.locator('#demo')
+  const command = demo.getByRole('textbox', { name: 'Try a simulated spook command' })
+  await command.fill('spook pause dev')
+  await command.press('Enter')
+  await command.fill('spook ps')
+  await command.press('Enter')
+  const log = demo.getByRole('region', { name: 'Terminal history' })
+  await expect(log).toContainText('paused')
+  await demo.getByRole('button', { name: 'Reset demo' }).click()
+  await expect(log).not.toContainText('paused')
+  const network = page.locator('#network')
+  await network.getByRole('tab', { name: 'build' }).click()
+  await expect(network.getByRole('tabpanel', { name: 'build' })).toContainText(
+    '192.168.64.10 · running',
+  )
+  const faq = page.getByRole('region', { name: 'Operational details' })
+  await faq.getByRole('button', { name: /Can I run this/ }).click()
+  await expect(faq.getByRole('link', { name: /Connect from CI or EC2/ })).toBeVisible()
+  await faq.getByRole('link', { name: 'Read docs' }).click()
+  await expect(page.locator('h1')).toContainText('Spooktacular')
+})
+
+test('Mobile navigation reaches the DocC tutorial', async ({ page }) => {
+  await page.route(api, (route) => route.abort())
+  await page.goto('./')
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (process.env.PREVIEW_SHOTS && [390, 1440].includes(width))
+      await page.screenshot({ path: '../build/site-' + width + '.png', fullPage: width === 390 })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const open = mainNav(page).getByRole('button', { name: 'Open navigation' })
+  const mobile = page.getByRole('navigation', { name: 'Mobile navigation' })
+  await open.click()
+  await expect(mobile.getByRole('link', { name: /^Downloads/ })).toHaveAttribute(
+    'href',
+    /\/downloads\/$/,
+  )
+  await expect(mobile.getByRole('link', { name: 'Docs', exact: true })).toBeVisible()
+  await expect(mobile.getByRole('link', { name: /^Installation/ })).toHaveAttribute(
+    'href',
+    installation,
+  )
+  await mobile.getByRole('link', { name: 'Features' }).click()
+  await expect(page).toHaveURL(/\/features\/$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await open.click()
+  await mobile.getByRole('link', { name: 'Interactive tutorial', exact: true }).click()
+  await expect(page.locator('h1')).toContainText('Operate your first virtual Mac')
+  await page.goto('docs/tutorials/spooktacular/firstsession/')
+  await expect(page.locator('h1')).toContainText('Check a virtual Mac before a build')
+})
+
+test('Theme defaults to the system and restores saved preferences', async ({ page }) => {
+  await page.route(api, (route) => route.abort())
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('./')
+  const root = page.locator('html')
+  const mode = async (name: string) => {
+    await mainNav(page).getByRole('button', { name: 'Toggle theme' }).click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  await mode('Light')
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await page.reload()
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await page.setViewportSize({ width: 320, height: 820 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mode('Dark')
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  await mode('System')
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await page.reload()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+})

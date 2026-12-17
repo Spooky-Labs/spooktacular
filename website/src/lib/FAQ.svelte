@@ -1,0 +1,66 @@
+<script lang="ts">
+  import * as Accordion from '$lib/components/ui/accordion'
+  import { ArrowRight } from '@lucide/svelte'
+  import { docs, guides } from './links'
+  const questions = [
+    [
+      'What runs on the host?',
+      'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. Guest access uses OpenSSH.',
+      'Host architecture',
+      'architecture/',
+    ],
+    [
+      'How many VMs can I run?',
+      'You can have two active macOS guests per host. Paused macOS guests still count. You can also run ARM64 Linux guests as host resources allow.',
+      'Managing guests',
+      'gettingstarted/',
+    ],
+    [
+      'Can I run this on an EC2 Mac?',
+      'Yes. SSH into an Apple Silicon Mac with macOS 27 or later. Provision an SSH key for the guest and check outbound HTTPS from inside it before installing a runner.',
+      'Connect from CI or EC2',
+      'guestaccess/',
+    ],
+    [
+      'Are guests isolated from each other?',
+      'Guests have separate NAT subnets, but the host or a VPN can route traffic between them. Check the routes on your host before running untrusted workloads.',
+      'Networking and host services',
+      'architecture/',
+    ],
+    [
+      'Should I use a snapshot or a template?',
+      'Use a snapshot to roll back the same stopped VM. Use a template to create independent guests. Remove secrets before capturing a base image and rotate cloned host keys before use.',
+      'Storage and templates',
+      'storage/',
+    ],
+    [
+      'What happens when I stop a guest?',
+      'By default, spook requests a native shutdown and waits up to 120 seconds. If macOS is waiting for confirmation, the command can time out with the guest still running.',
+      'Shutdown behavior',
+      'lifecycle/',
+    ],
+  ]
+</script>
+
+<section
+  class="shell section-pad grid items-start gap-8 lg:grid-cols-[2fr_3fr] lg:gap-16"
+  aria-labelledby="faq-title"
+>
+  <div>
+    <h2 class="section-title" id="faq-title">Operational details</h2>
+    <a class="sub-link mt-5" href={docs}>Read docs <ArrowRight aria-hidden="true" /></a>
+  </div>
+  <Accordion.Root type="single" class="min-w-0 lg:-mt-3">
+    {#each questions as [question, answer, label, path]}
+      <Accordion.Item value={question}>
+        <Accordion.Trigger class="py-5 text-base">{question}</Accordion.Trigger>
+        <Accordion.Content class="pb-6">
+          <p class="text-base leading-relaxed text-muted-foreground">{answer}</p>
+          <a class="sub-link mt-4" href={guides + path}>
+            {label}<ArrowRight aria-hidden="true" />
+          </a>
+        </Accordion.Content>
+      </Accordion.Item>
+    {/each}
+  </Accordion.Root>
+</section>

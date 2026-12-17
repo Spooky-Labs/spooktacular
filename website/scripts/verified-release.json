@@ -1,0 +1,19 @@
+{
+  "assets": [
+    {
+      "browser_download_url": "https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/Spooktacular-0.4.5-macos-arm64.pkg",
+      "digest": "sha256:ac7467357821aae759d0820ed0b225ea74d58688035a3d8d48ad14125eb229c6",
+      "name": "Spooktacular-0.4.5-macos-arm64.pkg",
+      "size": 6201386,
+      "state": "uploaded"
+    },
+    {
+      "browser_download_url": "https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.5/Spooktacular-0.4.5-macos-arm64.pkg.sha256",
+      "digest": "sha256:c31240c8d064a632fe4f2452e7b3b9eed6d16a1a9c8552be12fb5ee3bd4b2e1d",
+      "name": "Spooktacular-0.4.5-macos-arm64.pkg.sha256",
+      "size": 101,
+      "state": "uploaded"
+    }
+  ],
+  "tag_name": "v0.4.5"
+}

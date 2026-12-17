@@ -1,0 +1,39 @@
+# Spooktacular website
+
+The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The static build includes the Swift-DocC export, the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+
+## Preview
+
+From `website/` use Node 24, Ruby 3.3, and the project's Xcode 27 and SwiftPM toolchain on an Apple Silicon Mac. Build once before running checks so the generated repository metadata and documentation are present.
+
+```sh
+npm ci
+npm run build
+npm run check
+npm run preview -- --host 127.0.0.1 --port 4178
+```
+
+Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live editing. Swift comments and the [DocC catalog](../Documentation/) supply the documentation. Run the build again after editing them. The generated site, Swift documentation output, and local preview files are ignored by Git.
+
+## Interaction model
+
+- The header reads the public star count and latest stable release from the GitHub REST API. It revalidates on page load and when a visitor returns to a visible tab after a minute. It respects rate limits and keeps the last known star count during outages. The build also checks the release for an uploaded Apple Silicon package and its matching checksum. The download button, release notes and checksum use one version. If the live lookup fails the build snapshot stays available. Offline builds reuse the last validated release. A clean checkout falls back to the verified GitHub metadata in `scripts/verified-release.json`. Refresh that file after checking the package signature and checksum for a new release.
+- The homepage diagram and the CLI on Features share the state of the two sample guests through session storage. Paused guests still occupy a macOS slot. Try `help` to list demo commands. Use Reset to start over. The site never saves typed commands or sends them to a server.
+- The homepage walkthrough is a replayable simulation. It lists guests, checks their OS versions and runs a sample Swift test command. With reduced motion enabled the controls advance one step at a time. The static page includes the full transcript.
+- Changing the appearance uses the device preference by default. The mode dropdown stores explicit choices in the browser.
+
+## Verify
+
+```sh
+npx playwright install chromium webkit
+npx playwright test --browser chromium
+npx playwright test --browser webkit
+```
+
+These checks exercise the static build with fixture GitHub responses, keyboard and touch input, a test clipboard, replay controls, versioned installer links, and local DocC navigation. They do not install Spooktacular or launch a VM.
+
+## Hosting
+
+Serve the contents of `website/build/` at the web root, including `.nojekyll`, `CNAME`, and `docs/`. Use directory indexes. Deep links map to generated HTML files. To preview under a prefix, set `BASE_PATH=/spooktacular` consistently for build, preview, and tests.
+
+[Website CI](../.github/workflows/pages.yml) builds the Svelte pages and Swift-DocC catalog together. Pull requests run the site checks without deployment permissions. After a merge to main, the deploy job publishes the checked artifact at https://spooktacular.io/. Use the workflow’s manual run on main to republish. The MIT license page and copyright notices come from the root LICENSE file.

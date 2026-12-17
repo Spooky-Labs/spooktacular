@@ -12,7 +12,7 @@ Run macOS VMs on Apple Silicon, connect to them from a terminal, and trace a com
 
 Use `spook` on the Mac that hosts your guests. The background service keeps each guest running after your terminal closes. The same workflow works from a shell on an EC2 Mac.
 
-**For operators.** Start with <doc:GettingStarted> or the <doc:FirstSession> tutorial. If a VM is running but a build cannot connect, follow <doc:GuestAccess>.
+**For operators.** Follow <doc:Installation> to prepare your host, then run your first VM with <doc:GettingStarted> or try the <doc:FirstSession> tutorial. If a VM is running but a build cannot connect, follow <doc:GuestAccess>.
 
 **For contributors.** Read <doc:Architecture>, then follow the symbol links into the implementation. SpookCore brings the two executables' sources together for documentation and testing. These internal Swift symbols describe how the tools work. The supported automation interface is the CLI.
 
@@ -22,6 +22,7 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 
 ### Run and manage guests
 
+- <doc:Installation>
 - <doc:GettingStarted>
 - <doc:Commands>
 - <doc:Environments>

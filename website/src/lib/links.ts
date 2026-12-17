@@ -1,0 +1,60 @@
+import {
+  BookOpen,
+  Download,
+  Braces,
+  Terminal,
+  GraduationCap,
+  KeyRound,
+  Workflow,
+} from '@lucide/svelte'
+
+import { pages } from './pages'
+import type { installer } from './release.mjs'
+export { repository } from './release.mjs'
+export type Release = ReturnType<typeof installer>
+export const home = import.meta.env.BASE_URL
+export const features = home + pages.features.path
+export const downloads = home + pages.downloads.path
+export const license = home + pages.license.path
+export const docs = import.meta.env.BASE_URL + 'docs/'
+export const guides = docs + 'documentation/spooktacular/'
+export const installation = guides + 'installation/'
+export const links = [
+  { title: 'Documentation', url: docs, note: 'Browse the complete DocC catalog', icon: BookOpen },
+  {
+    title: 'Installation',
+    url: installation,
+    note: 'Homebrew, package setup and upgrades',
+    icon: Download,
+  },
+  {
+    title: 'First virtual Mac',
+    url: guides + 'gettingstarted/',
+    note: 'Create, boot, and connect to a guest',
+    icon: Workflow,
+  },
+  {
+    title: 'Command reference',
+    url: guides + 'commands/',
+    note: 'Commands, options, and defaults',
+    icon: Terminal,
+  },
+  {
+    title: 'SSH and CI',
+    url: guides + 'guestaccess/',
+    note: 'Guest access from an EC2 Mac',
+    icon: KeyRound,
+  },
+  {
+    title: 'Interactive tutorial',
+    url: docs + 'tutorials/spooktacular/',
+    note: 'Check a VM before a build',
+    icon: GraduationCap,
+  },
+  {
+    title: 'Swift API',
+    url: docs + 'documentation/spookcore/cli/',
+    note: 'Explore the CLI implementation',
+    icon: Braces,
+  },
+]
