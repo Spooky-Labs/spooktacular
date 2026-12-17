@@ -22,6 +22,10 @@ updates:
     directory: "/website"
     schedule:
       interval: weekly
+    # svelte-check supports TypeScript 6 and 7.1+, but excludes 7.0.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7.0.0 <7.1.0"]
     groups:
       website:
         patterns: ["*"]

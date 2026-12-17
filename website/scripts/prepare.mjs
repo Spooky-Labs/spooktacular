@@ -105,7 +105,6 @@ await writeFile(file, JSON.stringify({ api, stars, snapshot, assets }) + '\n')
 await rm('static/assets', { recursive: true, force: true })
 const resources = [
   'assets',
-  'design',
   'CNAME',
   'llms.txt',
   'schemas',

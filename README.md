@@ -13,13 +13,13 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Spooky-Labs/spooktacular/badge)](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Try the browser demo](https://spooktacular.io/#demo) · [Replay a Swift test run](https://spooktacular.io/#dashboard) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
+[Try the browser demo](https://spooktacular.io/features/#demo) · [Replay a Swift test run](https://spooktacular.io/#walkthrough) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
 
 - **Run up to two macOS guests at once.** Keep your development VM running while you test a clean install in the other. Linux VMs can run alongside them.
 - **Automate setup.** Install a GitHub Actions runner, GitLab Runner or OpenClaw with a recipe. Add your own tools and checks.
 - **Reuse a clean starting point.** Create disposable VMs from a template or roll back a stopped VM to a snapshot.
 
-[![Example of spook ps showing two running macOS guests, build and dev, on separate subnets. Try the simulated terminal in your browser.](docs/assets/terminal.svg)](https://spooktacular.io/#demo)
+[![Example of spook ps showing two running macOS guests, build and dev, on separate subnets. Try the simulated terminal in your browser.](docs/assets/terminal.svg)](https://spooktacular.io/features/#demo)
 
 <a id="install"></a>
 
@@ -254,7 +254,7 @@ flowchart LR
 - **Capacity.** Up to two macOS guests can be active per host. Paused guests still occupy a slot. Linux guests share the host’s CPU, memory, storage and available subnets.
 - **Networking.** Each guest gets a DHCP reservation on a separate vmnet NAT subnet. Host routing can still allow traffic between networks. Check routes and firewall rules before running untrusted workloads.
 
-[Explore the network demo](https://spooktacular.io/#network) · [Read the architecture guide](Documentation/SpookCore.docc/Architecture.md)
+[Explore the network demo](https://spooktacular.io/features/#network) · [Read the architecture guide](Documentation/SpookCore.docc/Architecture.md)
 
 <a id="support"></a>
 
