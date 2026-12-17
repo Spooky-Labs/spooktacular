@@ -29,6 +29,8 @@ spook ps -a
 
 ## Where to ask
 
+- [Check SSH readiness in CI](https://github.com/Spooky-Labs/spooktacular/discussions/66) to distinguish a reachable SSH port from a working login.
+- [Share a recipe](https://github.com/Spooky-Labs/spooktacular/discussions/65) with the guest OS, tested version and cleanup instructions. Remove secrets first.
 - [Ask a question](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) for help with installation, networking and VM workflows.
 - [Report a reproducible bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) or [suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml).
 - [Report a documentation problem](https://github.com/Spooky-Labs/spooktacular/issues/new?template=documentation.md) or [an accessibility barrier](https://github.com/Spooky-Labs/spooktacular/issues/new?template=accessibility.yml).

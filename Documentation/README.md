@@ -15,7 +15,7 @@ open build/Documentation/Spooktacular.doccarchive
 The archive includes the navigator index for Xcode. For the browser version, serve the static output over HTTP and open [the local reference](http://127.0.0.1:8080/documentation/spookcore/) or [the interactive tutorial](http://127.0.0.1:8080/tutorials/spooktacular/).
 
 ```sh
-python3 -m http.server 8080 --bind 127.0.0.1 --directory build/Documentation/site
+/usr/bin/ruby -run -e httpd -- --bind-address=127.0.0.1 --port=8080 build/Documentation/site
 ```
 
 The default site serves from the web root. For a routing rehearsal under a project path, build with `DOCC_BASE_PATH=/spooktacular/guide bundle exec fastlane mac docc` and mount the resulting site at that path. The lane replaces only its generated products under `build/Documentation`. It does not deploy or replace the existing website.

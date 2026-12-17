@@ -17,7 +17,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install the JSON Schema validator
-        run: python3 -m pip install jsonschema==4.25.1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
       - name: Check links, scripts, media, agent index and recipe schemas
         run: bash .github/scripts/check-contributor.sh

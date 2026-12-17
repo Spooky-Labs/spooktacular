@@ -9,6 +9,7 @@
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![Homebrew checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 [![OCI recipes](https://img.shields.io/badge/GHCR-signed_recipes-006b53)](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Spooky-Labs/spooktacular/badge)](https://scorecard.dev/viewer/?uri=github.com/Spooky-Labs/spooktacular)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
 [Try the browser demo](https://spooktacular.io/#demo) · [Watch spook top](https://spooktacular.io/#dashboard) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
@@ -133,6 +134,7 @@ This creates and boots `build`, prompts for the initial guest password, installs
 <summary>Reuse a recipe, customize one or publish it to a registry</summary>
 
 - **Existing VM.** With trusted key-based SSH access to a running guest, use `spook environment apply build my-tools.json`. Review the steps first. A failed installation leaves the VM running for diagnosis.
+- **Community examples.** Browse the [Recipe Showcase](https://github.com/Spooky-Labs/spooktacular/discussions/65). Review community scripts and inherited recipes before running them.
 - **Editor support.** [Set up recipe validation](Environments/README.md#validate-in-an-editor) with the [v1 JSON Schema](https://spooktacular.io/schemas/environment-v1.schema.json). See the [agent documentation index](https://spooktacular.io/llms.txt) for release-specific references.
 - **Custom setup.** Use `from` to inherit a local recipe. Run `spook environment build my-tools.json --output portable.json` to combine the files. Parent installation steps run first, followed by child steps and then all checks.
 - **Signed OCI recipes.** Install ORAS and Cosign with `brew install oras cosign`. Use `spook environment push` to publish and `spook environment pull` to verify and download. The [public GHCR package](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) supports anonymous downloads. Follow the [signed pull example](Environments/README.md#signed-oci-artifacts) for your installed CLI version.

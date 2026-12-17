@@ -1,6 +1,12 @@
 # Offline checks for the Markdown and static site. Run from the repository root.
 require "yaml"
 require "date"
+require "rexml/document"
+
+Dir["docs/**/*.svg"].each do |file|
+  document = REXML::Document.new(File.read(file))
+  abort "Invalid SVG #{file}" unless document.root&.name == "svg"
+end
 
 def check_link(source, link)
   site = "https://#{File.read("docs/CNAME").strip}/"

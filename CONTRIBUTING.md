@@ -32,12 +32,10 @@ node --check docs/playground.js
 
 ## Check documentation and recipes on Linux or macOS
 
-With Ruby, Node.js and Python 3.10 or later installed, run from the repository root.
+Use Ruby 3.3, Bundler and Node.js. Run from the repository root.
 
 ```sh
-python3 -m venv build/checks
-. build/checks/bin/activate
-python3 -m pip install jsonschema==4.25.1
+bundle install
 bash .github/scripts/check-contributor.sh
 ```
 
