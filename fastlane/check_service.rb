@@ -77,3 +77,55 @@ Dir.mktmpdir("spook-service") do |root|
   raise "Data loss" unless File.read("#{storage}/disk") == "preserved"
   puts "Service fixture passed: first install, operator, busy/error refusal, removal, restore and disk retention"
 end
+
+# Simulate a receipt-less package on a throwaway volume. All paths, signature
+# probes and the service hook are redirected before running either script.
+Dir.mktmpdir("spook-recovery") do |root|
+  stubs = <<~'BASH'
+    pkgutil() { return 1; }
+    stat() { echo 0; }
+    codesign() { [[ "$SIGNATURE" == valid ]]; }
+    uname() { echo arm64; }
+    sw_vers() { echo 27.0; }
+    shasum() {
+      case "${!#}" in
+        */spook.1) echo f8ade86896fefd6f143570c917103825995700fa340538d9249e51c01b0493ff ;;
+        *) echo "$LEGACY_DIGEST" ;;
+      esac
+    }
+  BASH
+  %w[preinstall postinstall].each do |name|
+    source = File.read(File.expand_path("../Service/package/#{name}", __dir__))
+    fixture = source.gsub(%r{/(?:Applications|Library|usr/local|private/var/db)/}) { |path| root + path }
+    File.write("#{root}/#{name}", fixture.sub("set -euo pipefail") { "set -euo pipefail\n#{stubs}" })
+  end
+  File.write("#{root}/service-control", "exit 0\n")
+  helper = "#{root}/Library/PrivilegedHelperTools/com.spooktacular.app.service"
+  cli = "#{root}/usr/local/bin/spook"
+  app = "#{root}/Applications/Spooktacular.app"
+  manual = "#{root}/usr/local/share/man/man1/spook.1"
+  pending = "#{root}/private/var/db/com.spooktacular.app.installing"
+  [helper, cli, manual, pending, app].each { |p| FileUtils.mkdir_p(File.dirname(p)) }
+  env = { "SIGNATURE" => "valid", "LEGACY_DIGEST" => "unrecognized" }
+  check = lambda do |script, success|
+    _, err, status = Open3.capture3(env, "/bin/bash", "#{root}/#{script}", "pkg", "/", "/")
+    raise "Unexpected #{script} recovery result: #{err}" unless status.success? == success
+  end
+  File.write(cli, "manual install")
+  check.call("preinstall", false)
+  FileUtils.mkdir_p(app)
+  File.write(helper, "legacy fixture")
+  File.write(manual, "manual")
+  check.call("preinstall", false)
+  env["LEGACY_DIGEST"] = "8c258f1deb6d5866bc351958c51b455bddcaf8f2ced6d7cf5794cd9f5e80b18e"
+  env["SIGNATURE"] = "invalid"
+  check.call("preinstall", false)
+  env["SIGNATURE"] = "valid"
+  check.call("preinstall", true)
+  raise "Legacy migration failed" if File.exist?(helper) || !File.directory?(pending)
+  check.call("preinstall", true)
+  check.call("postinstall", true)
+  raise "Recovery marker survived" if File.exist?(pending)
+  check.call("preinstall", false)
+  puts "Package recovery fixture passed"
+end

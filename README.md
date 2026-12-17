@@ -68,12 +68,14 @@ spook doctor
 spook create dev
 ```
 
-**2. Boot and sign in.** Set a password for the guest’s `developer` account when prompted. Verify the SSH host fingerprint before accepting it on first connection.
+**2. Boot and sign in.** On a trusted network, supply an existing public key on first boot. The matching private key must be available to OpenSSH on the Mac. Set a password for the guest’s `developer` account when prompted. Provisioning accepts the first SSH server key for this VM and rejects later changes.
 
 ```sh
-spook run dev --wait
+spook run dev --ssh-key ~/.ssh/id_ed25519.pub --wait
 spook ssh dev
 ```
+
+**No key pair yet?** For interactive use, omit `--ssh-key ~/.ssh/id_ed25519.pub` and verify the fingerprint on first login. Before scripting an existing password-only Mac, run `spook provision dev --ssh-key ~/.ssh/id_ed25519.pub` with your public key. The `--wait` flag checks the SSH greeting only.
 
 Inside the VM, run `sw_vers` to check the macOS version. Type `exit` to return to the host. The VM keeps running after you disconnect.
 
@@ -84,6 +86,8 @@ spook ps
 spook exec dev -- sw_vers
 ```
 
+Arguments after `--` are literal. For a trusted shell script, use `spook exec dev --shell 'sw_vers && id'`.
+
 **4. Shut down when you're done.** Request a native shutdown, then check for `stopped`. Your disk stays available for the next `spook run dev`.
 
 ```sh
@@ -91,7 +95,7 @@ spook stop dev
 spook ps -a
 ```
 
-macOS can wait for confirmation. If the request times out after 120 seconds and the guest is still running, `spook stop dev --ssh` asks macOS to shut down from inside the VM. It can prompt for the guest’s administrator password. A timeout never forces power off. [Shutdown guide](Documentation/SpookCore.docc/Lifecycle.md)
+macOS can wait for confirmation. If the request times out after 120 seconds and the guest is still running, `spook stop dev --ssh` asks macOS to shut down from inside the VM. It can prompt for the guest’s administrator password. For unattended shutdown, use the [CI example](#workflows). A timeout never forces power off. [Shutdown guide](Documentation/SpookCore.docc/Lifecycle.md)
 
 <a id="environments"></a>
 
@@ -99,15 +103,15 @@ macOS can wait for confirmation. If the request times out after 120 seconds and 
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.4.0 recipe | Guest | Next step |
+| Download a v0.4.1 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.0/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.0/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.0/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.0/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -166,9 +170,10 @@ Use an existing SSH key pair on the host. The guest’s first SSH host key is ac
 spook create ci --ssh-key ~/.ssh/id_ed25519.pub
 security find-generic-password -s spook-ci -w | spook run ci --password-stdin --wait
 spook exec ci -- sw_vers
+security find-generic-password -s spook-ci -w | spook stop ci --ssh --password-stdin
 ```
 
-`--wait` checks for an SSH greeting. The final command confirms authenticated access. For a password-only guest, use [the provisioning guide](Documentation/SpookCore.docc/GuestAccess.md) to add a key. Keep secrets out of arguments, recipes and templates.
+`--wait` checks for an SSH greeting. `spook exec` confirms authenticated access. The last command supplies the guest administrator password to sudo over verified SSH. Use `spook restart ci --ssh --password-stdin --wait` with the same pipe to restart a running VM. For a password-only guest, use [the provisioning guide](Documentation/SpookCore.docc/GuestAccess.md) to add a key. Keep secrets out of arguments, recipes and templates.
 
 </details>
 
@@ -180,11 +185,13 @@ Capture a template **before the first boot** so each child can create its own ac
 ```sh
 spook create base
 spook template create clean --from base
-spook create job --from clean --ephemeral
+spook create job --from clean --ephemeral --ssh-key ~/.ssh/id_ed25519.pub
 spook run job --wait
 ```
 
 Each child gets a new machine identity, network reservation and writable disk overlay. Stopping `job` deletes that VM. Copy out any results you need first. The template remains available for the next job.
+
+**Already provisioned a template?** On a trusted network with trusted sibling VMs, boot a new clone, then run `spook provision job --rotate-host-keys` before the first login under its new alias. This requires a trusted source host key, an inherited SSH login key and the guest administrator password. Rotation leaves all other copied credentials in place. [Prepared clone instructions](Documentation/SpookCore.docc/GuestAccess.md)
 
 </details>
 
@@ -282,6 +289,8 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 </details>
 
 ## 📋 Changelog
+
+[v0.4.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.1) adds SSH host key rotation for prepared Mac clones, scripted SSH shutdown, explicit shell commands and installer recovery.
 
 [v0.4.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.0) introduced composable environments, signed OCI recipes, sparse boot disks, independent volumes and read-only shares. [All releases](https://github.com/Spooky-Labs/spooktacular/releases) · [Roadmap](ROADMAP.md)
 

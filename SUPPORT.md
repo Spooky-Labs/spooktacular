@@ -19,8 +19,10 @@ spook ps -a
 | The installer refuses to replace files | The ZIP installer requires a clean host. The package can upgrade a package installation but cannot take over a ZIP install. Keep the existing service and VM storage intact. Include the error in a support request. |
 | A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |
 | `--wait` times out | Run `spook ps` before retrying. The guest can still be running. Check its state with `spook inspect NAME` and the reserved subnet with `spook network list`. |
+| A new prepared clone has no trusted SSH key | Before first login, follow the [host key rotation steps](Documentation/SpookCore.docc/GuestAccess.md). Never disable host verification. |
+| Scripts fail with a password-only guest | On a trusted network, use `spook provision NAME --ssh-key FILE --password-stdin` with the guest password from a secret provider. |
 | SSH connects but authentication fails | Check the guest username and credentials. Linux imports retain the accounts on the original disk. A reachable port only confirms that the guest accepted a TCP connection. |
-| A shutdown request times out | On a running macOS guest with SSH access, use `spook stop NAME --ssh`. It may prompt for the guest’s sudo password. Forced power-off can lose data. |
+| A shutdown request times out | On a running macOS guest with SSH access, use `spook stop NAME --ssh`. For unattended use with trusted key login, add `--password-stdin` and pipe the guest administrator password. Forced power-off can lose data. |
 
 ## Where to ask
 

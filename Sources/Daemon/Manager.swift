@@ -287,6 +287,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         if request.command == .create { return try await create(request, image: image) }
         if request.command == .templateRemove {
             guard request.force else { throw Failure("Confirm with --yes.") }
+            try requireEntry(templates.appendingPathComponent(name))
             try discard(templates.appendingPathComponent(name))
             return Response(message: "Removed template \(name).")
         }
@@ -400,6 +401,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 // MARK: - Storage and cleanup
 
 extension Manager {
+    private func requireEntry(_ url: URL, snapshotOf vm: String? = nil) throws {
+        do { _ = try FileManager.default.attributesOfItem(atPath: url.path) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            if let vm { throw Failure("Unknown snapshot '\(url.lastPathComponent)' for \(vm). Run spook snapshot list \(vm).") }
+            throw Failure("Unknown template '\(url.lastPathComponent)'. Run spook template list.")
+        }
+    }
+
     private func discard(_ url: URL) throws {
         let tomb = url.deletingLastPathComponent().appendingPathComponent(".removed-\(UUID())")
         try FileManager.default.moveItem(at: url, to: tomb)
@@ -445,6 +454,7 @@ extension Manager {
         guard let label = request.source, Self.validName(label) else { throw Failure("Invalid template or snapshot name.") }
         let template = request.command == .templateCreate
         let target = (template ? templates : history).appendingPathComponent(label)
+        if request.command == .snapshotRemove || request.command == .snapshotRestore { try requireEntry(target, snapshotOf: name) }
         if request.command == .snapshotRemove {
             guard request.force else { throw Failure("Confirm with --yes.") }
             try discard(target)
@@ -479,6 +489,7 @@ extension Manager {
             throw Failure("Use a valid template name without an image or disk size.")
         }
         let template = templates.appendingPathComponent(source)
+        try requireEntry(template)
         let base = try readRecord(template)
         guard base.firstBoot || request.account == nil else {
             throw Failure("A provisioned template inherits its existing account.")
@@ -500,12 +511,15 @@ extension Manager {
                             mac: VZMACAddress.randomLocallyAdministered().string,
                             subnet: try Network.allocate(excluding: used, destinations: routes),
                             firstBoot: base.firstBoot, account: request.account ?? base.account,
-                            layers: count + 1, template: source, ephemeral: request.ephemeral, instanceID: UUID())
+                            layers: count + 1, template: source, ephemeral: request.ephemeral,
+                            templateInstanceID: base.firstBoot ? nil : base.instanceID, instanceID: UUID())
         _ = try makeGuest(hardware, child)
         try save(child, to: stage)
         try FileManager.default.moveItem(at: stage, to: folder(child.name))
         records[child.name] = child
-        return Response(message: "Created \(child.name) from \(source).")
+        let hint = child.guest == .macos && !child.firstBoot
+            ? " This copy inherits credentials and SSH host keys. On a trusted network, run spook provision \(child.name) --rotate-host-keys after boot." : ""
+        return Response(message: "Created \(child.name) from \(source)." + hint)
     }
 }
 

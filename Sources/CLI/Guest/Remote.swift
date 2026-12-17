@@ -111,7 +111,9 @@ extension CLI {
         }
         if asJSON { try json(results) }
         if let failure = results.first(where: { $0.exitCode != 0 }) {
-            throw Failure("\(failure.machine) exited with status \(failure.exitCode).", code: failure.exitCode)
+            let hint = failure.exitCode == 255
+                ? " Verify SSH host trust and key login. For a password-only Mac, see spook provision --help." : ""
+            throw Failure("\(failure.machine) exited with status \(failure.exitCode)." + hint, code: failure.exitCode)
         }
     }
 

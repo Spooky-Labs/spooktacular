@@ -63,6 +63,8 @@ struct Machine: Codable {
     var template: String?
     /// Whether stopping the guest normally or explicitly powering it off removes its files.
     var ephemeral: Bool?
+    /// Original instance ID used to authenticate a prepared Mac clone before rotating its SSH keys.
+    var templateInstanceID: UUID?
     /// The identity used to distinguish machines that reuse a name.
     var instanceID: UUID?
     /// The OpenSSH host key alias, based on the instance UUID or a legacy machine name.

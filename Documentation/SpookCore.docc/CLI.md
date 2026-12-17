@@ -17,9 +17,9 @@ To follow one invocation across both processes, see <doc:Architecture>.
 
 - ``create(_:)``
 - ``install(_:image:)``
-- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:)``
-- ``controlMachine(_:_:force:viaSSH:)``
-- ``shutdown(_:force:viaSSH:timeout:)``
+- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:firstKeys:sudoStdin:)``
+- ``controlMachine(_:_:force:viaSSH:sudoStdin:)``
+- ``shutdown(_:force:viaSSH:sudoStdin:timeout:)``
 - ``manageStorage(_:)``
 
 ### Access the guest

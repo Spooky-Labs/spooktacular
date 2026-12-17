@@ -1,10 +1,12 @@
-## Spooktacular 0.4.0 for Apple Silicon
+## Spooktacular 0.4.1 for Apple Silicon
 
-Install GitHub Actions Runner, GitLab Runner or OpenClaw with [guest recipes](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.0/Environments/README.md). Download the JSON files and environments.sha256 below or verify a signed OCI artifact. Configure your own accounts after installation.
+- Supply a public key on first boot with `spook run dev --ssh-key ~/.ssh/id_ed25519.pub --wait`.
+- On a trusted Mac clone, rotate inherited host keys with `spook provision job --rotate-host-keys`. Read the [requirements](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.1/Documentation/SpookCore.docc/GuestAccess.md) first.
+- Use `stop` or `restart` with `--ssh --password-stdin` for guest-authorized shutdown in CI. Native shutdown remains the default.
+- Use `spook exec dev --shell 'sw_vers && id'` for shell syntax. Literal arguments after `--` keep their existing behavior.
+- Recover recognized failed package installs and get clearer diagnostics for missing storage, unsupported hosts and invalid sizes.
 
-- New macOS guests use ASIF sparse disks. Existing RAW guests remain supported.
-- Inspect a stopped guest's boot chain with `spook disk inspect dev`.
-- Attach persistent data disks and read-only installation directories on each boot.
+[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.4.1/docs/ec2-retest.md)
 
 ### Install on a clean Mac
 
@@ -24,4 +26,4 @@ man spook
 
 **Existing ZIP installations** have no automatic migration path. Keep your current installation in place and back up stopped guests before changing installation methods. The package refuses to overwrite a manual installation.
 
-[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/spook.1) · [Changes since v0.3.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.3.0...v0.4.0)
+[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/spook.1) · [Changes since v0.4.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.4.0...v0.4.1)

@@ -326,8 +326,27 @@ struct DaemonTests {
         await #expect(throws: Failure.self) { try await host.call(Request(command: .run, name: "dev")) }
     }
 
-    @Test func preparedCloneInheritsLoginAndRejectsAccountChanges() async throws {
+    @Test func missingStorageNamesHaveRecoveryCommands() async throws {
         let host = try Host()
+        for request in [Request(command: .create, name: "new", source: "missing"),
+                        Request(command: .templateRemove, name: "missing", force: true),
+                        Request(command: .snapshotRestore, name: "dev", source: "missing", force: true),
+                        Request(command: .snapshotRemove, name: "dev", source: "missing", force: true)] {
+            do {
+                try await host.call(request)
+                Issue.record("Missing storage action succeeded")
+            } catch {
+                let kind = request.name == "dev" ? "snapshot" : "template"
+                #expect(error.localizedDescription.contains("Unknown \(kind) 'missing'"))
+                #expect(error.localizedDescription.contains("spook \(kind) list"))
+            }
+        }
+    }
+
+    @Test func preparedCloneInheritsLoginAndRejectsAccountChanges() async throws {
+        var base = sample()
+        base.instanceID = UUID()
+        let host = try Host([base])
         try await host.call(Request(command: .templateCreate, name: "dev", source: "prepared"))
         var request = Request(command: .create, name: "job", source: "prepared")
         request.account = Account(fullName: "Other", remoteLogin: true, autoLogin: false, keys: [])
@@ -338,6 +357,7 @@ struct DaemonTests {
         let clone = try await host.status("job").machine
         #expect(!clone.firstBoot)
         #expect(clone.user == original.user)
+        #expect(clone.templateInstanceID == base.instanceID)
         #expect(clone.hostAlias != original.hostAlias)
         #expect(clone.ip != original.ip)
     }

@@ -44,6 +44,15 @@ private final class Terminal {
             self.installedKeys = keys
             self.events.append("keys \(machine.user)")
         }
+        cli.shutdownWithPassword = { machine, secret in
+            #expect(secret == "first")
+            self.events.append("sudo \(machine.name)")
+            self.state = "stopped"
+        }
+        cli.rotateKeys = { machine, secret in
+            #expect(secret == "first")
+            self.events.append("rotate \(machine.name)")
+        }
         cli.createAccount = { _, user, admin, password in
             #expect(admin == "first")
             #expect(password == "second")
@@ -315,6 +324,61 @@ struct CLITests {
         try t.run(["ssh", "dev"])
         try t.run(["exec", "dev", "--", "printf", "a b", "--wait", "it's me"])
         #expect(t.events == ["probe 192.168.64.10", "ssh builder ", "ssh builder printf|a b|--wait|it's me"])
+    }
+
+    @Test func explicitShellKeepsLiteralCommandsSeparate() throws {
+        let t = Terminal()
+        let script = "echo 'a b'; id"
+        try t.run(["exec","dev","--shell",script])
+        try t.run(["exec","dev","--",script])
+        #expect(t.events == ["ssh builder /bin/sh|-c|\(script)", "ssh builder \(script)"])
+        #expect(throws: Failure.self) { try t.run(["exec","dev","--shell","id","--","date"]) }
+        var cli = CLI()
+        try cli.run(["exec","--all","--shell",script,"--timeout","5","--json"])
+        #expect(cli.pending != nil)
+    }
+
+    @Test(arguments: ["stop", "restart"])
+    func noninteractiveShutdown(_ command: String) throws {
+        let t = Terminal()
+        t.input = ["first"]
+        try t.run([command,"dev","--ssh","--password-stdin","--no-input"])
+        #expect(t.events == ["sudo dev"])
+        #expect(t.input.isEmpty)
+        #expect(t.requests.allSatisfy { $0.command != .stop && $0.password == nil })
+        #expect(t.state == (command == "stop" ? "stopped" : "running"))
+        #expect(throws: Failure.self) { try t.run([command,"dev","--password-stdin"]) }
+        #expect(throws: Failure.self) { try t.run([command,"dev","--force","--password-stdin"]) }
+        #expect(!t.output.joined().contains("first"))
+    }
+
+    @Test func firstBootKeyAndPreparedClone() throws {
+        let t = Terminal()
+        t.vm.firstBoot = true
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        let path = try temporaryFile(key + "\n")
+        defer { try? FileManager.default.removeItem(at: path) }
+        t.input = ["first","first"]
+        try t.run(["run","dev","--ssh-key",path.path,"--password-stdin"])
+        #expect(t.installedKeys == [key])
+        t.vm.firstBoot = false
+        #expect(throws: Failure.self) { try t.run(["run","dev","--ssh-key",path.path]) }
+        let args = ["provision","dev","--rotate-host-keys","--password-stdin"]
+        #expect(throws: Failure.self) { try t.run(args) }
+        t.vm.templateInstanceID = UUID()
+        #expect(throws: Failure.self) { try t.run(args + ["--ssh-key",path.path]) }
+        try t.run(args)
+        #expect(t.events.last == "rotate dev")
+        #expect(t.input.isEmpty)
+    }
+
+    @Test func negativeSizeHasUsefulDiagnostic() {
+        do {
+            try Terminal().run(["create","dev","--disk","-5G"])
+            Issue.record("Negative size accepted")
+        } catch {
+            #expect(error.localizedDescription.contains("--disk requires a positive value"))
+        }
     }
 
     @Test func nativeShutdownTimeoutDoesNotEscalate() throws {

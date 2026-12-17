@@ -2,4 +2,6 @@
 set -euo pipefail
 # Installer runs as root. Never assign access based on a console login.
 # First-time setup is done by the cask or by an explicitly named operator.
-exec /bin/bash "$(/usr/bin/dirname "$0")/service-control" restore
+/bin/bash "$(/usr/bin/dirname "$0")/service-control" restore
+pending=/private/var/db/com.spooktacular.app.installing
+if [[ -d $pending && ! -L $pending ]]; then rmdir "$pending"; fi

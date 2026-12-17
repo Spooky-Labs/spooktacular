@@ -59,6 +59,15 @@ extension CLI {
                 local += args[index...]
                 break
             }
+            if value == "--shell", index + 1 < args.count {
+                local += [value, args[index + 1]]
+                index += 2
+                continue
+            }
+            if ["--disk", "--memory", "--size", "--cpus"].contains(value), index + 1 < args.count,
+               args[index + 1].wholeMatch(of: #/-[0-9]+[gG]?/#) != nil {
+                throw Failure("\(value) requires a positive value.", code: 2)
+            }
             if value == "--color" || value.hasPrefix("--color=") {
                 guard !hasColor else { throw Failure("Specify --color only once.", code: 2) }
                 hasColor = true

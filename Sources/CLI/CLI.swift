@@ -17,6 +17,10 @@ struct CLI {
     var connect: (Status, [String], Bool) throws -> Void = ssh
     /// The installer for validated public keys and a transient guest password.
     var authorize: (Machine, [String], String) throws -> Void = GuestShell.system.installKeys
+    /// Runs a password-authorized shutdown over a verified, key-authenticated connection.
+    var shutdownWithPassword: (Machine, String) throws -> Void = GuestShell.system.shutdown
+    /// Replaces a prepared clone's inherited host keys using its trusted source.
+    var rotateKeys: (Machine, String) throws -> Void = GuestShell.system.rotateKeys
     /// The guest account creation operation.
     var createAccount: (Machine, String, String, String) throws -> Void = GuestShell.system.addAccount
     /// The operation that streams a local setup script into a guest.
@@ -84,12 +88,12 @@ struct CLI {
         case is Spook.Pull: try install(Request(command: .image))
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
-            try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout, piped: a.passwordStdin, volumes: a.volume, share: a.share)
+            try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout, piped: a.passwordStdin, volumes: a.volume, share: a.share, firstKeys: a.keys)
         case let a as Spook.Restart:
             try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout,
-                             restart: true, force: a.force, viaSSH: a.ssh)
+                             restart: true, force: a.force, viaSSH: a.ssh, sudoStdin: a.passwordStdin)
         case let a as Spook.Stop:
-            try controlMachine(.stop, a.name, force: a.force, viaSSH: a.ssh)
+            try controlMachine(.stop, a.name, force: a.force, viaSSH: a.ssh, sudoStdin: a.passwordStdin)
         case let a as Spook.Pause: try controlMachine(.pause, a.name)
         case let a as Spook.Resume: try controlMachine(.resume, a.name)
         case let a as Spook.Rm: try controlMachine(.rm, a.name, force: a.yes)
@@ -106,9 +110,15 @@ struct CLI {
         case let a as Spook.Ssh:
             guard !noInput, !asJSON else { throw Failure("Use exec with noninteractive SSH.") }
             try connect(inspect(a.name), [], false)
-        case let a as Spook.Exec:
+        case var a as Spook.Exec:
+            if let script = a.shell {
+                guard !script.isEmpty, a.command.isEmpty else {
+                    throw Failure("Choose --shell SCRIPT or -- COMMAND [ARG ...].", code: 2)
+                }
+                a.command = ["/bin/sh", "-c", script]
+            }
             guard !a.command.isEmpty, a.all != (a.name != nil) else {
-                throw Failure("Use spook exec NAME or --all followed by -- COMMAND.", code: 2)
+                throw Failure("Use spook exec NAME or --all followed by -- COMMAND or --shell SCRIPT.", code: 2)
             }
             if let name = a.name, a.timeout == nil, !noInput, !asJSON {
                 try connect(inspect(name), a.command, false)

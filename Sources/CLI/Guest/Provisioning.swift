@@ -49,7 +49,86 @@ struct GuestShell {
                 failure: "SSH key setup failed. Verify the host key for \(machine.hostAlias) and the guest password before retrying.")
     }
 
-    private func run(_ ssh: Process, secrets: [String], timeout: Int, failure: String) throws {
+    /// Asks a running Mac to shut down without a TTY or a persistent sudo grant.
+    func shutdown(_ machine: Machine, password: String) throws {
+        let ssh = Process()
+        ssh.arguments = ["-F", "/dev/null", "-T"] + Remote.arguments(machine) + [
+            "\(machine.user)@\(machine.ip)", "/usr/bin/sudo -k -S -p '' /sbin/shutdown -h now"]
+        try run(ssh, secrets: [password], timeout: 30,
+                failure: "SSH shutdown failed. Verify the guest host key, SSH login and administrator password.",
+                allowDisconnect: true)
+    }
+
+    /// Replaces copied server keys on a trusted Mac clone and records its new Ed25519 key.
+    ///
+    /// The initial session requires the template source's previously trusted host key and a
+    /// working guest login key. Only use this with a trusted source, network and sibling VMs.
+    func rotateKeys(_ machine: Machine, password: String) throws {
+        try rotateKeys(machine, password: password, hosts: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".ssh/known_hosts"))
+    }
+
+    /// Rotates stock macOS host keys and appends a pin without replacing any existing trust records.
+    func rotateKeys(_ machine: Machine, password: String, hosts: URL) throws {
+        guard machine.guest == .macos, let source = machine.templateInstanceID, let id = machine.instanceID,
+              id != source, machine.mac.wholeMatch(of: #/([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/#) != nil else {
+            throw Failure("Use a new clone of a prepared macOS template with a known source identity.")
+        }
+        let fd = open(hosts.path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw Failure("A writable ~/.ssh/known_hosts containing the trusted template source is required.") }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & S_IFMT == S_IFREG,
+              info.st_mode & 0o022 == 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            throw Failure("Check known_hosts ownership, permissions and concurrent updates.")
+        }
+        let lookup = Process()
+        lookup.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+        lookup.arguments = ["-F", machine.hostAlias, "-f", hosts.path]
+        lookup.standardOutput = FileHandle.nullDevice
+        try lookup.run()
+        lookup.waitUntilExit()
+        guard lookup.terminationReason == .exit, lookup.terminationStatus == 1 else {
+            throw Failure("This VM already has a trust record or known_hosts could not be checked. Refusing to replace it.")
+        }
+        // Generate every default key in a private directory before replacing any stock key.
+        // A separate sshd instance handles each new connection on macOS.
+        let script = """
+        set -eu
+        /sbin/ifconfig -a | /usr/bin/grep -Fiq 'ether \(machine.mac)' || exit 1
+        umask 077
+        stage=$(/usr/bin/mktemp -d /private/etc/ssh/.spook.XXXXXXXX)
+        trap 'rm -rf "$stage"' EXIT
+        mkdir -p "$stage/etc/ssh"
+        /usr/bin/ssh-keygen -A -f "$stage" >/dev/null
+        cd "$stage/etc/ssh"
+        test -s ssh_host_ed25519_key.pub
+        for key in /private/etc/ssh/ssh_host_*_key; do test -s "${key##*/}"; done
+        for key in ssh_host_*_key; do mv -f "$key" "$key.pub" /private/etc/ssh/; done
+        cat /private/etc/ssh/ssh_host_ed25519_key.pub
+        """
+        let ssh = Process()
+        ssh.arguments = ["-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+                         "-o", "UpdateHostKeys=no", "-o", "ConnectTimeout=15", "-o", "HostKeyAlias=spook-\(source.uuidString)",
+                         "\(machine.user)@\(machine.ip)", Remote.shell(["/usr/bin/sudo", "-k", "-S", "-p", "", "/bin/sh", "-c", script])]
+        let output = Pipe()
+        try run(ssh, secrets: [password], timeout: 60,
+                failure: "Clone key rotation failed. Verify the original host key, guest login key, MAC and sudo password.",
+                output: output.fileHandleForWriting)
+        try output.fileHandleForWriting.close()
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        let fields = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        guard fields.count >= 2, fields[0] == "ssh-ed25519",
+              let key = Data(base64Encoded: String(fields[1])), key.count == 51,
+              key.starts(with: Data([0,0,0,11]) + Data("ssh-ed25519".utf8) + Data([0,0,0,32])) else {
+            throw Failure("Cannot verify the rotated public key. Check the guest before reconnecting.")
+        }
+        let line = "\n\(machine.hostAlias) ssh-ed25519 \(key.base64EncodedString())\n"
+        try FileHandle(fileDescriptor: fd, closeOnDealloc: false).write(contentsOf: Data(line.utf8))
+    }
+
+    private func run(_ ssh: Process, secrets: [String], timeout: Int, failure: String, output: FileHandle = .nullDevice,
+                     allowDisconnect: Bool = false) throws {
         guard secrets.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 1023 &&
             !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) else {
             throw Failure("SSH provisioning requires printable passwords up to 1023 bytes.")
@@ -59,7 +138,7 @@ struct GuestShell {
         try pipe.fileHandleForWriting.close()
         ssh.executableURL = executable
         ssh.standardInput = pipe
-        ssh.standardOutput = FileHandle.nullDevice
+        ssh.standardOutput = output
         ssh.standardError = FileHandle.nullDevice
         let finished = DispatchSemaphore(value: 0)
         ssh.terminationHandler = { _ in finished.signal() }
@@ -68,7 +147,9 @@ struct GuestShell {
             if ssh.isRunning { ssh.terminate() }
             throw Failure("SSH provisioning timed out. Check guest access before retrying.")
         }
-        guard ssh.terminationReason == .exit, ssh.terminationStatus == 0 else { throw Failure(failure) }
+        // A shutdown can close SSH before it returns a status. Only the daemon can confirm a stop.
+        guard ssh.terminationReason == .exit,
+              ssh.terminationStatus == 0 || (allowDisconnect && ssh.terminationStatus == 255) else { throw Failure(failure) }
     }
 
     // Additional accounts are ordinary guest users. Require a previously trusted

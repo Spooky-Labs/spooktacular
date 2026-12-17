@@ -174,6 +174,8 @@ extension Spook {
         @Option(help: "Run a local script in the guest.", completion: .file()) var setup: String?
         /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
+        /// Explicit SSH public keys to install during first boot.
+        @Option(name: .customLong("ssh-key"), help: "Install a public key on first macOS boot. Repeatable.", completion: .file()) var keys: [String] = []
         /// Read passwords from a pipe.
         @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
     }
@@ -193,6 +195,8 @@ extension Spook {
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
         /// Request shutdown using SSH and guest sudo.
         @Flag(help: "Request shutdown using SSH and guest sudo.") var ssh = false
+        /// Supply the guest administrator password for sudo over a trusted SSH session.
+        @Flag(help: "With --ssh, read the guest sudo password from standard input.") var passwordStdin = false
         /// Cut power. Unsaved work can be lost.
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }
@@ -220,6 +224,8 @@ extension Spook {
         @Option(name: .customLong("ssh-key"), help: "Install this public key instead of retrying the saved keys. Repeat for multiple files.", completion: .file()) var keys: [String] = []
         /// Timeout in seconds, 1–86400.
         @Option(help: "Timeout in seconds, 1–86400.") var timeout: Int?
+        /// Replace inherited SSH server keys on a new clone of a provisioned macOS guest.
+        @Flag(help: "Rotate a prepared Mac clone's SSH host keys using the trusted source alias.") var rotateHostKeys = false
         /// Read the existing guest password from a pipe.
         @Flag(help: "Read the existing guest password from a pipe.") var passwordStdin = false
     }
@@ -299,6 +305,8 @@ extension Spook {
         @Flag(help: "Run sequentially on all running guests with key authentication.") var all = false
         /// Stop the local SSH process after this many seconds.
         @Option(help: "Stop the local SSH process after this many seconds.") var timeout: Int?
+        /// A single script to evaluate explicitly in the guest shell.
+        @Option(help: "Run one script with /bin/sh -c instead of literal arguments after --.") var shell: String?
         /// Guest command and arguments after --.
         @Argument(parsing: .postTerminator, help: "Guest command and arguments after --.") var command: [String] = []
     }
@@ -343,6 +351,8 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
         /// Request shutdown using SSH and guest sudo.
         @Flag(help: "Request shutdown using SSH and guest sudo.") var ssh = false
+        /// Supply the guest administrator password for sudo over a trusted SSH session.
+        @Flag(help: "With --ssh, read the guest sudo password from standard input.") var passwordStdin = false
         /// Cut power. Unsaved work can be lost.
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }

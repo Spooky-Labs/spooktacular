@@ -501,7 +501,7 @@ OPTIONS:
 ```text
 OVERVIEW: Start a stopped machine.
 
-USAGE: spook run <name> [--wait] [--volume <volume> ...] [--share <share>] [--setup <setup>] [--timeout <timeout>] [--password-stdin]
+USAGE: spook run <name> [--wait] [--volume <volume> ...] [--share <share>] [--setup <setup>] [--timeout <timeout>] [--ssh-key <ssh-key> ...] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
@@ -512,6 +512,7 @@ OPTIONS:
   --share <share>         Share a host directory read-only for this boot.
   --setup <setup>         Run a local script in the guest.
   --timeout <timeout>     Timeout in seconds, 1–86400.
+  --ssh-key <ssh-key>     Install a public key on first macOS boot. Repeatable.
   --password-stdin        Read passwords from a pipe.
   --version               Show the version.
   -h, --help              Show help information.
@@ -522,7 +523,7 @@ OPTIONS:
 ```text
 OVERVIEW: Shut down and boot again.
 
-USAGE: spook restart <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--ssh] [--force]
+USAGE: spook restart <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--ssh] [--password-stdin] [--force]
 
 ARGUMENTS:
   <name>                  VM name.
@@ -532,6 +533,7 @@ OPTIONS:
   --setup <setup>         Run a local script in the guest.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --ssh                   Request shutdown using SSH and guest sudo.
+  --password-stdin        With --ssh, read the guest sudo password from standard input.
   --force                 Cut power. Unsaved work can be lost.
   --version               Show the version.
   -h, --help              Show help information.
@@ -561,7 +563,7 @@ OVERVIEW: Install SSH public keys on a running Mac or retry first-boot key setup
 Use only on a trusted network. Provisioning accepts the first host key for this VM and rejects
 changed keys.
 
-USAGE: spook provision <name> [--ssh-key <ssh-key> ...] [--timeout <timeout>] [--password-stdin]
+USAGE: spook provision <name> [--ssh-key <ssh-key> ...] [--timeout <timeout>] [--rotate-host-keys] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
@@ -570,6 +572,8 @@ OPTIONS:
   --ssh-key <ssh-key>     Install this public key instead of retrying the saved keys. Repeat for
                           multiple files.
   --timeout <timeout>     Timeout in seconds, 1–86400.
+  --rotate-host-keys      Rotate a prepared Mac clone's SSH host keys using the trusted source
+                          alias.
   --password-stdin        Read the existing guest password from a pipe.
   --version               Show the version.
   -h, --help              Show help information.
@@ -669,7 +673,7 @@ OPTIONS:
 ```text
 OVERVIEW: Run a command after -- on one or all running guests.
 
-USAGE: spook exec [<name>] [--all] [--timeout <timeout>] -- [<command> ...]
+USAGE: spook exec [<name>] [--all] [--timeout <timeout>] [--shell <shell>] -- [<command> ...]
 
 ARGUMENTS:
   <name>
@@ -678,6 +682,7 @@ ARGUMENTS:
 OPTIONS:
   --all                   Run sequentially on all running guests with key authentication.
   --timeout <timeout>     Stop the local SSH process after this many seconds.
+  --shell <shell>         Run one script with /bin/sh -c instead of literal arguments after --.
   --version               Show the version.
   -h, --help              Show help information.
 ```
@@ -734,13 +739,14 @@ OPTIONS:
 ```text
 OVERVIEW: Request shutdown without cutting power.
 
-USAGE: spook stop <name> [--ssh] [--force]
+USAGE: spook stop <name> [--ssh] [--password-stdin] [--force]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
   --ssh                   Request shutdown using SSH and guest sudo.
+  --password-stdin        With --ssh, read the guest sudo password from standard input.
   --force                 Cut power. Unsaved work can be lost.
   --version               Show the version.
   -h, --help              Show help information.

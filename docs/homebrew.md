@@ -14,6 +14,19 @@ man spook
 
 Use Homebrew from the account that will manage the guests. On first install the cask registers the non-root user who invokes sudo, including in an SSH session. The service runs under that user. Existing package installations retain their operator and service account across updates.
 
+### Shell completion
+
+Homebrew installs Zsh and Bash completions. To avoid writing into a restricted system Fish directory, generate Fish completion in your own configuration after each install or upgrade. Run these commands in Fish.
+
+```fish
+mkdir -p "$__fish_config_dir/completions"
+spook --generate-completion-script fish > "$__fish_config_dir/completions/spook.fish"
+```
+
+### Retry an interrupted installation
+
+Retry the same package installer on an idle host. The installer checks for its recovery marker or the exact v0.2.0 helper and manual, verifies signed products and checks for an existing service. It moves a recognized obsolete helper into a root-only recovery directory under `/private/var/db`. It refuses ambiguous files and unmanaged storage. Preserve the library and operator record if you need to request help.
+
 ## Install the package directly
 
 Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.

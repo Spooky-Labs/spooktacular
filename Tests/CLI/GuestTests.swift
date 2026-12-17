@@ -6,6 +6,49 @@ import Testing
 struct GuestTests {
     // A throwaway SSH executable checks OpenSSH's input, runs the actual
     // authorized_keys command in a private directory and never invokes sudo.
+    @Test func trustedAdminTransport() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let hosts = folder.appendingPathComponent("known_hosts")
+        let executable = folder.appendingPathComponent("ssh")
+        var machine = sample()
+        let source = UUID()
+        machine.instanceID = UUID()
+        machine.templateInstanceID = source
+        let fake = #"""
+        #!/bin/bash
+        set -eu
+        [[ "$*" == *StrictHostKeyChecking=yes* && "$*" == *BatchMode=yes* && "$*" != *fixture-secret* ]]
+        IFS= read -r secret
+        [[ "$secret" == fixture-secret ]] || exit 1
+        case "$*" in
+          *shutdown*) [[ "$*" == *"sudo -k -S"* ]] ;;
+          *ssh-keygen*)
+            [[ "$*" == *"HostKeyAlias=spook-\#(source.uuidString)"* && "$*" == *"ether \#(machine.mac)"* ]] || exit 1
+            cd "$(dirname "$0")"
+            mkdir -p etc/ssh
+            /usr/bin/ssh-keygen -A -f "$PWD" >/dev/null
+            cat etc/ssh/ssh_host_ed25519_key.pub ;;
+          *) exit 1 ;;
+        esac
+        """#
+        try Data(fake.utf8).write(to: executable)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        try Data("# untouched\n".utf8).write(to: hosts)
+        let guest = GuestShell(executable: executable)
+        try guest.shutdown(machine, password: "fixture-secret")
+        #expect(throws: Failure.self) { try guest.shutdown(machine, password: "wrong") }
+        #expect(throws: Failure.self) { try guest.rotateKeys(machine, password: "wrong", hosts: hosts) }
+        #expect(try String(contentsOf: hosts, encoding: .utf8) == "# untouched\n")
+        try guest.rotateKeys(machine, password: "fixture-secret", hosts: hosts)
+        let result = try String(contentsOf: hosts, encoding: .utf8)
+        #expect(result.hasPrefix("# untouched\n\n\(machine.hostAlias) ssh-ed25519 "))
+        #expect(!result.contains("PRIVATE"))
+        #expect(throws: Failure.self) { try guest.rotateKeys(machine, password: "fixture-secret", hosts: hosts) }
+    }
+
     @Test func unattendedProvisioning() throws {
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("test shell \(UUID())")

@@ -13,25 +13,36 @@ extension CLI {
     ///   - force: Whether the operator explicitly requested an immediate power-off.
     ///   - viaSSH: Whether to request a shutdown inside macOS using SSH.
     ///   - volumes: Exclusive independent disks for this boot only.
+    ///   - firstKeys: Public key files to install during initial provisioning.
+    ///   - sudoStdin: Read the shutdown password from stdin on SSH restart.
     ///   - share: A directory to expose read-only over VirtioFS.
     /// - Throws: A setup, validation, or lifecycle error. A later SSH failure can leave the VM running.
     func startMachine(_ name: String, wait requested: Bool, setupPath: String?, seconds: Int?,
                       piped passwordFromInput: Bool = false, restart: Bool = false,
-                      force: Bool = false, viaSSH: Bool = false, volumes: [String] = [], share: String? = nil) throws {
+                      force: Bool = false, viaSSH: Bool = false, volumes: [String] = [], share: String? = nil,
+                      firstKeys: [String] = [], sudoStdin: Bool = false) throws {
         guard !(force && viaSSH) else { throw Failure("Choose --ssh or --force.") }
         let timeout = try settings.timeout(seconds)
         let setup = try setupPath.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
         let wait = requested || setup != nil
+        guard !sudoStdin || (restart && viaSSH) else { throw Failure("--password-stdin requires restart --ssh.", code: 2) }
         if dryRun { return try result("Would restart " + name) }
-        if viaSSH && noInput { throw Failure("Guest sudo may require input. Use native shutdown.") }
+        if viaSSH && noInput && !sudoStdin { throw Failure("Use --ssh --password-stdin for unattended guest shutdown.") }
         let status = try inspect(name)
         if wait && status.machine.account?.remoteLogin == false { throw Failure("Remote Login is disabled.") }
-        if setup != nil && status.machine.firstBoot && status.machine.account?.keys.isEmpty != false {
+        guard firstKeys.isEmpty || (status.machine.firstBoot && status.machine.account?.remoteLogin != false) else {
+            throw Failure("run --ssh-key requires first macOS boot with Remote Login. Use spook provision for a running Mac.")
+        }
+        let keys = try (status.machine.account?.keys ?? []) + firstKeys.map(publicKey)
+        if setup != nil && status.machine.firstBoot && keys.isEmpty {
             throw Failure("First-boot setup requires an SSH public key. Create the VM with --ssh-key.")
+        }
+        if sudoStdin && status.state == "stopped" {
+            throw Failure("This VM is stopped. Use spook run to start it.")
         }
         if restart && status.state != "stopped" {
             guard status.machine.ephemeral != true else { throw Failure("Restart would delete this ephemeral VM.") }
-            try shutdown(name, force: force, viaSSH: viaSSH)
+            try shutdown(name, force: force, viaSSH: viaSSH, sudoStdin: sudoStdin)
         }
         var request = Request(command: volumes.isEmpty && share == nil ? .run : .runAttached, name: name)
         request.volumes = volumes.isEmpty ? nil : volumes
@@ -39,7 +50,7 @@ extension CLI {
         if status.machine.firstBoot {
             guard !noInput || passwordFromInput else { throw Failure("Supply --password-stdin on first boot.") }
             let secret = try readPassword(passwordFromInput)
-            if status.machine.account?.keys.isEmpty == false && secret.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) {
+            if !keys.isEmpty && secret.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) {
                 throw Failure("SSH provisioning requires a printable password.")
             }
             request.password = secret
@@ -48,7 +59,7 @@ extension CLI {
         }
         let response = try send(request)
         if !asJSON { message(response.message) }
-        if let secret = request.password, let keys = status.machine.account?.keys, !keys.isEmpty {
+        if let secret = request.password, !keys.isEmpty {
             try waitForSSH(status.machine, timeout: timeout)
             try checkSSHGuest(status.machine)
             try authorize(status.machine, keys, secret)
@@ -65,13 +76,14 @@ extension CLI {
     }
 
     /// Applies a lifecycle action, requiring confirmation before removal and honoring preview mode.
-    func controlMachine(_ command: Request.Command, _ name: String, force: Bool = false, viaSSH: Bool = false) throws {
+    func controlMachine(_ command: Request.Command, _ name: String, force: Bool = false, viaSSH: Bool = false, sudoStdin: Bool = false) throws {
         guard !(force && viaSSH) else { throw Failure("Choose --ssh or --force.") }
+        guard !sudoStdin || viaSSH else { throw Failure("--password-stdin requires stop --ssh.", code: 2) }
         if dryRun { return try result("Would " + command.rawValue + " " + name) }
         var request = Request(command: command, name: name, force: force)
         if command == .stop {
-            if viaSSH && noInput { throw Failure("Guest sudo may require input. Use native shutdown.") }
-            try shutdown(name, force: force, viaSSH: viaSSH)
+            if viaSSH && noInput && !sudoStdin { throw Failure("Use --ssh --password-stdin for unattended guest shutdown.") }
+            try shutdown(name, force: force, viaSSH: viaSSH, sudoStdin: sudoStdin)
             if asJSON { try result("Stopped " + name) }
             return
         }
@@ -90,13 +102,21 @@ extension CLI {
     ///   - name: The target VM.
     ///   - force: Cut power immediately. This can discard unsaved work.
     ///   - viaSSH: Run the guest's shutdown command over SSH instead of requesting a native stop.
+    ///   - sudoStdin: Read one password for sudo after checking the running guest.
     ///   - timeout: How many seconds to wait for a graceful stop.
     /// - Throws: A service error, guest failure, or timeout. The CLI never escalates a timed-out request automatically.
-    func shutdown(_ name: String, force: Bool, viaSSH: Bool, timeout: Int = 120) throws {
+    func shutdown(_ name: String, force: Bool, viaSSH: Bool, sudoStdin: Bool = false, timeout: Int = 120) throws {
         if viaSSH {
             let guest = try inspect(name)
             guard guest.machine.guest == .macos else { throw Failure("--ssh shutdown requires a macOS guest.") }
-            try connect(guest, ["/usr/bin/sudo", "/sbin/shutdown", "-h", "now"], true)
+            if sudoStdin {
+                guard guest.state == "running" else { throw Failure("Start or resume the guest before SSH shutdown.") }
+                let secret = try readPassword(true)
+                try checkSSHGuest(guest.machine)
+                try shutdownWithPassword(guest.machine, secret)
+            } else {
+                try connect(guest, ["/usr/bin/sudo", "/sbin/shutdown", "-h", "now"], true)
+            }
         } else {
             let reply = try send(Request(command: .stop, name: name, force: force))
             if !asJSON { message(reply.message, force ? .stopped : .progress) }
@@ -116,7 +136,7 @@ extension CLI {
             }
             if DispatchTime.now() >= deadline {
                 let hint = !viaSSH && status.machine.guest == .macos
-                    ? " Check the guest for a shutdown confirmation dialog." : ""
+                    ? " Check the guest for a shutdown confirmation dialog." : (viaSSH ? " Verify SSH trust, login and guest sudo access." : "")
                 throw Failure("Shutdown of \(name) was not confirmed within \(timeout) seconds. No power cut attempted." + hint)
             }
             sleep(1)

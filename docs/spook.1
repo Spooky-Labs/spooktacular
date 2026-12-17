@@ -1,6 +1,6 @@
 .Dd December 16, 2026
 .Dt SPOOK 1
-.Os Spooky Labs
+.Os macOS
 .Sh NAME
 .Nm spook
 .Nd create and manage macOS and Linux virtual machines on Apple silicon
@@ -267,7 +267,7 @@ An abnormal exit may require manual cleanup.
 .El
 .Ss Starting and stopping
 .Bl -tag -width Ds
-.It Cm run Ar name Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm run Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
 Start a stopped VM.
 Repeat
 .Fl -volume Ar name
@@ -283,6 +283,10 @@ For a signed recipe, run with an oci:// reference as the first argument
 and the same options as environment run.
 By default the command returns after startup, before SSH may be ready.
 A new macOS guest prompts for a password and confirmation.
+Supply
+.Fl -ssh-key Ar file
+at creation or on first run to authorize an SSH public key on a trusted network.
+Run-time keys are installed in the guest only.
 Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
@@ -294,7 +298,7 @@ A successful probe does not verify authentication.
 Suspend execution while retaining memory and the active guest slot.
 .It Cm resume Ar name
 Continue a paused guest.
-.It Cm stop Ar name Op Fl -ssh | Fl -force
+.It Cm stop Ar name Oo Fl -ssh | Fl -force Oc Op Fl -password-stdin
 Request shutdown using Apple's Virtualization framework.
 Resume a paused VM first.
 The guest may ignore the request or ask for confirmation.
@@ -307,13 +311,20 @@ ask a running macOS guest to execute
 .Cm sudo /sbin/shutdown -h now
 over SSH.
 This can prompt for the guest administrator password.
+For unattended stop or restart, combine
+.Fl -ssh
+with
+.Fl -password-stdin
+and pipe one guest administrator password from a secret provider.
+Requires a verified guest host key and working key-based login.
+The CLI sends the password to guest sudo over SSH and waits for the service to confirm shutdown.
 Both graceful paths wait up to 120 seconds for the service to confirm shutdown.
 A timeout returns an error without escalating to SSH or cutting power.
 The guest can still finish shutting down later.
 .Pp
 .Fl -force
 cuts power immediately and can cause data loss.
-.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
 Stop an active VM, then boot it again.
 A stopped VM starts directly.
 An active ephemeral VM cannot be restarted because stopping it deletes it.
@@ -423,10 +434,13 @@ Use one local path and one path of the form
 Existing files can be overwritten.
 .It Cm exec Ar name | Fl -all Oo Fl -timeout Ar seconds Oc Fl - Ar command Op Ar argument ...
 Run a command over SSH.
-The separator is required.
+Use the separator for literal arguments.
 Arguments after it are passed to the guest command, including
 .Fl -color .
-For shell expansion in the guest, invoke a shell explicitly.
+For shell expansion use
+.Cm spook exec dev Fl -shell Qq sw_vers && id
+instead of the separator and literal arguments.
+Only pass trusted scripts to the shell.
 Use
 .Fl -all
 to run sequentially on every running VM.
@@ -436,6 +450,13 @@ The timeout applies per guest and cannot guarantee remote termination.
 JSON captures up to 4 MiB of standard output per VM.
 .It Cm provision Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
 Wait for SSH on a running macOS VM and install public keys for its configured user.
+For a new clone of a previously booted Mac use
+.Cm spook provision Ar name Fl -rotate-host-keys Op Fl -password-stdin
+before connecting under its new alias.
+This separate operation requires trusted siblings, the source host key in known_hosts,
+an inherited SSH login key and the guest administrator password.
+It replaces stock server keys in the clone and pins its new Ed25519 key.
+Prefer a template captured before first boot for independent accounts and keys.
 Repeat
 .Fl -ssh-key
 to install multiple keys.

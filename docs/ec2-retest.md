@@ -1,0 +1,74 @@
+# Spooktacular 0.4.1 retest on EC2 Mac
+
+Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
+
+## Install and check
+
+Stop all guests and let pending operations finish before upgrading. Run `brew update`, then `brew upgrade --cask spooktacular`. On a clean host, use `brew install --cask spooky-labs/tap/spooktacular` instead.
+
+```sh
+spook --version
+spook service status
+spook doctor
+spook ps -a
+spook template list
+```
+
+Expect both versions to be 0.4.1. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+
+## First boot, remote execution and shutdown
+
+The examples use an existing macOS Keychain item named `spook-retest` that the operator can read noninteractively. Replace the function body with your secret provider as needed. Disable shell tracing. Use the same guest password throughout this disposable test.
+
+```sh
+guest_secret() { security find-generic-password -s spook-retest -w; }
+spook create qa-mac
+spook template create qa-clean --from qa-mac
+guest_secret | spook run qa-mac --ssh-key ~/.ssh/id_ed25519.pub --password-stdin --wait
+spook exec qa-mac --no-input -- sw_vers
+spook exec qa-mac --shell 'echo ready && id -un'
+spook exec qa-mac -- printf '%s\n' 'a b'
+spook exec qa-mac -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+guest_secret | spook restart qa-mac --ssh --password-stdin --wait --no-input
+guest_secret | spook stop qa-mac --ssh --password-stdin --no-input
+spook ps -a
+```
+
+Expect the guest OS version, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
+
+## Prepared and fresh clones
+
+Run the next block only with a trusted source and trusted siblings. A prepared clone initially shares its source's server keys and account. Rotate before opening any SSH session under the new alias.
+
+```sh
+spook template create qa-prepared --from qa-mac
+spook create qa-copy --from qa-prepared --ephemeral
+spook run qa-copy --wait
+guest_secret | spook provision qa-copy --rotate-host-keys --password-stdin
+spook exec qa-copy --no-input -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+guest_secret | spook stop qa-copy --ssh --password-stdin
+spook create qa-fresh --from qa-clean --ephemeral --ssh-key ~/.ssh/id_ed25519.pub
+guest_secret | spook run qa-fresh --password-stdin --wait
+spook exec qa-fresh --no-input -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+guest_secret | spook stop qa-fresh --ssh --password-stdin
+spook ps -a
+```
+
+All three fingerprints should differ. Both ephemeral guests should disappear after shutdown. Stop on any unexpected identity change. Keep host-key verification enabled.
+
+## Recipes and error handling
+
+Download the two macOS runner JSON files and `environments.sha256` from [v0.4.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.1). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+
+```sh
+grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -
+spook environment inspect github-runner.json
+spook environment inspect gitlab-runner.json
+guest_secret | spook environment run github-runner.json --name qa-runner --ssh-key ~/.ssh/id_ed25519.pub --password-stdin --ephemeral
+spook environment apply qa-runner gitlab-runner.json
+guest_secret | spook stop qa-runner --ssh --password-stdin
+```
+
+Both installations should report successful checks. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
+
+When finished, remove only the disposable resources you created. The persistent guest `qa-mac` and the templates `qa-clean` and `qa-prepared` remain until explicitly removed.

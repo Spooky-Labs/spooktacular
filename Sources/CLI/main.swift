@@ -3,6 +3,10 @@ import Foundation
 // Use Argument Parser's command tree with our single diagnostic and exit-code policy.
 /// Runs the selected command, cancels pending work on termination signals, and returns a shell exit status.
 func startCLI() async -> Int32 {
+    if #unavailable(macOS 27) {
+        FileHandle.standardError.write(Data("spook requires macOS 27 or later on Apple Silicon.\n".utf8))
+        return 1
+    }
     if ProcessInfo.processInfo.environment["SPOOK_SSH_ASKPASS"] == "1" {
         do { try GuestShell.answerPasswordRequest(); return 0 }
         catch { return 1 }

@@ -22,6 +22,8 @@ security find-generic-password -s spook-ci -w | spook run ci --password-stdin --
 spook exec ci -- sw_vers
 ```
 
+If you already created the VM without a key, supply --ssh-key on the first run. Only keys supplied at creation are saved for provisioning retries.
+
 On macOS 27, the Virtualization framework creates the initial account and enables Remote Login. The CLI then uses OpenSSH to install the public key. OpenSSH invokes `spook` through `SSH_ASKPASS` for that single login. A private pipe carries the password. The remote key installation command receives no password on standard input. Provisioning accepts the first server key for the VM alias and refuses a changed key. First contact depends on trust in the network. For stronger assurance verify the server fingerprint through a trusted independent channel before provisioning.
 
 ### Add a local user
@@ -41,6 +43,19 @@ spook exec job -- sw_vers
 ```
 
 An already provisioned template copies accounts, credentials and SSH server keys from its disk. A new virtual Mac identifier and network address leave those keys unchanged. Each clone still has its own SSH alias. Verify its fingerprint independently before trusting it. Use a fresh template when guests need independent identities.
+
+### Rotate host keys on a prepared clone
+
+For a Mac template captured after first boot, create a new clone with the current daemon. The clone inherits the source account and login keys. The operator must already trust the source under its Spooktacular alias in ~/.ssh/known_hosts. Use an existing login key available to the system SSH client or its agent. Before connecting under the new alias, run the following commands with a secret provider for the inherited guest administrator password.
+
+    spook create job --from prepared
+    spook run job --wait
+    security find-generic-password -s spook-ci -w | spook provision job --rotate-host-keys --password-stdin
+    spook exec job -- sw_vers
+
+The provisioning command verifies the source alias with strict host checking, checks the clone’s network adapter address, generates new stock host keys inside the guest and appends its new Ed25519 public key under the clone’s alias. It refuses to overwrite a known alias. It requires a template with a source instance UUID and a clone created with v0.4.1 or later. If a rotation is interrupted, verify the identity independently or recreate the disposable clone.
+
+> Warning: The source and sibling clones can impersonate each other until rotation. Use this only on a trusted network with trusted images and siblings. Prefer a template captured before first boot. Rotation leaves accounts, authorized keys and other copied credentials intact.
 
 ### Recover an existing password-only guest
 

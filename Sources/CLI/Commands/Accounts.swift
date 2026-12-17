@@ -21,6 +21,16 @@ extension CLI {
         if noInput && !options.passwordStdin { throw Failure("Supply --password-stdin.") }
         let machine = try inspect(options.name).machine
         guard machine.guest == .macos else { throw Failure("SSH key provisioning requires a macOS guest.") }
+        if options.rotateHostKeys {
+            guard options.keys.isEmpty, machine.templateInstanceID != nil else {
+                throw Failure("Use --rotate-host-keys alone on a new clone of a provisioned Mac. A fresh template uses --ssh-key instead.")
+            }
+            try waitForSSH(machine, timeout: timeout)
+            let secret = try readPassword(options.passwordStdin)
+            try checkSSHGuest(machine)
+            try rotateKeys(machine, secret)
+            return try result("Rotated the clone's SSH host keys. Verify login with spook exec \(machine.name) -- sw_vers.")
+        }
         let keys = options.keys.isEmpty ? (machine.account?.keys ?? []) : try options.keys.map(publicKey)
         guard !keys.isEmpty else {
             throw Failure("No saved SSH keys. Supply a public key with spook provision \(machine.name) --ssh-key FILE.")

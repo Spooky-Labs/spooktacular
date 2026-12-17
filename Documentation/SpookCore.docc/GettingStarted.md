@@ -40,7 +40,7 @@ The actual subnet depends on routes and existing reservations. A reserved addres
 
 ### Connect and finish
 
-Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Inside the VM, run `sw_vers`, then `exit`. For a headless build, see <doc:GuestAccess> before creating the machine.
+Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Inside the VM, run `sw_vers`, then `exit`. For unattended login on a trusted network, add --ssh-key with a public key file during creation or on the first run. See <doc:GuestAccess> for the complete workflow.
 
 Back on the host, use `spook stop dev`, then `spook ps -a`. If macOS is waiting for confirmation, read <doc:Lifecycle> before taking further action.
 
