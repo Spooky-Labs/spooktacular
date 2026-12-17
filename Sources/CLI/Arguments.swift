@@ -47,7 +47,7 @@ extension Spook {
             commandName: "info", abstract: "Show host capabilities and the service status.")
     }
 
-    /// Diagnose the host, service, entitlements and storage.
+    /// Diagnose the host, service, entitlements, storage and network MTU.
     struct Doctor: ParsableCommand {
         /// Parser settings and help for the `doctor` command.
         static let configuration = CommandConfiguration(

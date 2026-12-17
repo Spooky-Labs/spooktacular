@@ -111,6 +111,9 @@ and still exits successfully.
 .It Cm doctor
 Check host architecture, virtualization, signed service access, entitlements,
 library write access, free space and the SSH client.
+Report the primary IPv4 interface and its MTU in bytes.
+An unavailable MTU or a value over 1500 adds a nonfatal advisory.
+This check does not test guest connectivity or change the host network.
 A warning below 10 GiB is a general guideline.
 An installation may require considerably more space.
 .It Cm service status

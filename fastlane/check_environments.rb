@@ -18,6 +18,16 @@ Dir.mktmpdir("spook-recipes") do |dir|
       _, errors, status = Open3.capture3("/bin/sh", "-n", stdin_data: script)
       abort errors unless status.success?
     end
+    steps = resolved.fetch("install")
+    probes = steps.select { |step| step.start_with?("curl -q --head ") }
+    abort "Missing guest HTTPS check" unless probes.length == (name == "openclaw" ? 2 : 1)
+    probes.each do |probe|
+      abort "Late guest HTTPS check" unless steps.index(probe) < steps.index { |s| s.include?("mktemp") }
+      abort "Unbounded or insecure probe" unless probe.include?("--max-time 25") && probe.include?("--proto-redir '=https'")
+      # Simulate a timeout inside the guest. Do not contact the network in CI.
+      _, error, result = Open3.capture3("/bin/sh", "-se", stdin_data: "curl() { return 28; }\n#{probe}\nexit 0\n")
+      abort "Guest timeout went unnoticed" if result.success? || !error.include?("spook doctor")
+    end
     if ARGV[1] == "--export"
       FileUtils.copy_file(output, File.join(ARGV.fetch(2), "#{name}.json"))
     end

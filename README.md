@@ -34,7 +34,9 @@ spook doctor
 
 The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the signed, notarized package and registers your account. Look for `spookd` online with both Virtualization and vmnet entitled. Resolve any failed checks before creating a VM.
 
-[Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md)
+**On EC2 Mac**, check the host MTU before installing runners. If SSH works but guest downloads stall, see [EC2 networking](docs/ec2-retest.md#ec2-networking). The diagnostic leaves host settings unchanged.
+
+[Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md) · [Retry a Homebrew 7 install](docs/homebrew.md#retry-an-interrupted-installation)
 
 > [!IMPORTANT]
 > Already using the standalone ZIP? Keep it in place. The package installer cannot migrate a ZIP installation. Back up stopped guests before changing installation methods.
@@ -103,15 +105,15 @@ macOS can wait for confirmation. If the request times out after 120 seconds and 
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.4.1 recipe | Guest | Next step |
+| Download a v0.4.2 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.2/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.2/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.2/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.1/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.2/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -289,6 +291,8 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 </details>
 
 ## 📋 Changelog
+
+[v0.4.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.2) moves signature verification into the installer for Homebrew 7, reports the host MTU in `spook doctor` and checks guest HTTPS before downloading recipe software.
 
 [v0.4.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.1) adds SSH host key rotation for prepared Mac clones, scripted SSH shutdown, explicit shell commands and installer recovery.
 

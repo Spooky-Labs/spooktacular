@@ -1,4 +1,6 @@
+import Darwin
 import Foundation
+import SystemConfiguration
 import Virtualization
 
 private actor TickCounter {
@@ -29,6 +31,53 @@ struct Check: Encodable {
     let ok: Bool
     /// Suggested action for a failed check.
     let remedy: String
+    /// Primary IPv4 device name, when available.
+    var interface: String? = nil
+    /// Link MTU in bytes. This measurement cannot establish the path MTU.
+    var mtu: Int? = nil
+    /// Nonblocking guidance that leaves the diagnostic exit status unchanged.
+    var advisory: String? = nil
+
+    /// Reports the host uplink without making a connection or changing network settings.
+    static func uplink() -> Check {
+        let key = SCDynamicStoreKeyCreateNetworkGlobalEntity(nil, kSCDynamicStoreDomainState, kSCEntNetIPv4)
+        let state = SCDynamicStoreCopyValue(nil, key) as? [String: Any]
+        let name = state?[kSCDynamicStorePropNetPrimaryInterface as String] as? String
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard let name, getifaddrs(&first) == 0, let first else {
+            return uplink(interface: name, mtu: nil)
+        }
+        defer { freeifaddrs(first) }
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let link = entry.pointee
+            guard link.ifa_addr?.pointee.sa_family == UInt8(AF_LINK),
+                  String(cString: link.ifa_name) == name, let data = link.ifa_data else { continue }
+            let mtu = Int(data.assumingMemoryBound(to: if_data.self).pointee.ifi_mtu)
+            if mtu > 0 { return uplink(interface: name, mtu: mtu) }
+        }
+        return uplink(interface: name, mtu: nil)
+    }
+
+    /// Flags jumbo frames for review while allowing private networks and offline use.
+    static func uplink(interface: String?, mtu: Int?) -> Check {
+        var check = Check(name: "Host IPv4 MTU", ok: true, remedy: "", interface: interface, mtu: mtu)
+        if let mtu {
+            if mtu > 1500 {
+                check.advisory = "Test guest HTTPS. For EC2 internet access via public NAT, review the host MTU (1500 or less)."
+            }
+        } else {
+            check.advisory = "Primary interface MTU unavailable. Check guest connectivity before downloading software."
+        }
+        return check
+    }
+
+    /// Includes link details in human-readable output while keeping JSON fields separate.
+    var summary: String {
+        let details = [interface, mtu.map(String.init)].compactMap { $0 }.joined(separator: " ")
+        let label = details.isEmpty ? name : "\(name) (\(details))"
+        if let advisory { return label + " — " + advisory }
+        return ok ? label : label + " — " + remedy
+    }
 }
 
 extension CLI {
@@ -52,13 +101,14 @@ extension CLI {
             Check(name: "vmnet entitlement", ok: service?.vmnetEntitled == true, remedy: "Install the signed package."),
             Check(name: "VM library", ok: service?.storageWritable == true, remedy: "Check the registered storage volume and daemon version."),
             Check(name: "Storage headroom", ok: (service?.volumeFree ?? 0) >= 10*gib, remedy: "Check spook system df. Aim for at least 10 GiB free."),
-            Check(name: "SSH client", ok: FileManager.default.isExecutableFile(atPath: "/usr/bin/ssh"), remedy: "Restore the macOS SSH client.")
+            Check(name: "SSH client", ok: FileManager.default.isExecutableFile(atPath: "/usr/bin/ssh"), remedy: "Restore the macOS SSH client."),
+            Check.uplink()
         ]
         if asJSON { try json(checks) }
         else {
             for check in checks {
-                output(colors.paint(check.ok ? "✓ " : "! ", check.ok ? .success : .warning) + check.name +
-                       (check.ok ? "" : " — " + check.remedy))
+                let clear = check.ok && check.advisory == nil
+                output(colors.paint(clear ? "✓ " : "! ", clear ? .success : .warning) + check.summary)
             }
         }
         if !checks.allSatisfy(\.ok) { throw Failure("Some host checks failed.", code: 3) }

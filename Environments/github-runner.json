@@ -3,7 +3,8 @@
   "name": "github-runner",
   "os": "macos",
   "install": [
-    "umask 077\nwork=$(mktemp -d)\ntrap 'rm -rf \"$work\"' EXIT\ncd \"$work\"\ncurl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 'https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-osx-arm64-2.339.1.tar.gz' -o package\nprintf '%s  package\\n' '7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962' | shasum -a 256 -c -\nmkdir \"$HOME/actions-runner\"\ntar -xzf package -C \"$HOME/actions-runner\""
+    "curl -q --head --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 25 -o /dev/null 'https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-osx-arm64-2.339.1.tar.gz' || {\n  echo 'Guest HTTPS check failed for github.com. Check the URL, DNS, TLS and outbound access. Run spook doctor on the host to review the MTU.' >&2\n  exit 1\n}",
+    "umask 077\nwork=$(mktemp -d)\ntrap 'rm -rf \"$work\"' EXIT\ncd \"$work\"\ncurl -q --connect-timeout 10 --speed-limit 1 --speed-time 30 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 'https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-osx-arm64-2.339.1.tar.gz' -o package\nprintf '%s  package\\n' '7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962' | shasum -a 256 -c -\nmkdir \"$HOME/actions-runner\"\ntar -xzf package -C \"$HOME/actions-runner\""
   ],
   "check": [
     "cd \"$HOME/actions-runner\" && test -x run.sh && ./bin/Runner.Listener --version || exit 1"

@@ -10,6 +10,8 @@ Spooktacular runs installation steps and checks inside a new or running guest. E
 
 These installers expect fresh accounts and outbound HTTPS. Runners still need the development tools required by your jobs. Install Xcode separately if needed. Never include registration tokens, private keys, channel state or passwords in a recipe. Use trusted workloads. Separate subnets alone do not isolate guests from host services.
 
+The bundled recipes make an HTTPS HEAD request from the guest to each download endpoint before installation. Each probe allows up to 25 seconds and follows HTTPS redirects. OpenClaw also checks the npm registry. A proxy that blocks HEAD can fail this check even when GET works. If a check fails, review the endpoint and [EC2 networking](../docs/ec2-retest.md#ec2-networking). Custom recipes control their own network access.
+
 ## Start from a release
 
 Download a resolved JSON file and `environments.sha256` from the [same release](https://github.com/Spooky-Labs/spooktacular/releases/latest). Check the file and review its commands. Local JSON is trusted code. Install with an existing key pair available to OpenSSH on a trusted VM network.
@@ -48,16 +50,16 @@ Run `spook environment build tool.json --output portable.json`. Parent files are
 
 ## Signed OCI artifacts
 
-Install the optional registry tools with `brew install oras cosign`. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.1.
+Install the optional registry tools with `brew install oras cosign`. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.2.
 
 ```sh
-ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.1
+ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.2
 spook environment pull "$ref" --output verified.json
 spook environment inspect verified.json
 spook run "oci://$ref" --name second --ssh-key ~/.ssh/id_ed25519.pub
 ```
 
-For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.1` and `openclaw-0.4.1`. GitHub release files remain available independently of registry access.
+For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.2` and `openclaw-0.4.2`. GitHub release files remain available independently of registry access.
 
 Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted GitHub Actions workflow with registry credentials and OIDC signing permission. The OCI manifest has artifact type `application/vnd.spooktacular.environment.v1` and one JSON layer with the same type suffixed by `+json`. The signer covers the manifest digest. Pull verifies that signature, the layer SHA-256 and the recipe schema. To trust a different workflow explicitly, pass `--identity https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/tags/TAG`. The default pins the Spooktacular workflow for the installed CLI version. A signature authenticates the publisher. Review scripts and any software they download before use.
 

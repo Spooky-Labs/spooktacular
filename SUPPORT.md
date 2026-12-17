@@ -9,12 +9,15 @@ Run these on the **host Mac** using the account that manages the VMs.
 ```sh
 spook --version
 spook info
+spook doctor
 spook service status
 spook ps -a
 ```
 
 | What you see | What to check |
 | --- | --- |
+| Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](docs/homebrew.md#retry-an-interrupted-installation) before removing anything. |
+| SSH works but a recipe cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
 | The installer refuses to replace files | The ZIP installer requires a clean host. The package can upgrade a package installation but cannot take over a ZIP install. Keep the existing service and VM storage intact. Include the error in a support request. |
 | A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |

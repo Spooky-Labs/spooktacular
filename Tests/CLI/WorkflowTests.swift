@@ -153,6 +153,21 @@ struct WorkflowTests {
         #expect(throws: Failure.self) { try cli.run(["ps"]) }
     }
 
+    @Test func hostMTUIsAdvisory() throws {
+        let standard = Check.uplink(interface: "en1", mtu: 1500)
+        #expect(standard.ok && standard.advisory == nil)
+        #expect(standard.summary.contains("en1 1500"))
+        let jumbo = Check.uplink(interface: "en9", mtu: 9001)
+        #expect(jumbo.ok && jumbo.summary.contains("EC2"))
+        let data = try JSONEncoder().encode(jumbo)
+        let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(fields["mtu"] as? Int == 9001)
+        #expect(fields["interface"] as? String == "en9")
+        #expect(fields["advisory"] as? String != nil)
+        let offline = Check.uplink(interface: nil, mtu: nil)
+        #expect(offline.ok && offline.advisory != nil && offline.mtu == nil)
+    }
+
     @Test func doctorReportsOffline() throws {
         var cli = CLI()
         var text = ""
@@ -161,6 +176,7 @@ struct WorkflowTests {
         do { try cli.run(["doctor","--json"]); Issue.record("Doctor missed offline service") }
         catch let error as Failure { #expect(error.code == 3) }
         let checks = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String:Any]])
+        #expect(checks.contains { $0["name"] as? String == "Host IPv4 MTU" })
         #expect(checks.contains { $0["name"] as? String == "Signed XPC" && $0["ok"] as? Bool == false })
     }
 

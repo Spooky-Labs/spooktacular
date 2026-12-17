@@ -124,7 +124,25 @@ Dir.mktmpdir("spook-recovery") do |root|
   check.call("preinstall", true)
   raise "Legacy migration failed" if File.exist?(helper) || !File.directory?(pending)
   check.call("preinstall", true)
+  restored = "#{root}/restored"
+  File.write("#{root}/service-control", "touch '#{restored}'\n")
+  FileUtils.mkdir_p(["#{app}/Contents/Helpers", "#{app}/Contents/Resources"])
+  copy = "#{app}/Contents/Helpers/spook"
+  resource = "#{app}/Contents/Resources/service-control"
+  FileUtils.cp(cli, copy)
+  FileUtils.cp("#{root}/service-control", resource)
+  env["SIGNATURE"] = "invalid"
+  check.call("postinstall", false)
+  env["SIGNATURE"] = "valid"
+  File.write(copy, "other binary")
+  check.call("postinstall", false)
+  FileUtils.cp(cli, copy)
+  File.write(resource, "other resource")
+  check.call("postinstall", false)
+  raise "Restored an unverified payload" if File.exist?(restored) || !File.directory?(pending)
+  FileUtils.cp("#{root}/service-control", resource)
   check.call("postinstall", true)
+  raise "Skipped verified restore" unless File.exist?(restored)
   raise "Recovery marker survived" if File.exist?(pending)
   check.call("preinstall", false)
   puts "Package recovery fixture passed"

@@ -25,7 +25,16 @@ spook --generate-completion-script fish > "$__fish_config_dir/completions/spook.
 
 ### Retry an interrupted installation
 
-Retry the same package installer on an idle host. The installer checks for its recovery marker or the exact v0.2.0 helper and manual, verifies signed products and checks for an existing service. It moves a recognized obsolete helper into a root-only recovery directory under `/private/var/db`. It refuses ambiguous files and unmanaged storage. Preserve the library and operator record if you need to request help.
+**Homebrew 7 reported a failed 0.4.1 postflight.** The package may already be installed even if the cask is missing. Version 0.4.2 verifies the app, CLI and service resource inside the signed installer before restoring the service. Shut down all guests and wait for pending work. Use the original operator account.
+
+```sh
+brew update
+brew list --cask --versions spooktacular
+```
+
+If listed, run `brew upgrade --cask spooktacular`. If absent, run `brew install --cask spooky-labs/tap/spooktacular`. Check `brew list --cask --versions spooktacular`, `spook --version` and `spook service status` together. Keep receipts, the operator record and VM data in place. Stop and investigate any further signature errors.
+
+**Interrupted package installation.** Retry the same package installer on an idle host. The installer checks for its recovery marker or the exact v0.2.0 helper and manual, verifies signed products and checks for an existing service. It moves a recognized obsolete helper into a root-only recovery directory under `/private/var/db`. It refuses ambiguous files and unmanaged storage. Preserve the library and operator record if you need to request help.
 
 ## Install the package directly
 

@@ -2,6 +2,20 @@
 set -euo pipefail
 # Installer runs as root. Never assign access based on a console login.
 # First-time setup is done by the cask or by an explicitly named operator.
-/bin/bash "$(/usr/bin/dirname "$0")/service-control" restore
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+app=/Applications/Spooktacular.app
+cli=/usr/local/bin/spook
+control="$(dirname "$0")/service-control"
+fail() { echo "Spooktacular: $* Service restoration stopped." >&2; exit 1; }
+
+# Verify the installed payload inside Installer, before restoring the operator.
+[[ -d $app && ! -L $app && -f $cli && ! -L $cli ]] || fail "Unexpected installation paths."
+codesign --verify --strict --deep '-R=anchor apple generic and certificate leaf[subject.OU] = "4AM5US9G8B" and identifier "com.spooktacular.app"' "$app" ||
+    fail "Unexpected application signature."
+codesign --verify --strict '-R=anchor apple generic and certificate leaf[subject.OU] = "4AM5US9G8B" and identifier "com.spooktacular.app.cli"' "$cli" ||
+    fail "Unexpected CLI signature."
+cmp -s "$app/Contents/Helpers/spook" "$cli" || fail "Mismatched CLI."
+cmp -s "$app/Contents/Resources/service-control" "$control" || fail "Mismatched service resource."
+/bin/bash "$control" restore
 pending=/private/var/db/com.spooktacular.app.installing
 if [[ -d $pending && ! -L $pending ]]; then rmdir "$pending"; fi

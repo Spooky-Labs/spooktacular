@@ -1,12 +1,14 @@
-# Spooktacular 0.4.1 retest on EC2 Mac
+# Spooktacular 0.4.2 retest on EC2 Mac
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
 ## Install and check
 
-Stop all guests and let pending operations finish before upgrading. Run `brew update`, then `brew upgrade --cask spooktacular`. On a clean host, use `brew install --cask spooky-labs/tap/spooktacular` instead.
+Record `brew --version` and the existing inventory. Stop all guests and let pending operations finish. Run `brew update` and `brew list --cask --versions spooktacular`. Upgrade a listed older cask with `brew upgrade --cask spooktacular`. For a clean install or an [untracked 0.4.1 package](homebrew.md#retry-an-interrupted-installation), run `brew install --cask spooky-labs/tap/spooktacular`. Record which path you tested. Use separate disposable hosts for other installation cases.
 
 ```sh
+brew list --cask --versions spooktacular
+codesign --verify --strict --deep /Applications/Spooktacular.app
 spook --version
 spook service status
 spook doctor
@@ -14,7 +16,15 @@ spook ps -a
 spook template list
 ```
 
-Expect both versions to be 0.4.1. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.4.2. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+
+## EC2 networking
+
+Run `spook doctor --json` on the host. Record the `interface`, `mtu` and any `advisory` under `Host IPv4 MTU`. This reads the primary IPv4 interface. Routes through VPNs or additional interfaces may differ. A jumbo frame advisory or an unavailable MTU leaves the exit code unchanged.
+
+On the test Mac, guest SSH worked at host MTU 9001 but guest HTTPS only worked after the operator lowered the host uplink to 1500. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
+
+Keep the existing host settings for the first check. If downloads fail, confirm guest DNS, outbound TCP 443, NAT routing, TLS trust and [path MTU discovery](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network_mtu.html). Ask the host operator to review any interface changes with a recovery path available. A remote network change can interrupt SSH. Spooktacular never changes the host MTU.
 
 ## First boot, remote execution and shutdown
 
@@ -26,6 +36,7 @@ spook create qa-mac
 spook template create qa-clean --from qa-mac
 guest_secret | spook run qa-mac --ssh-key ~/.ssh/id_ed25519.pub --password-stdin --wait
 spook exec qa-mac --no-input -- sw_vers
+spook exec qa-mac --no-input -- curl -q -fsSIL --proto '=https' --max-time 25 -o /dev/null -w '%{http_code}\n' https://github.com/
 spook exec qa-mac --shell 'echo ready && id -un'
 spook exec qa-mac -- printf '%s\n' 'a b'
 spook exec qa-mac -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
@@ -34,7 +45,7 @@ guest_secret | spook stop qa-mac --ssh --password-stdin --no-input
 spook ps -a
 ```
 
-Expect the guest OS version, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
+Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
 
 ## Prepared and fresh clones
 
@@ -58,7 +69,7 @@ All three fingerprints should differ. Both ephemeral guests should disappear aft
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.4.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.1). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.4.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.2). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -69,6 +80,6 @@ spook environment apply qa-runner gitlab-runner.json
 guest_secret | spook stop qa-runner --ssh --password-stdin
 ```
 
-Both installations should report successful checks. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
+Both installations should report successful checks. On a separate disposable guest with blocked outbound HTTPS and working SSH, confirm that applying a runner recipe fails before creating the runner directory and names the endpoint and `spook doctor`. Leave host routes and firewall rules alone. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
 
 When finished, remove only the disposable resources you created. The persistent guest `qa-mac` and the templates `qa-clean` and `qa-prepared` remain until explicitly removed.
