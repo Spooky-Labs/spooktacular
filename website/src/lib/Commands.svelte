@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shellPrompt } from './scenario'
   import { onDestroy } from 'svelte'
   import { Check, Copy } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
@@ -33,13 +34,9 @@
 <div class="divide-y rounded-lg border bg-muted/35">
   {#each lines as text (text)}
     <div class="flex items-center gap-3 py-1 pr-1.5 pl-4">
-      <span class="font-mono text-sm text-muted-foreground select-none" aria-hidden="true">
-        $
-      </span>
-      <div class="min-w-0 flex-1 py-2">
-        <code
-          class="block font-mono text-[0.8125rem] leading-5 [overflow-wrap:anywhere] select-all sm:text-sm"
-        >
+      <div class="min-w-0 flex-1 py-2 font-mono text-[0.8125rem] leading-5 sm:text-sm">
+        <span class="text-signal select-none" aria-hidden="true">{shellPrompt}</span>
+        <code class="text-[1em] [overflow-wrap:anywhere] select-all">
           {text}
         </code>
         {#if failed === text}

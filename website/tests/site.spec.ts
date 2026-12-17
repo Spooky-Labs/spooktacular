@@ -197,3 +197,28 @@ test('Theme defaults to the system and restores saved preferences', async ({ pag
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(root).toHaveCSS('color-scheme', 'dark')
 })
+
+test('branded prompts stay separate from copied commands and pasted demo input', async ({
+  page,
+}) => {
+  await page.route(api, (route) => route.abort())
+  await mockClipboard(page)
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('./')
+  await expect(page.locator('#walkthrough-terminal')).toContainText('spookylabs$ spook ps')
+  const install = page.locator('#install')
+  await expect(install).toContainText('spookylabs$ brew install')
+  await install.getByRole('button', { name: /Copy brew install/ }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'brew install --cask spooky-labs/tap/spooktacular',
+  )
+  await page.goto('features/#demo')
+  const field = page.getByRole('textbox', { name: /simulated spook command/ })
+  await field.fill('spookylabs$ spook ip dev')
+  await field.press('Enter')
+  const log = page.getByRole('region', { name: 'Terminal history' })
+  await expect(log).toContainText('spookylabs$ spook ip dev')
+  await expect(log).not.toContainText('spookylabs$ spookylabs$')
+  await expect(log).toContainText('192.168.65.10')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})

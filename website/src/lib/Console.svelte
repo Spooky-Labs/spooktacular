@@ -11,7 +11,7 @@
   import * as InputGroup from '$lib/components/ui/input-group'
   import * as Tabs from '$lib/components/ui/tabs'
   import type { Simulation } from './simulation.svelte'
-  import { testCommand } from './scenario'
+  import { shellPrompt, testCommand } from './scenario'
   import { guides } from './links'
 
   let { lab }: { lab: Simulation } = $props()
@@ -39,7 +39,8 @@
     box.scrollTop = box.scrollHeight
   })
   function execute(raw: string) {
-    const command = raw.trim()
+    const text = raw.trim()
+    const command = text.startsWith(shellPrompt) ? text.slice(shellPrompt.length).trim() : text
     if (!command) return
     lab.run(command)
     history = command === 'reset' ? [] : [...history.slice(-39), command]
@@ -158,8 +159,9 @@
     >
       {#each lab.lines as line}
         {#if line.type === 'cmd'}
-          <div class="mt-3 break-all first:mt-0">
-            <span class="mr-2 text-signal" aria-hidden="true">$</span>{line.text}
+          <div class="mt-3 [overflow-wrap:anywhere] first:mt-0">
+            <span class="text-signal select-none" aria-hidden="true">{shellPrompt}</span>
+            {line.text}
           </div>
         {:else if line.rows}
           {@const net = line.type === 'network'}
@@ -202,9 +204,11 @@
           spellcheck="false"
           maxlength={96}
           aria-label="Try a simulated spook command"
-          placeholder="Type a command"
+          placeholder="spook ps"
         />
-        <InputGroup.Addon class="font-mono text-signal" aria-hidden="true">$</InputGroup.Addon>
+        <InputGroup.Addon class="font-mono text-signal" aria-hidden="true">
+          {shellPrompt}
+        </InputGroup.Addon>
         <InputGroup.Addon align="inline-end">
           <InputGroup.Button
             type="submit"
