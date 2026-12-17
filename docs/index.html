@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="design/components.css">
   <link rel="stylesheet" href="site.css">
   <script defer src="design/components.js"></script>
+  <link rel="stylesheet" href="assets/asciinema-player/asciinema-player.css">
+  <script defer src="assets/asciinema-player/asciinema-player.min.js"></script>
   <script defer src="playground.js"></script>
 </head>
 <body>
@@ -132,6 +134,20 @@ dev.local</pre>
           <button class="destination" data-route="dev"><strong>dev</strong><span>192.168.64.10</span></button>
           <button class="destination" data-route="build"><strong>build</strong><span>192.168.65.10</span></button>
           <span class="host">Mac host</span>
+        </div>
+      </section>
+      <section class="step" id="dashboard" aria-labelledby="dashboard-title">
+        <div>
+          <h2 id="dashboard-title">Watch spook top</h2>
+          <p>Follow two guests for 22 seconds. This recording uses the real terminal interface with simulated VM data.</p>
+          <details>
+            <summary>Transcript and keys</summary>
+            <p>Run <code>spook top</code>. Both build and dev are running. At 4 seconds, Down selects dev. At 8 seconds, P pauses it while build keeps running. At 13 seconds, P resumes dev. At 17 seconds, Up selects build. Q exits the dashboard and leaves both guests running.</p>
+          </details>
+        </div>
+        <div class="replay">
+          <div id="top-player"></div>
+          <p><a href="assets/top.cast" download>Download the terminal recording</a></p>
         </div>
       </section>
       <section class="step" id="install">

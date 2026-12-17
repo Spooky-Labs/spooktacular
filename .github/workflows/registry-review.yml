@@ -1,9 +1,6 @@
 name: Registry review
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/repository-trust]
-    paths: [.github/workflows/registry-review.yml]
 permissions:
   packages: read
   contents: read

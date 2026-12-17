@@ -1,9 +1,8 @@
 name: Public recipes
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/repository-trust]
-    paths: [.github/workflows/public-recipes.yml, .github/scripts/verify-environments.sh]
+  schedule:
+    - cron: '27 8 * * 4'
 permissions:
   contents: read
 jobs:

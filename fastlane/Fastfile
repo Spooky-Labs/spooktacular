@@ -311,8 +311,11 @@ platform :mac do
     end
     token = ENV["GH_TOKEN"] || sh("gh", "auth", "token", log: false).strip
     add_git_tag(tag: tag, message: annotation)
+    install_notes = File.read("#{ROOT}/fastlane/notes.md").partition("### Install on a clean Mac")
+    UI.user_error!("Missing installation guide") if install_notes[1].empty?
+    local_notes = "**Locally built release. No CI build provenance is available.**\n\n" + install_notes.drop(1).join
     draft = set_github_release(repository_name: REPO, api_token: token, tag_name: tag, commitish: head,
-                       name: "Spooktacular #{tag}", description: File.read("#{ROOT}/fastlane/notes.md"),
+                       name: "Spooktacular #{tag}", description: local_notes,
                        is_draft: true, upload_assets: assets)
     UI.user_error!("Unexpected draft assets") unless draft && draft["draft"] && draft.fetch("assets").size == assets.size
     sh("git", "push", "origin", "refs/tags/#{tag}")
