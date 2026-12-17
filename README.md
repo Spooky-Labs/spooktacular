@@ -38,7 +38,7 @@ The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the 
 
 **On EC2 Mac**, [test HTTPS inside the guest](docs/ec2-retest.md#ec2-networking) before installing runners. The host MTU shown by `spook doctor` alone cannot establish whether guest downloads work.
 
-[Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md) · [Retry a Homebrew 7 install](docs/homebrew.md#retry-an-interrupted-installation)
+[Verify build provenance](SECURITY.md#verify-a-download) · [Install the package directly](docs/homebrew.md#install-the-package-directly) · [Upgrade or uninstall](docs/homebrew.md) · [Retry a Homebrew 7 install](docs/homebrew.md#retry-an-interrupted-installation)
 
 > [!IMPORTANT]
 > Already using the standalone ZIP? Keep it in place. The package installer cannot migrate a ZIP installation. Back up stopped guests before changing installation methods.
@@ -265,7 +265,7 @@ flowchart LR
 | Host key verification failed | Verify the guest fingerprint and check its [per-VM SSH alias](Documentation/SpookCore.docc/GuestAccess.md) before changing trust records. |
 | Shutdown timed out | Run `spook ps -a` and `spook logs dev --since 10m`. Forced power-off can lose data. |
 
-Spooky Labs maintains Spooktacular. Read the [support guide](SUPPORT.md), [ask the community](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) or [report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml). Include the CLI version, host and guest versions, and a minimal example with private details removed. [Report vulnerabilities privately](SECURITY.md).
+Spooky Labs maintains Spooktacular. Read the [support guide](SUPPORT.md), [ask the community](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) or [report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml). Include the CLI version, host and guest versions, and a minimal example with private details removed. [Report vulnerabilities privately](SECURITY.md). Follow our [OpenSSF Best Practices assessment](https://www.bestpractices.dev/en/projects/18280).
 
 <a id="contribute"></a>
 

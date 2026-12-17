@@ -6,7 +6,7 @@
 
 ### Verify a CI-built download
 
-Use the current GitHub CLI from the directory containing the downloaded file. Substitute the ZIP or JSON filename to check another artifact.
+Use the current GitHub CLI from the directory containing the downloaded file. Substitute the ZIP or recipe filename to check another artifact. To verify the downloaded provenance bundle, add `--bundle Spooktacular-0.4.4.sigstore.json` to the command.
 
 ```sh
 gh attestation verify Spooktacular-0.4.4-macos-arm64.pkg --repo Spooky-Labs/spooktacular \

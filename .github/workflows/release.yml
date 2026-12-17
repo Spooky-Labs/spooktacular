@@ -60,6 +60,10 @@ jobs:
           bundler-cache: true
       - name: Test the tagged source before publishing a staged build
         run: bundle exec fastlane mac test
+      - name: Check tagged parsers under AddressSanitizer
+        env:
+          SPOOK_TEST_SEED: ${{ github.run_id }}
+        run: swift test --sanitize=address --filter ParserPropertyTests
       - name: Validate the tagged DocC catalog and Swift documentation coverage
         run: bundle exec fastlane mac docc
       - id: verify
@@ -144,6 +148,7 @@ jobs:
           sha256sum -c Spooktacular-*.zip.sha256
           if [[ $SPOOK_PACKAGE == 1 ]]; then sha256sum -c Spooktacular-*.pkg.sha256; fi
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: provenance
         with:
           subject-path: |
             Spooktacular-*.zip
@@ -151,6 +156,16 @@ jobs:
             github-runner.json
             gitlab-runner.json
             openclaw.json
+      - name: Keep the signed bundle with the distribution
+        env:
+          PROOF: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp "$PROOF" provenance.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: provenance.sigstore.json
+          if-no-files-found: error
+          retention-days: 3
 
   publish:
     if: always() && !cancelled() && needs.attest.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
@@ -163,6 +178,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: distribution
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
       - name: Read release notes from the tagged source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -181,15 +199,26 @@ jobs:
             sha256sum --check "$base.pkg.sha256"
             files+=("$base.pkg" "$base.pkg.sha256")
           fi
+          proof="Spooktacular-${GITHUB_REF_NAME#v}.sigstore.json"
+          mv provenance.sigstore.json "$proof"
           for artifact in "${files[@]}"; do
             case "$artifact" in *.sha256) continue ;; esac
-            gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+            verify=(gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY"
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA")
+            "${verify[@]}"
+            "${verify[@]}" --bundle "$proof"
           done
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          files+=("$proof")
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
             --verify-tag --notes-file source/fastlane/notes.md --generate-notes --title "Spooktacular $GITHUB_REF_NAME" \
             "${files[@]}"
+          id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+          release="repos/$GITHUB_REPOSITORY/releases/$id"
+          verified=$(gh api "$release" | ruby source/.github/scripts/verify-draft.rb "${files[@]}")
+          [[ "$verified" == "$id" ]]
+          gh api --method PATCH "$release" -F draft=false --jq .html_url
+          gh api "$release" | jq -e '.draft == false and .immutable == true'
 
   notify-tap:
     needs: [staged, publish]

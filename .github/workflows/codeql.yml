@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, codex/release-assurance]
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: '37 8 * * 3'
