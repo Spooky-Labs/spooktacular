@@ -22,7 +22,7 @@ Update CLI help and README examples when a command changes. Use fictitious hostn
 
 ## Security and testing
 
-Keep compiler warnings enabled. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
+SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
 
 The default Swift suite exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
 

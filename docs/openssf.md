@@ -41,7 +41,7 @@ Open a linked file on GitHub and copy its URL when the form requests evidence. U
 - `build`, `build_common_tools`, `test`, `test_invocation`, `test_continuous_integration`. The [local build instructions](../CONTRIBUTING.md) use Xcode, SwiftPM and [Fastlane](../fastlane/Fastfile). The [CI workflow](../.github/workflows/release.yml) runs Swift Testing on macOS.
 - `build_floss_tools`. The full build requires Apple’s proprietary SDK and Xcode. Explain this dependency when recording the exception to the recommendation.
 - `test_policy`, `tests_documented_added`, `tests_are_added`. See the [test policy](../CONTRIBUTING.md), [pull request checklist](../.github/PULL_REQUEST_TEMPLATE.md), [CLI tests](../Tests/CLI/CLITests.swift), [daemon tests](../Tests/Daemon/DaemonTests.swift) and [recipe validation change](https://github.com/Spooky-Labs/spooktacular/pull/64).
-- `test_most`, `warnings`, `warnings_fixed`, `warnings_strict`. Check coverage and compiler diagnostics for the assessed commit. The [contribution guide](../CONTRIBUTING.md) requires warning review. Test counts alone cannot establish branch coverage.
+- `test_most`, `warnings`, `warnings_fixed`, `warnings_strict`. The [Swift package](../Package.swift) treats warnings as errors in the core and test targets. Check coverage and compiler diagnostics for the assessed commit. The [contribution guide](../CONTRIBUTING.md) requires warning review. Test counts alone cannot establish branch coverage.
 
 ### Security
 
@@ -51,7 +51,7 @@ Open a linked file on GitHub and copy its URL when the form requests evidence. U
 
 ### Analysis
 
-- `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_often`. Check successful [CodeQL runs](https://github.com/Spooky-Labs/spooktacular/actions/workflows/codeql.yml) by language and commit. Review the [workflow triggers](../.github/workflows/codeql.yml) for the actual frequency.
+- `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_often`. Check successful [CodeQL runs](https://github.com/Spooky-Labs/spooktacular/actions/workflows/codeql.yml) by language and commit. The scan covers Actions, Ruby and JavaScript. [GitHub excludes Swift 6.4 and Xcode 27 from traced analysis](https://blog.github.com/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/). Review the [workflow triggers](../.github/workflows/codeql.yml) for the actual frequency.
 - `dynamic_analysis`, `dynamic_analysis_enable_assertions`, `dynamic_analysis_unsafe`. [Generated parser cases](../Tests/CLI/ParserPropertyTests.swift) use Swift Testing assertions. The [weekly job](../.github/workflows/parser-tests.yml) and the [release workflow](../.github/workflows/release.yml) run these cases under AddressSanitizer. Coverage is limited to those code paths. Check the tagged run before claiming release coverage.
 - `static_analysis_fixed`, `dynamic_analysis_fixed`. The [security policy](../SECURITY.md) sets targets. Verify remediation records separately.
 

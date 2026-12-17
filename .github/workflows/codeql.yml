@@ -8,9 +8,7 @@ on:
   schedule:
     - cron: '37 8 * * 3'
 
-permissions:
-  contents: read
-  security-events: write
+permissions: {}
 
 concurrency:
   group: codeql-${{ github.ref }}
@@ -19,40 +17,23 @@ concurrency:
 jobs:
   analyze:
     name: Analyze ${{ matrix.language }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: actions
-            runner: ubuntu-latest
-            mode: none
-          - language: ruby
-            runner: ubuntu-latest
-            mode: none
-          - language: swift
-            runner: xcode-27
-            mode: manual
+        language: [actions, ruby, javascript-typescript]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Resolve pinned Swift packages before tracing the build
-        if: matrix.language == 'swift'
-        run: xcodebuild -resolvePackageDependencies -project spooktacular.xcodeproj -scheme Spooktacular -onlyUsePackageVersionsFromResolvedFile
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.mode }}
-      - name: Compile both Swift products without signing
-        if: matrix.language == 'swift'
-        run: |
-          xcodebuild -version
-          xcrun swift --version
-          xcodebuild -project spooktacular.xcodeproj -disableAutomaticPackageResolution -alltargets -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES \
-            OBJROOT="$RUNNER_TEMP/obj" SYMROOT="$RUNNER_TEMP/products" build
+          build-mode: none
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

@@ -26,9 +26,11 @@ let package = Package(
                 .product(name: "SystemPackage", package: "swift-system"),
             ],
             path: "Sources",
-            exclude: ["CLI/main.swift", "Daemon/main.swift", "Daemon/Spooktacular.icon"]
+            exclude: ["CLI/main.swift", "Daemon/main.swift", "Daemon/Spooktacular.icon"],
+            swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests")
+        .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests",
+                    swiftSettings: [.treatAllWarnings(as: .error)])
     ],
     swiftLanguageModes: [.v6]
 )
