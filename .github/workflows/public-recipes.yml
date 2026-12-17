@@ -1,0 +1,28 @@
+name: Public recipes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 8 * * 4'
+permissions:
+  contents: read
+jobs:
+  anonymous:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: brew install oras cosign
+      - name: Download published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir distribution
+          cd distribution
+          gh release download --pattern '*.zip*' --pattern '*.json' --pattern environments.sha256
+          shasum -a 256 -c *.zip.sha256
+          ditto -x -k Spooktacular-*-macos-arm64.zip .
+      - name: Verify tags, digests and signer enforcement without credentials
+        working-directory: distribution
+        run: bash ../.github/scripts/verify-environments.sh

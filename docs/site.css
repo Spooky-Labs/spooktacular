@@ -118,3 +118,11 @@
 @media (prefers-reduced-motion:no-preference) {
   .motion .boo .strip::after { animation:shadow .8s ease-in-out 5 }
 }
+
+#dashboard { grid-template-columns:1fr; gap:24px }
+#dashboard > div:first-child { max-width:66ch }
+@media(max-width:850px) { #dashboard .replay { margin-top:20px } }
+.replay { min-width:0; width:100% }
+.replay p, #dashboard details { margin-top:1rem }
+#dashboard summary { cursor:pointer }
+#dashboard details p { margin-top:.5rem }

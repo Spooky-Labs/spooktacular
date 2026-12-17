@@ -10,16 +10,14 @@ permissions:
 
 jobs:
   check:
+    name: Documentation and recipe checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check local links, page assets and YAML
-        run: ruby .github/scripts/check-docs.rb
-      - name: Check scripts and SVG markup
-        run: |
-          node --check docs/design/components.js
-          node --check docs/playground.js
-          python3 -c 'from pathlib import Path; import xml.etree.ElementTree as ET; [ET.parse(p) for p in Path("docs").rglob("*.svg")]'
+      - name: Install the JSON Schema validator
+        run: python3 -m pip install jsonschema==4.25.1
+      - name: Check links, scripts, media, agent index and recipe schemas
+        run: bash .github/scripts/check-contributor.sh

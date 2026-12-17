@@ -7,6 +7,24 @@ import CryptoKit
 struct EnvironmentTests {
     let example = Environment(schema: 1, name: "base", os: .macos, install: ["echo install"], check: ["echo check"])
 
+    @Test func schemaParity() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Environments/tests/validation.json"))
+        let cases = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        #expect(!cases.isEmpty)
+        for item in cases {
+            let label = try #require(item["label"] as? String)
+            let input = try #require(item["input"])
+            let json = try JSONSerialization.data(withJSONObject: input)
+            for local in [true, false] {
+                let expected = try #require(item[local ? "local" : "portable"] as? Bool)
+                let accepted = (try? Environment.decode(json, local: local)) != nil
+                #expect(accepted == expected, "\(label), local = \(local)")
+            }
+        }
+    }
+
     @Test func resolveAndApply() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

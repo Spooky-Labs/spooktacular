@@ -192,3 +192,9 @@
   };
   reset();
 })();
+
+if (window.AsciinemaPlayer) {
+  AsciinemaPlayer.create('assets/top.cast', document.getElementById('top-player'), {
+    autoPlay: false, preload: true, fit: 'width', poster: 'npt:2'
+  });
+}

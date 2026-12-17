@@ -8,9 +8,10 @@
 [![Build and Swift tests](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml?query=branch%3Amain+event%3Apush)
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![Homebrew checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
+[![OCI recipes](https://img.shields.io/badge/GHCR-signed_recipes-006b53)](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Try the browser demo](https://spooktacular.io/#demo) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
+[Try the browser demo](https://spooktacular.io/#demo) · [Watch spook top](https://spooktacular.io/#dashboard) · [Install](#install) · [Quick start](#quick-start) · [Environments](#environments) · [Commands](#commands) · [Get help](#support)
 
 - **Run up to two macOS guests at once.** Keep your development VM running while you test a clean install in the other. Linux VMs can run alongside them.
 - **Automate setup.** Install a GitHub Actions runner, GitLab Runner or OpenClaw with a recipe. Add your own tools and checks.
@@ -105,15 +106,15 @@ macOS can wait for confirmation. If the request times out after 120 seconds and 
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.4.3 recipe | Guest | Next step |
+| Download a v0.4.4 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.3/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.3/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.3/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.3/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.4.4/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -132,8 +133,9 @@ This creates and boots `build`, prompts for the initial guest password, installs
 <summary>Reuse a recipe, customize one or publish it to a registry</summary>
 
 - **Existing VM.** With trusted key-based SSH access to a running guest, use `spook environment apply build my-tools.json`. Review the steps first. A failed installation leaves the VM running for diagnosis.
+- **Editor support.** [Set up recipe validation](Environments/README.md#validate-in-an-editor) with the [v1 JSON Schema](https://spooktacular.io/schemas/environment-v1.schema.json). See the [agent documentation index](https://spooktacular.io/llms.txt) for release-specific references.
 - **Custom setup.** Use `from` to inherit a local recipe. Run `spook environment build my-tools.json --output portable.json` to combine the files. Parent installation steps run first, followed by child steps and then all checks.
-- **Signed OCI recipes.** Install ORAS and Cosign with `brew install oras cosign`. Use `spook environment push` to publish and `spook environment pull` to verify and download. The Spooky Labs registry currently requires package access. The JSON downloads above are public.
+- **Signed OCI recipes.** Install ORAS and Cosign with `brew install oras cosign`. Use `spook environment push` to publish and `spook environment pull` to verify and download. The [public GHCR package](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) supports anonymous downloads. Follow the [signed pull example](Environments/README.md#signed-oci-artifacts) for your installed CLI version.
 
 See the [environment guide](Environments/README.md) for working examples, Linux image requirements and signature verification.
 
@@ -291,6 +293,8 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 </details>
 
 ## 📋 Changelog
+
+[v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4) adds GitHub build attestations, editor validation for environment recipes and a dashboard recording.
 
 [v0.4.3](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.3) moves the CLI and daemon to Swift 6. `spook doctor` reports the host MTU without warning about jumbo frames. Recipe failures identify the HTTPS endpoint to check inside the guest.
 

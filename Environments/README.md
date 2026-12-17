@@ -31,6 +31,21 @@ spook environment run openclaw.json --name assistant --user ubuntu \
   --image ubuntu.raw --host-key ssh_host_ed25519_key.pub
 ```
 
+## Validate in an editor
+
+Map the [v1 JSON Schema](https://spooktacular.io/schemas/environment-v1.schema.json) in VS Code workspace settings. Adjust the patterns to match your own recipe folder.
+
+```json
+{
+  "json.schemas": [{
+    "fileMatch": ["/Environments/*.json", "*.spook.json"],
+    "url": "https://spooktacular.io/schemas/environment-v1.schema.json"
+  }]
+}
+```
+
+Keep `"schema": 1` in each recipe. The CLI rejects extra fields including `$schema`. A local recipe may include `from`. Use `spook environment build` to resolve parent files and check sizes, cycles, nesting and matching operating systems. The portable schema at `#/$defs/portable` rejects unresolved parent paths. Review every shell command before you run a recipe, including inherited steps.
+
 ## Compose your own recipe
 
 Place this file beside the [macOS parent](macos-arm64.json) as `tool.json`.
@@ -50,16 +65,16 @@ Run `spook environment build tool.json --output portable.json`. Parent files are
 
 ## Signed OCI artifacts
 
-Install the optional registry tools with `brew install oras cosign`. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.3.
+Install the optional registry tools with `brew install oras cosign`. Pull these [public recipes](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) without signing in. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.4.
 
 ```sh
-ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.3
+ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.4
 spook environment pull "$ref" --output verified.json
 spook environment inspect verified.json
 spook run "oci://$ref" --name second --ssh-key ~/.ssh/id_ed25519.pub
 ```
 
-For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.3` and `openclaw-0.4.3`. GitHub release files remain available independently of registry access.
+For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.4` and `openclaw-0.4.4`. GitHub release files remain available independently of registry access.
 
 Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted GitHub Actions workflow with registry credentials and OIDC signing permission. The OCI manifest has artifact type `application/vnd.spooktacular.environment.v1` and one JSON layer with the same type suffixed by `+json`. The signer covers the manifest digest. Pull verifies that signature, the layer SHA-256 and the recipe schema. To trust a different workflow explicitly, pass `--identity https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/tags/TAG`. The default pins the Spooktacular workflow for the installed CLI version. A signature authenticates the publisher. Review scripts and any software they download before use.
 

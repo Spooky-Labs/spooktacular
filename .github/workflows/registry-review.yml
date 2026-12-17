@@ -1,0 +1,50 @@
+name: Registry review
+on:
+  workflow_dispatch:
+permissions:
+  packages: read
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare all GHCR versions with public release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=orgs/Spooky-Labs/packages/container/spooktacular
+          gh api "$path" --jq '{visibility, version_count, linked: (.repository.full_name=="Spooky-Labs/spooktacular")}'
+          gh api --paginate "$path/versions?per_page=100" --jq '.[].name' > versions
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft==false) | .assets[] | select(.name=="environments.sha256") | .browser_download_url' > urls
+          while read -r url; do curl -fsSL "$url" >> published; done < urls
+          test -s published
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          python3 - <<'PY'
+          import json, re, subprocess
+          known = {line.split()[0] for line in open('published') if line.strip()}
+          recipes = signatures = other = 0
+          signed = set()
+          indices = []
+          for digest in open('versions').read().splitlines():
+              assert re.fullmatch('sha256:[a-f0-9]{64}', digest)
+              manifest = json.loads(subprocess.check_output(['docker','buildx','imagetools','inspect','--raw','ghcr.io/spooky-labs/spooktacular@'+digest], stderr=subprocess.DEVNULL))
+              layers = manifest.get('layers', [])
+              if (len(layers)==1 and layers[0]['mediaType']=='application/vnd.spooktacular.environment.v1+json'
+                      and layers[0]['digest'].removeprefix('sha256:') in known):
+                  recipes += 1
+              elif layers and all('sigstore' in l['mediaType'] or 'simplesigning' in l['mediaType'] for l in layers):
+                  signatures += 1
+                  signed.add(digest)
+              elif manifest.get("mediaType") == "application/vnd.oci.image.index.v1+json" and manifest.get("manifests"):
+                  indices.append({item["digest"] for item in manifest["manifests"]})
+              else:
+                  other += 1
+          other += sum(not refs.issubset(signed) for refs in indices)
+          print(f'{len(indices)} signature indexes')
+          print(f'{recipes} published recipe layers, {signatures} signature manifests, {other} unclassified')
+          assert recipes and not other
+          PY
