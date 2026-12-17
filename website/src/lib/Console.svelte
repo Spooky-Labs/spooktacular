@@ -204,7 +204,7 @@
           spellcheck="false"
           maxlength={96}
           aria-label="Try a simulated spook command"
-          placeholder="spook ps"
+          placeholder="spook ip dev"
         />
         <InputGroup.Addon class="font-mono text-signal" aria-hidden="true">
           {shellPrompt}

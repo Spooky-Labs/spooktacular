@@ -1,4 +1,4 @@
-![Spooktacular — macOS VMs on Apple Silicon. spookylabs$ spook ps lists the two guests on one Mac.](docs/assets/banner.svg)
+![Spooktacular — macOS VMs on Apple Silicon. spookylabs$ spook run dev starts a VM on the Mac mini host.](docs/assets/banner.svg)
 
 # Spooktacular
 

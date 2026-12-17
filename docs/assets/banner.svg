@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">
   <title id="title">Spooktacular — macOS VMs on Apple Silicon</title>
-  <desc id="desc">spookylabs$ spook ps lists dev and build, two virtual Macs connected to one Mac mini host.</desc>
+  <desc id="desc">spookylabs$ spook run dev starts a virtual Mac alongside build on one Mac mini host.</desc>
   <defs>
     <!-- Same projection and port spacing as the interactive website topology. -->
     <path id="mini-lid" d="M-139.6 0A39.6 19.8 0 0 1 -128 -14L-28 -64A39.6 19.8 0 0 1 28 -64L128 -14A39.6 19.8 0 0 1 128 14L28 64A39.6 19.8 0 0 1 -28 64L-128 14A39.6 19.8 0 0 1 -139.6 0Z"/>
@@ -36,8 +36,8 @@
   </defs>
   <rect width="1280" height="400" rx="18" fill="#0a0a0a"/>
   <g font-family="Menlo,Consolas,monospace" font-size="27">
-    <text x="65" y="111" textLength="325" lengthAdjust="spacingAndGlyphs" fill="#fafafa"><tspan fill="#59ffd7">spookylabs$</tspan> spook ps</text>
-    <rect x="407" y="88" width="13" height="28" fill="#59ffd7"/>
+    <text x="65" y="111" textLength="406" lengthAdjust="spacingAndGlyphs" fill="#fafafa"><tspan fill="#59ffd7">spookylabs$</tspan> spook run dev</text>
+    <rect x="488" y="88" width="13" height="28" fill="#59ffd7"/>
   </g>
   <g font-family="Helvetica Neue,Arial,sans-serif">
     <text x="58" y="231" textLength="583" lengthAdjust="spacingAndGlyphs" font-size="99" font-weight="bold" letter-spacing="-5" fill="#fafafa">Spooktacular<tspan fill="#59ffd7">.</tspan></text>
