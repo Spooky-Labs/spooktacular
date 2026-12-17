@@ -1,0 +1,74 @@
+# Guest environments
+
+Spooktacular runs installation steps and checks inside a new or running guest. Each VM has independent accounts, disks and credentials. This catalog contains software recipes. Supply your own operating system and connect the installed application to your account after setup.
+
+| Recipe | Guest | Installed software | Next step |
+| --- | --- | --- | --- |
+| [GitHub Runner](github-runner.json) | macOS 27 on Apple silicon | Actions Runner 2.339.1 in `~/actions-runner` | [Register the runner](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) |
+| [GitLab Runner](gitlab-runner.json) | macOS 27 on Apple silicon | GitLab Runner 19.7.0 in `~/bin` | [Register and configure a signed-in user session](https://docs.gitlab.com/runner/install/osx/) |
+| [OpenClaw](openclaw.json) | ARM64 Linux with glibc, curl, xz, tar and sha256sum | Node 24.24.0 and OpenClaw 2026.12.13 in `~/openclaw-runtime` | Add `~/openclaw-runtime/bin` to PATH and [onboard the gateway](https://docs.openclaw.ai/start/setup) |
+
+These installers expect fresh accounts and outbound HTTPS. Runners still need the development tools required by your jobs. Install Xcode separately if needed. Never include registration tokens, private keys, channel state or passwords in a recipe. Use trusted workloads. Separate subnets alone do not isolate guests from host services.
+
+## Start from a release
+
+Download a resolved JSON file and `environments.sha256` from the [same release](https://github.com/Spooky-Labs/spooktacular/releases/latest). Check the file and review its commands. Local JSON is trusted code. Install with an existing key pair available to OpenSSH on a trusted VM network.
+
+```sh
+grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
+spook environment inspect github-runner.json
+spook environment run github-runner.json --name build --ssh-key ~/.ssh/id_ed25519.pub
+```
+
+For CI add `--password-stdin` and pipe the guest password from your secret provider. For an existing running guest with trusted key-based SSH, use `spook environment apply build github-runner.json`. A failed setup leaves the VM running. Inspect it before retrying. Reapplying an installer can fail if it already created files.
+
+On Linux, supply a bootable ARM64 EFI raw disk configured for public-key SSH. Supply the guest's verified SSH server public key from the disk owner for this first connection. The CLI pins this key only during setup.
+
+```sh
+spook environment run openclaw.json --name assistant --user ubuntu \
+  --image ubuntu.raw --host-key ssh_host_ed25519_key.pub
+```
+
+## Compose your own recipe
+
+Place this file beside the [macOS parent](macos-arm64.json) as `tool.json`.
+
+```json
+{
+  "schema": 1,
+  "name": "tool",
+  "os": "macos",
+  "from": "macos-arm64.json",
+  "install": ["mkdir -p \"$HOME/bin\""],
+  "check": ["test -d \"$HOME/bin\""]
+}
+```
+
+Run `spook environment build tool.json --output portable.json`. Parent files are relative to the child. The CLI resolves up to eight files and writes one self-contained JSON document of up to 1 MiB. All installation steps run parent first, followed by the checks in the same order. Each step uses a separate guest shell with `set -eu`. Keep commands that share shell variables in the same step.
+
+## Signed OCI artifacts
+
+Install the optional registry tools with `brew install oras cosign`. Authenticate for private repositories. The commands below use the release workflow identity for version 0.4.0.
+
+```sh
+ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.4.0
+spook environment pull "$ref" --output verified.json
+spook environment inspect verified.json
+spook run "oci://$ref" --name second --ssh-key ~/.ssh/id_ed25519.pub
+```
+
+For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.4.0` and `openclaw-0.4.0`. GitHub release files remain available independently of registry access.
+
+Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted GitHub Actions workflow with registry credentials and OIDC signing permission. The OCI manifest has artifact type `application/vnd.spooktacular.environment.v1` and one JSON layer with the same type suffixed by `+json`. The signer covers the manifest digest. Pull verifies that signature, the layer SHA-256 and the recipe schema. To trust a different workflow explicitly, pass `--identity https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/tags/TAG`. The default pins the Spooktacular workflow for the installed CLI version. A signature authenticates the publisher. Review scripts and any software they download before use.
+
+## Keep data separate
+
+```sh
+spook volume create workspace --size 16G
+spook run dev --volume workspace --share "$HOME/Installers"
+spook volume list
+```
+
+Use an existing dedicated directory containing only files the guest can read. Service and operator must match. macOS mounts the read-only VirtioFS share automatically. Linux uses the tag `spook`. Format the blank data disk in the guest after identifying it by size. Supply attachment flags again on each boot. A data disk can have one active holder. It survives VM deletion and snapshot restore. Back it up separately. Delete only with `spook volume rm workspace --yes` after detaching.
+
+For a stopped VM, `spook disk inspect dev --json` reports capacity, host allocation, and ASIF layer identities. Templates branch from a read-only parent with an independent writable overlay. Existing RAW images remain supported and have no base UUID. APFS can share allocated blocks between clones.

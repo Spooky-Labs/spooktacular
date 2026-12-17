@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.3.0"
+let spookVersion = "0.4.0"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -92,6 +92,16 @@ struct Request: Codable {
         case progress
         /// Select or preview the machine library location.
         case storage
+        /// Read a stopped machine's verified boot chain.
+        case diskInspect
+        /// Allocate an independent sparse disk.
+        case volumeCreate
+        /// Report independent data disks.
+        case volumeList
+        /// Delete an unused disk after confirmation.
+        case volumeRemove
+        /// Require a daemon that understands boot-time attachments.
+        case runAttached
     }
     /// The operation to dispatch.
     var command: Command
@@ -125,6 +135,10 @@ struct Request: Codable {
     var dryRun: Bool?
     /// The identifier used to query a long-running job's progress.
     var operation: UUID?
+    /// Named independent disks to attach exclusively for this boot.
+    var volumes: [String]?
+    /// A host directory explicitly offered read-only for this boot.
+    var share: String?
 }
 
 /// The result of a daemon operation or a diagnostic describing its failure.
@@ -143,6 +157,8 @@ struct Response: Codable {
     var events: [VMEvent]?
     /// Storage entries with logical and allocated sizes.
     var files: [StorageItem]?
+    /// Virtual capacities and physical allocations for individual disk files.
+    var disks: [DiskDetails]?
     /// The latest sample for the requested job, if still available.
     var progress: JobProgress?
     /// Free bytes on the machine library's volume.

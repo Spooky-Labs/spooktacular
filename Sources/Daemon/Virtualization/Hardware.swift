@@ -1,10 +1,15 @@
 import Foundation
+import DiskImageKit
 import Virtualization
 
 /// Resolves a machine's files and builds its Virtualization configuration.
 struct Hardware {
     /// The root directory of one machine.
     let folder: URL
+    /// Independent ASIF disks for this boot only.
+    var dataDisks: [URL] = []
+    /// A single read-only installation directory for this boot.
+    var share: URL?
     /// The base disk image.
     var disk: URL { folder.appendingPathComponent("disk.img") }
     /// The macOS auxiliary storage file.
@@ -21,12 +26,7 @@ struct Hardware {
         try hardware.dataRepresentation.write(to: model)
         try VZMacMachineIdentifier().dataRepresentation.write(to: identifier)
         _ = try VZMacAuxiliaryStorage(creatingStorageAt: auxiliary, hardwareModel: hardware, options: [])
-        guard FileManager.default.createFile(atPath: disk.path, contents: nil) else {
-            throw Failure("Could not create the guest disk.")
-        }
-        let handle = try FileHandle(forWritingTo: disk)
-        defer { try? handle.close() }
-        try handle.truncate(atOffset: size)
+        try Disks.create(disk, size: size)
     }
 
     /// Constructs a VM from the guest's boot files, compute allocation, disk layers, and reserved network.
@@ -65,6 +65,17 @@ struct Hardware {
         }
         let storage = try Disks.attachment(folder, count: machine.layers ?? 0)
         config.storageDevices = [VZVirtioBlockDeviceConfiguration(attachment: storage)]
+        for url in dataDisks {
+            let disk = try DiskImage(opening: .open(url: url, mode: .readWrite))
+            let attachment = try VZDiskImageStorageDeviceAttachment(diskImage: disk)
+            config.storageDevices.append(VZVirtioBlockDeviceConfiguration(attachment: attachment))
+        }
+        if let share {
+            let tag = machine.guest == .macos ? VZVirtioFileSystemDeviceConfiguration.macOSGuestAutomountTag : "spook"
+            let device = VZVirtioFileSystemDeviceConfiguration(tag: tag)
+            device.share = VZSingleDirectoryShare(directory: VZSharedDirectory(url: share, readOnly: true))
+            config.directorySharingDevices = [device]
+        }
         config.networkDevices = [try Network.device(for: machine)]
         try config.validate()
         return VZVirtualMachine(configuration: config)

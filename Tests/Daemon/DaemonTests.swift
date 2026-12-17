@@ -466,7 +466,7 @@ extension DaemonTests {
         let items = try await host.call(Request(command:.images)).files
         #expect(items?.map(\.name) == ["macOS-10.ipsw","macOS-9.ipsw"])
         let usage = try await host.call(Request(command:.diskUsage))
-        #expect(usage.files?.count == 4 && usage.volumeFree != nil)
+        #expect(usage.files?.count == 5 && usage.volumeFree != nil)
         #expect(usage.files?.first?.logicalBytes ?? 0 >= 1024*1024)
         await #expect(throws: Failure.self) { try await host.call(Request(command:.imageRemove, name:"../config.json", force:true)) }
         await #expect(throws: Failure.self) { try await host.call(Request(command:.storage, source:"/tmp")) }
@@ -482,5 +482,62 @@ extension DaemonTests {
         #expect(try await host.call(Request(command: .images)).files?.isEmpty == true)
         #expect(fm.fileExists(atPath: other.path))
         #expect(try await host.call(Request(command:.ps)).machines.count == 1)
+    }
+}
+
+extension DaemonTests {
+    @Test func dataDiskLifecycle() async throws {
+        let h = try Host([sample(), sample("other")])
+        let create = Request(command: .volumeCreate, name: "work", disk: gib)
+        try await h.call(create)
+        await #expect(throws: Failure.self) { try await h.call(create) }
+        let rows = try await h.call(Request(command: .volumeList))
+        let row = try #require(rows.disks?.first)
+        #expect(row.format == "asif" && row.capacity == 1 << 30 && row.allocated < gib)
+        let boot = Request(command: .runAttached, name: "dev", volumes: ["work"])
+        let remove = Request(command: .volumeRemove, name: "work", force: true)
+        try await h.call(boot)
+        let busy = try await h.call(Request(command: .volumeList))
+        #expect(busy.disks?.first?.machine == "dev")
+        await #expect(throws: Failure.self) { try await h.call(remove) }
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .runAttached, name: "other", volumes: ["work"])) }
+        try await h.call(Request(command: .stop, name: "dev", force: true))
+        try await h.call(Request(command: .rm, name: "dev", force: true))
+        #expect(try await h.call(Request(command: .volumeList)).disks?.count == 1)
+        try await h.call(remove)
+        #expect(try await h.call(Request(command: .volumeList)).disks?.isEmpty == true)
+    }
+
+    @Test func attachmentSafety() async throws {
+        let h = try Host()
+        let contents = try await h.call(Request(command: .diskInspect, name: "dev"))
+        #expect(contents.disks?.first?.format == "raw")
+        for path in ["/", h.root.path, h.root.appendingPathComponent("machines").path] {
+            await #expect(throws: Failure.self) { try await h.call(Request(command: .runAttached, name: "dev", share: path)) }
+        }
+        let install = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: install, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: install) }
+        try await h.call(Request(command: .runAttached, name: "dev", share: install.resolvingSymlinksInPath().path))
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .diskInspect, name: "dev")) }
+    }
+
+    @Test func independentASIFChains() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = root.appendingPathComponent("disk.img")
+        try Disks.create(disk, size: gib)
+        _ = try Disks.attachment(root, count: 0)
+        try Disks.branch(root, count: 0)
+        try Disks.branch(root, count: 1)
+        let layers = try Disks.inspect(root, count: 2)
+        #expect(layers.count == 3)
+        #expect(layers[0].uuid != nil && layers[0].uuid == layers[1].parent)
+        #expect(layers[1].uuid == layers[2].parent)
+        _ = try Disks.attachment(root, count: 2)
+        try FileManager.default.moveItem(at: disk, to: root.appendingPathComponent("backup"))
+        try Disks.create(disk, size: gib)
+        #expect(throws: (any Error).self) { try Disks.inspect(root, count: 2) }
     }
 }

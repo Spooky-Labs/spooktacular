@@ -12,6 +12,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private var root: URL { location?.url ?? home }
     private let activity: Activity
     private var starts = [String: Date]()
+    private var volumes: URL { root.appendingPathComponent("volumes") }
+    private var attached = [String: [String]]()
+    private func releaseRuntime(_ name: String) {
+        attached[name] = nil
+        live[name] = nil
+    }
+    private let operatorID: uid_t
     private var images: URL { root.appendingPathComponent("images") }
     private var machines: URL { root.appendingPathComponent("machines") }
     private var templates: URL { root.appendingPathComponent("templates") }
@@ -31,12 +38,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///
     /// - Parameters:
     ///   - root: The service home containing the library selection and event journal.
+    ///   - operatorID: Operator UID authorized to offer read-only installation directories.
     ///   - makeGuest: A factory for the machine's runtime and virtual hardware.
     ///   - fetchImage: A provider for the latest compatible restore image.
     ///   - routes: A provider of IPv4 destinations to avoid when allocating subnets.
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
-    init(root: URL,
+    init(root: URL, operatorID: uid_t = geteuid(),
          makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
          routes: @escaping () throws -> [Network.Route] = Network.routes,
@@ -46,6 +54,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         self.routes = routes
         self.maintenance = maintenance
         self.home = root
+        self.operatorID = operatorID
         self.activity = Activity(root: root)
         let marker = root.appendingPathComponent("storage.json")
         if FileManager.default.fileExists(atPath: marker.path) {
@@ -54,7 +63,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         super.init()
         let fm = FileManager.default
-        for directory in [images, machines, templates, snapshots] {
+        for directory in [images, machines, templates, snapshots, volumes] {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         for folder in try fm.contentsOfDirectory(at: machines, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
@@ -263,6 +272,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                 storageWritable: FileManager.default.isWritableFile(atPath: root.path),
                 virtualizationEntitled: enabled("com.apple.security.virtualization"),
                 vmnetEntitled: enabled("com.apple.developer.networking.vmnet"))
+        case .volumeCreate, .volumeList, .volumeRemove: return try volume(request)
         case .storage: return try selectLibrary(request)
         case .images, .imageRemove, .prune, .diskUsage: return try storageReport(request)
         case .templateList:
@@ -287,11 +297,19 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         switch request.command {
         case .templateCreate, .snapshotList, .snapshotCreate, .snapshotRemove, .snapshotRestore:
             return try capture(request, machine: record)
-        case .run:
+        case .diskInspect:
+            guard live[name] == nil else { throw Failure("Stop the machine before inspecting its disk.") }
+            return Response(disks: try Disks.inspect(folder(name), count: record.layers ?? 0))
+        case .run, .runAttached:
             guard live[name] == nil else { throw Failure("\(name) is already active.") }
             try checkCapacity(record.guest)
             try checkResources(record.cpus, record.memory)
-            let vm = try makeGuest(Hardware(folder: folder(name)), record)
+            let names = request.volumes ?? []
+            guard Set(names).count == names.count else { throw Failure("Repeated data volume.") }
+            let disks = try names.map { try availableVolume($0) }
+            let share = try request.share.map(installationDirectory)
+            let vm = try makeGuest(Hardware(folder: folder(name), dataDisks: disks, share: share), record)
+            attached[name] = names
             live[name] = vm
             errors[name] = nil
             do {
@@ -313,7 +331,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                     try await vm.boot(delegate: self, setup: nil)
                 }
             } catch {
-                if vm.state == .stopped || vm.state == .error { live[name] = nil }
+                if vm.state == .stopped || vm.state == .error { releaseRuntime(name) }
                 throw error
             }
             starts[name] = Date()
@@ -374,7 +392,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             activity.record(name, "runtime", "failed")
             starts[name] = nil
             errors[name] = error.localizedDescription
-            live[name] = nil
+            releaseRuntime(name)
         }
     }
 }
@@ -399,7 +417,7 @@ extension Manager {
     private func stopped(_ name: String) throws {
         if live[name] != nil { activity.record(name, "runtime", "stopped") }
         starts[name] = nil
-        live[name] = nil
+        releaseRuntime(name)
         if records[name]?.ephemeral == true { try removeMachine(name) }
     }
 
@@ -496,7 +514,7 @@ extension Manager {
 extension Manager {
     private func storageReport(_ request: Request) throws -> Response {
         if request.command == .diskUsage {
-            let items = try [machines, templates, snapshots, images].map {
+            let items = try [machines, templates, snapshots, images, volumes].map {
                 try LibraryStorage.measure(URL(fileURLWithPath: $0.path, isDirectory: true))
             }
             return Response(message: "Shared APFS blocks can be counted more than once. Allocated size is not reclaimable space.",
@@ -546,7 +564,7 @@ extension Manager {
         }
         let target = selected?.url ?? home
         if request.dryRun == true { return Response(message: "Would use \(target.path).") }
-        for name in ["images","machines","templates","snapshots"] {
+        for name in ["images","machines","templates","snapshots","volumes"] {
             try fm.createDirectory(at: target.appendingPathComponent(name), withIntermediateDirectories: true,
                                    attributes: [.posixPermissions: 0o700])
         }
@@ -554,5 +572,64 @@ extension Manager {
         else if location != nil { try fm.removeItem(at: marker) }
         location = selected
         return Response(message: "Storage set to \(target.path).")
+    }
+}
+
+extension Manager {
+    private func installationDirectory(_ path: String) throws -> URL {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        guard operatorID == geteuid(), path == resolved, path != "/",
+              attributes[.type] as? FileAttributeType == .typeDirectory,
+              (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == operatorID,
+              ![root,home].contains(where: {
+                  let base = $0.resolvingSymlinksInPath().path
+                  return path == base || path.hasPrefix(base + "/") || base.hasPrefix(path + "/")
+              }) else {
+            throw Failure("Share a dedicated operator-owned directory outside the library. Service and operator must match.")
+        }
+        return url
+    }
+
+    private func holder(_ name: String) -> String? {
+        attached.first { $0.value.contains(name) }?.key
+    }
+
+    private func availableVolume(_ name: String) throws -> URL {
+        guard Self.validName(name) else { throw Failure("Invalid volume name.") }
+        if let owner = holder(name) { throw Failure("Volume is attached to \(owner).") }
+        let url = volumes.appendingPathComponent(name + ".asif")
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else { throw Failure("Invalid data volume.") }
+        return url
+    }
+
+    private func volume(_ request: Request) throws -> Response {
+        let fm = FileManager.default
+        if request.command == .volumeList {
+            let files = try fm.contentsOfDirectory(at: volumes, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+            let rows = try files.filter { $0.pathExtension == "asif" }.sorted { $0.path < $1.path }.map { url in
+                var row = try Disks.details(url)
+                row.machine = holder(url.deletingPathExtension().lastPathComponent)
+                return row
+            }
+            return Response(disks: rows)
+        }
+        let name = request.name
+        guard Self.validName(name) else { throw Failure("Invalid volume name.") }
+        if request.command == .volumeRemove {
+            guard request.force else { throw Failure("Confirm removal with --yes.") }
+            try discard(availableVolume(name))
+            return Response(message: "Removed volume \(name).")
+        }
+        guard let bytes = request.disk, bytes >= gib, bytes.isMultiple(of: gib) else {
+            throw Failure("Supply a volume size in whole GiB.")
+        }
+        let stage = volumes.appendingPathComponent(".new-\(UUID()).asif")
+        defer { try? fm.removeItem(at: stage) }
+        try Disks.create(stage, size: bytes)
+        try fm.moveItem(at: stage, to: volumes.appendingPathComponent(name + ".asif"))
+        return Response(message: "Created unformatted volume \(name).")
     }
 }

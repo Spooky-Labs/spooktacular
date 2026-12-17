@@ -106,7 +106,7 @@
         "INFOPLIST_KEY_LSBackgroundOnly": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.3.0",
+        "MARKETING_VERSION": "0.4.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",

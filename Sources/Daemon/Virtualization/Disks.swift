@@ -57,3 +57,26 @@ enum Disks {
         return try VZDiskImageStorageDeviceAttachment(diskImage: image)
     }
 }
+
+extension Disks {
+    /// Creates a new empty ASIF without replacing an existing file.
+    static func create(_ url: URL, size: UInt64) throws {
+        guard size > 0, size.isMultiple(of: 512), let bytes = Int(exactly: size),
+              !FileManager.default.fileExists(atPath: url.path) else { throw Failure("Invalid disk capacity or file exists.") }
+        _ = try DiskImage(creating: .asif(url: url, blockCount: bytes / 512, blockSize: .bytes512))
+    }
+
+    /// Describes a disk by content so legacy RAW files remain usable.
+    static func details(_ url: URL) throws -> DiskDetails {
+        let disk = try DiskImage(opening: .open(url: url, mode: .readOnly))
+        return DiskDetails(name: url.lastPathComponent, format: disk.format == .asif ? "asif" : "raw",
+                           capacity: disk.size, allocated: try LibraryStorage.measure(url).allocatedBytes,
+                           uuid: disk.layerUUID, parent: disk.parentUUID)
+    }
+
+    /// Verifies parent UUIDs by rebuilding the chain before reporting individual layers.
+    static func inspect(_ directory: URL, count: Int) throws -> [DiskDetails] {
+        _ = try stack(directory, count: count, frozen: true)
+        return try ([directory.appendingPathComponent("disk.img")] + (0..<count).map { layer(directory, $0) }).map(details)
+    }
+}

@@ -6,7 +6,7 @@ Follow a machine from a validated request to the final runtime callback in <doc:
 
 ### Load and operate the library
 
-- ``init(root:makeGuest:fetchImage:routes:maintenance:)``
+- ``init(root:operatorID:makeGuest:fetchImage:routes:maintenance:)``
 - ``validName(_:)``
 - ``handle(_:image:)``
 

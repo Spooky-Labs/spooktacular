@@ -27,6 +27,174 @@ OPTIONS:
   -h, --help              Show help information.
 ```
 
+## spook environment build
+
+```text
+OVERVIEW: Resolve local inheritance into a portable environment.
+
+USAGE: spook environment build <file> --output <output>
+
+ARGUMENTS:
+  <file>                  Recipe or self-contained environment file.
+
+OPTIONS:
+  --output <output>       Destination file.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook environment inspect
+
+```text
+OVERVIEW: Show the resolved guest setup steps without running them.
+
+USAGE: spook environment inspect <file>
+
+ARGUMENTS:
+  <file>                  Recipe or self-contained environment file.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook environment apply
+
+```text
+OVERVIEW: Install an environment on an existing running guest over SSH.
+
+USAGE: spook environment apply <name> <file>
+
+ARGUMENTS:
+  <name>                  Running VM name.
+  <file>                  Recipe or self-contained environment file.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook environment push
+
+```text
+OVERVIEW: Publish an environment with ORAS and sign it with Cosign.
+
+USAGE: spook environment push <file> <reference>
+
+ARGUMENTS:
+  <file>                  Recipe or self-contained environment file.
+  <reference>             OCI registry reference.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook environment pull
+
+```text
+OVERVIEW: Verify and download a signed environment.
+
+USAGE: spook environment pull <reference> --output <output> [--identity <identity>]
+
+ARGUMENTS:
+  <reference>             OCI registry reference.
+
+OPTIONS:
+  --output <output>       Destination file.
+  --identity <identity>   Expected GitHub Actions signing workflow URL for other publishers.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook environment run
+
+```text
+OVERVIEW: Create a VM and install a local recipe or signed registry environment.
+
+USAGE: spook environment run [<options>] <environment> --name <name>
+
+ARGUMENTS:
+  <environment>           Local file or oci://registry/repository:tag.
+
+OPTIONS:
+  --name <name>           New VM name.
+  --host-key <host-key>   Linux guest SSH host public key file.
+  --ssh-key <ssh-key>     First-boot SSH public key for macOS.
+  --password-stdin        Supply macOS password on stdin.
+  --image <image>         Installed ARM64 EFI Linux disk.
+  --ipsw <ipsw>           Local macOS restore image.
+  --user <user>           Guest user.
+  --cpus <cpus>           Number of CPUs.
+  --memory <memory>       Guest memory.
+  --disk <disk>           macOS boot disk capacity.
+  --ephemeral             Delete the VM on stop.
+  --volume <volume>       Attach a named data disk for this boot.
+  --share <share>         Read-only installation directory.
+  --identity <identity>   Expected GitHub Actions signing workflow URL for other publishers.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook volume create
+
+```text
+OVERVIEW: Create an unformatted ASIF disk.
+
+USAGE: spook volume create <name> --size <size>
+
+ARGUMENTS:
+  <name>                  Volume name.
+
+OPTIONS:
+  --size <size>           Virtual capacity in whole GiB, e.g. 16G.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook volume list
+
+```text
+OVERVIEW: Show persistent data volumes.
+
+USAGE: spook volume list
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook volume rm
+
+```text
+OVERVIEW: Delete an unused data volume.
+
+USAGE: spook volume rm <name> [--yes]
+
+ARGUMENTS:
+  <name>                  Volume name.
+
+OPTIONS:
+  --yes                   Confirm deletion.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook disk inspect
+
+```text
+OVERVIEW: Validate and list the boot chain of a stopped VM.
+
+USAGE: spook disk inspect <name>
+
+ARGUMENTS:
+  <name>                  Stopped VM name.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
 ## spook doctor
 
 ```text
@@ -333,13 +501,15 @@ OPTIONS:
 ```text
 OVERVIEW: Start a stopped machine.
 
-USAGE: spook run <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--password-stdin]
+USAGE: spook run <name> [--wait] [--volume <volume> ...] [--share <share>] [--setup <setup>] [--timeout <timeout>] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
   --wait                  Wait for an SSH greeting. Login requires separate credentials.
+  --volume <volume>       Attach a named data disk for this boot. Repeatable.
+  --share <share>         Share a host directory read-only for this boot.
   --setup <setup>         Run a local script in the guest.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --password-stdin        Read passwords from a pipe.

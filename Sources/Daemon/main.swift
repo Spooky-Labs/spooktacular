@@ -8,7 +8,7 @@ guard geteuid() != 0, CommandLine.arguments.count == 3, CommandLine.arguments[1]
 umask(0o077)
 let storageRoot = URL(fileURLWithPath: "/Library/Application Support/Spooktacular", isDirectory: true)
 let service = try MainActor.assumeIsolated {
-    let manager = try Manager(root: storageRoot, maintenance: {
+    let manager = try Manager(root: storageRoot, operatorID: owner, maintenance: {
         FileManager.default.fileExists(atPath: "/private/var/run/com.spooktacular.app.maintenance")
     })
     return Service(manager: manager, owner: owner)

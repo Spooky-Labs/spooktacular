@@ -24,6 +24,7 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 
 - <doc:GettingStarted>
 - <doc:Commands>
+- <doc:Environments>
 - <doc:GuestAccess>
 - <doc:Lifecycle>
 - <doc:Storage>

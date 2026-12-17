@@ -152,6 +152,9 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("disk inspect dev", "diskInspect"), ("run dev --volume cache", "runAttached"),
+        ("volume create cache --size 2G", "volumeCreate"), ("volume list", "volumeList"),
+        ("volume rm cache --yes", "volumeRemove"),
         ("info", "info"), ("service status", "info"), ("image pull", "image"),
         ("create dev", "create"), ("run dev", "run"), ("inspect dev", "inspect"),
         ("pause dev", "pause"), ("resume dev", "resume"), ("ps", "ps"),

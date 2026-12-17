@@ -6,6 +6,12 @@ extension CLI {
     func manageStorage(_ action: any ParsableCommand) throws {
         var request: Request
         switch action {
+        case let a as Spook.VolumeCreate:
+            request = Request(command: .volumeCreate, name: a.name, disk: try Settings.size(a.size))
+            if dryRun { return try result("Would create volume \(a.name).") }
+        case is Spook.VolumeList: request = Request(command: .volumeList)
+        case let a as Spook.VolumeRemove: request = Request(command: .volumeRemove, name: a.name, force: a.yes)
+        case let a as Spook.DiskInspect: request = Request(command: .diskInspect, name: a.name)
         case is Spook.TemplateList: request = Request(command: .templateList)
         case let a as Spook.TemplateCreate: request = Request(command: .templateCreate, name: a.from, source: a.template)
         case let a as Spook.TemplateRemove: request = Request(command: .templateRemove, name: a.template, force: a.yes)
@@ -19,14 +25,20 @@ extension CLI {
         case let a as Spook.Prune: request = Request(command: .prune, force: a.yes, dryRun: dryRun || !a.yes)
         default: throw Failure("Specify a subcommand. See spook --help.", code: 2)
         }
-        if [.templateRemove, .snapshotRemove, .snapshotRestore, .imageRemove].contains(request.command) {
+        if [.volumeRemove, .templateRemove, .snapshotRemove, .snapshotRestore, .imageRemove].contains(request.command) {
             if dryRun { return try result("Would perform \(request.command.rawValue) on \(request.name) \(request.source ?? "")") }
             guard request.force else { throw Failure("Confirm destructive operation with --yes.", code: 2) }
         } else if dryRun && [.templateCreate, .snapshotCreate].contains(request.command) {
             return try result("Would capture \(request.name) as \(request.source ?? "").")
         }
         let response = try send(request)
-        if let items = response.files {
+        if let disks = response.disks {
+            if asJSON { return try json(disks) }
+            let rows = disks.map { disk in
+                [disk.name, disk.format, formatSize(UInt64(disk.capacity)), formatSize(disk.allocated), disk.machine ?? "-"]
+            }
+            table([["FILE","FORMAT","CAPACITY","ALLOCATED","VM"]] + rows)
+        } else if let items = response.files {
             if asJSON { try json(response); return }
             output(response.message)
             table([["NAME","LOGICAL","ALLOCATED"]] + items.map {

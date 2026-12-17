@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "name": "gitlab-runner",
+  "os": "macos",
+  "install": [
+    "umask 077\nwork=$(mktemp -d)\ntrap 'rm -rf \"$work\"' EXIT\ncd \"$work\"\ncurl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 'https://gitlab-runner-downloads.s3.amazonaws.com/v19.7.0/binaries/gitlab-runner-darwin-arm64' -o package\nprintf '%s  package\\n' '805456f26b95b4ea936ded84688e56abafe882ab25acdaedf7ca7d8b3042c521' | shasum -a 256 -c -\nmkdir -p \"$HOME/bin\"\ntest ! -e \"$HOME/bin/gitlab-runner\"\ninstall -m 755 package \"$HOME/bin/gitlab-runner\""
+  ],
+  "check": [
+    "\"$HOME/bin/gitlab-runner\" --version"
+  ],
+  "from": "macos-arm64.json"
+}

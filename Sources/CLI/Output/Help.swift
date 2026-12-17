@@ -82,6 +82,7 @@ extension CLI {
             colors.mode = asJSON ? .never : options.color
             if quiet && verbose { throw Failure("Choose either --quiet or --verbose.", code: 2) }
             if local.isEmpty { showHelp(); return nil }
+            if local.count > 1, local[0] == "run", local[1].hasPrefix("oci://") { local.insert("environment", at: 0) }
             let front = local.prefix { $0 != "--" }
             if front.first == "version" || front.first == "--version" {
                 guard local.count == 1 else { throw Failure("Use spook --version.", code: 2) }
@@ -111,7 +112,7 @@ extension CLI {
             } else if ["-h","--help"].contains(local[0]) { showHelp(); return nil }
             if local == ["--version"] { output("spook \(spookVersion) · Spooky Labs"); return nil }
             let action = try Spook.parseAsRoot(local)
-            if dryRun && !["create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
+            if dryRun && !["environment","volume","create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
                 throw Failure("This command does not support --dry-run.", code: 2)
             }
             return action

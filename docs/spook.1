@@ -133,6 +133,65 @@ Supply
 to delete only the listed older restore images.
 VMs, templates and snapshots are preserved.
 .El
+.Ss Data disks and environments
+.Bl -tag -width Ds
+.It Cm disk inspect Ar name
+Validate a stopped VM's boot chain and show capacity and allocation.
+Use
+.Fl -json
+for layer and parent UUIDs where available.
+New macOS disks use ASIF.
+Existing RAW disks remain readable.
+.It Cm volume create Ar name Fl -size Ar size
+Allocate an unformatted independent ASIF data disk, for example 16G.
+Format and mount it inside the guest before use.
+.It Cm volume list
+Report the capacity, allocation and current holder of each data disk.
+.It Cm volume rm Ar name Fl -yes
+Permanently remove a detached volume.
+VM deletion and snapshot restore leave independent volumes alone.
+.It Cm environment build Ar file Fl -output Ar destination
+Resolve local JSON inheritance and write a self-contained recipe to a new file.
+Use schema 1, name, os (macos or linux), and nonempty install and check arrays of shell fragments.
+An optional from field names a parent file relative to the recipe.
+Use at most eight files and 1 MiB of resolved JSON.
+.It Cm environment inspect Ar file
+Show the resolved steps as JSON without executing them.
+.It Cm environment apply Ar name Ar file
+Install a trusted recipe over SSH on a running guest.
+Each step runs in its own guest shell with error checking.
+Parent steps run first, followed by child steps and all checks.
+A failure leaves the guest available for diagnosis.
+.It Cm environment run Ar environment Fl -name Ar name Op Ar options
+Create a new VM, boot it and apply a local recipe or signed oci:// reference.
+For macOS supply
+.Fl -ssh-key Ar public-key
+and optionally
+.Fl -ipsw Ar image
+and
+.Fl -password-stdin .
+Linux requires an installed ARM64 EFI disk with public key login via
+.Fl -image Ar file
+and a verified SSH host public key via
+.Fl -host-key Ar file .
+Use
+.Fl -user Ar login
+to select the guest account.
+Use creation flags for CPU, memory, macOS disk size and ephemeral cleanup.
+The volume and share options work as for run.
+.It Cm environment pull Ar reference Fl -output Ar destination Op Fl -identity Ar workflow
+Verify a signed OCI recipe with Cosign and fetch its JSON layer with ORAS.
+Use a tag or SHA-256 manifest digest.
+The default identity is the Spooky Labs release workflow for this CLI version.
+Use an exact GitHub Actions workflow URL with its ref to trust another signer.
+Inspect the resulting file before applying it.
+Local files are trusted inputs.
+.It Cm environment push Ar file Ar reference
+Publish resolved JSON to a registry tag with ORAS and sign its manifest
+digest with Cosign.
+A failed signature can leave an unsigned tag.
+Use a GitHub Actions workflow with OIDC for compatible keyless signing.
+.El
 .Ss Creating a VM
 .Bl -tag -width Ds
 .It Cm create Ar name Oo Fl -os Cm macos Oc Op Fl -ipsw Ar file
@@ -210,6 +269,18 @@ An abnormal exit may require manual cleanup.
 .Bl -tag -width Ds
 .It Cm run Ar name Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
 Start a stopped VM.
+Repeat
+.Fl -volume Ar name
+to attach independent disks exclusively for this boot.
+Use
+.Fl -share Ar directory
+for a read-only VirtioFS installation directory owned by the operator.
+The operator and daemon must use the same account.
+The macOS guest automounts the share.
+Linux uses the tag spook.
+Attachments are not saved across restarts.
+For a signed recipe, run with an oci:// reference as the first argument
+and the same options as environment run.
 By default the command returns after startup, before SSH may be ready.
 A new macOS guest prompts for a password and confirmation.
 Use
@@ -501,7 +572,7 @@ Background VM service.
 .It Pa /Library/LaunchDaemons/com.spooktacular.app.daemon.plist
 System launchd job for the unprivileged service account.
 .It Pa "/Library/Application Support/Spooktacular/"
-Service storage for machines, images, templates and snapshots.
+Service storage for machines, images, templates, volumes and snapshots.
 .It Pa ~/.config/spook/config.json
 Per-user defaults and named profiles.
 .It Pa ~/.ssh/known_hosts

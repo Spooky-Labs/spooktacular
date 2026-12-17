@@ -10,7 +10,7 @@ struct Spook: AsyncParsableCommand {
         discussion: "Start with spook create dev, then spook run dev --wait. See man spook for examples.",
         version: "spook \(spookVersion) · Spooky Labs",
         subcommands: [
-            Info.self, Doctor.self, Service.self, Image.self, Network.self,
+            Info.self, Environment.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
             Template.self, Snapshot.self, Account.self, Config.self, System.self,
             Create.self, Run.self, Restart.self, Wait.self, Provision.self,
             Ps.self, Top.self, Stats.self, Inspect.self, Ip.self,
@@ -166,6 +166,10 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
         /// Wait for an SSH greeting. Login requires separate credentials.
         @Flag(help: "Wait for an SSH greeting. Login requires separate credentials.") var wait = false
+        /// Persistent data volumes attached for this boot.
+        @Option(help: "Attach a named data disk for this boot. Repeatable.") var volume: [String] = []
+        /// Read-only installation directory.
+        @Option(help: "Share a host directory read-only for this boot.", completion: .directory) var share: String?
         /// Run a local script in the guest.
         @Option(help: "Run a local script in the guest.", completion: .file()) var setup: String?
         /// Timeout in seconds, 1–86400.
@@ -549,4 +553,145 @@ extension Spook {
         /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }
+}
+
+extension Spook {
+    /// Manage independent ASIF disks.
+    struct Volume: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "volume", abstract: "Manage independent ASIF disks.", subcommands: [VolumeCreate.self, VolumeList.self, VolumeRemove.self])
+    }
+
+    /// Create an unformatted ASIF disk.
+    struct VolumeCreate: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "create", abstract: "Create an unformatted ASIF disk.")
+        /// Volume name.
+        @Argument(help: "Volume name.") var name: String
+        /// Virtual capacity in whole GiB, e.g. 16G.
+        @Option(help: "Virtual capacity in whole GiB, e.g. 16G.") var size: String
+    }
+
+    /// Show persistent data volumes.
+    struct VolumeList: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "list", abstract: "Show persistent data volumes.")
+    }
+
+    /// Delete an unused data volume.
+    struct VolumeRemove: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "rm", abstract: "Delete an unused data volume.")
+        /// Volume name.
+        @Argument(help: "Volume name.") var name: String
+        /// Confirm deletion.
+        @Flag(help: "Confirm deletion.") var yes: Bool = false
+    }
+
+    /// Inspect guest disk layers.
+    struct Disk: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "disk", abstract: "Inspect guest disk layers.", subcommands: [DiskInspect.self])
+    }
+
+    /// Validate and list the boot chain of a stopped VM.
+    struct DiskInspect: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "inspect", abstract: "Validate and list the boot chain of a stopped VM.")
+        /// Stopped VM name.
+        @Argument(help: "Stopped VM name.") var name: String
+    }
+
+    /// Build, inspect and apply signed guest setup recipes.
+    struct Environment: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "environment", abstract: "Build, inspect and apply signed guest setup recipes.", subcommands: [EnvBuild.self, EnvInspect.self, EnvApply.self, EnvPush.self, EnvPull.self, EnvRun.self])
+    }
+
+    /// Resolve local inheritance into a portable environment.
+    struct EnvBuild: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "build", abstract: "Resolve local inheritance into a portable environment.")
+        /// Recipe or self-contained environment file.
+        @Argument(help: "Recipe or self-contained environment file.") var file: String
+        /// Destination file.
+        @Option(help: "Destination file.") var output: String
+    }
+
+    /// Show the resolved guest setup steps without running them.
+    struct EnvInspect: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "inspect", abstract: "Show the resolved guest setup steps without running them.")
+        /// Recipe or self-contained environment file.
+        @Argument(help: "Recipe or self-contained environment file.") var file: String
+    }
+
+    /// Install an environment on an existing running guest over SSH.
+    struct EnvApply: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "apply", abstract: "Install an environment on an existing running guest over SSH.")
+        /// Running VM name.
+        @Argument(help: "Running VM name.") var name: String
+        /// Recipe or self-contained environment file.
+        @Argument(help: "Recipe or self-contained environment file.") var file: String
+    }
+
+    /// Publish an environment with ORAS and sign it with Cosign.
+    struct EnvPush: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "push", abstract: "Publish an environment with ORAS and sign it with Cosign.")
+        /// Recipe or self-contained environment file.
+        @Argument(help: "Recipe or self-contained environment file.") var file: String
+        /// OCI registry reference.
+        @Argument(help: "OCI registry reference.") var reference: String
+    }
+
+    /// Verify and download a signed environment.
+    struct EnvPull: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "pull", abstract: "Verify and download a signed environment.")
+        /// OCI registry reference.
+        @Argument(help: "OCI registry reference.") var reference: String
+        /// Destination file.
+        @Option(help: "Destination file.") var output: String
+        /// Expected GitHub Actions signing workflow URL for other publishers.
+        @Option(help: "Expected GitHub Actions signing workflow URL for other publishers.") var identity: String?
+    }
+
+    /// Create a VM and install a local recipe or signed registry environment.
+    struct EnvRun: ParsableCommand {
+        /// Parser configuration.
+        static let configuration = CommandConfiguration(commandName: "run", abstract: "Create a VM and install a local recipe or signed registry environment.")
+        /// Local file or oci://registry/repository:tag.
+        @Argument(help: "Local file or oci://registry/repository:tag.") var environment: String
+        /// New VM name.
+        @Option(help: "New VM name.") var name: String
+        /// Independently verified SSH host public key for the Linux disk.
+        @Option(help: "Linux guest SSH host public key file.") var hostKey: String?
+        /// First-boot SSH public key for macOS.
+        @Option(help: "First-boot SSH public key for macOS.") var sshKey: String?
+        /// Supply macOS password on stdin.
+        @Flag(help: "Supply macOS password on stdin.") var passwordStdin: Bool = false
+        /// Installed ARM64 EFI Linux disk.
+        @Option(help: "Installed ARM64 EFI Linux disk.") var image: String?
+        /// Local macOS restore image.
+        @Option(help: "Local macOS restore image.") var ipsw: String?
+        /// Guest user.
+        @Option(help: "Guest user.") var user: String?
+        /// Number of CPUs.
+        @Option(help: "Number of CPUs.") var cpus: Int?
+        /// Guest memory.
+        @Option(help: "Guest memory.") var memory: String?
+        /// macOS boot disk capacity.
+        @Option(help: "macOS boot disk capacity.") var disk: String?
+        /// Delete the VM on stop.
+        @Flag(help: "Delete the VM on stop.") var ephemeral: Bool = false
+        /// Attach a named data disk for this boot.
+        @Option(help: "Attach a named data disk for this boot.") var volume: [String] = []
+        /// Read-only installation directory.
+        @Option(help: "Read-only installation directory.") var share: String?
+        /// Expected GitHub Actions signing workflow URL for other publishers.
+        @Option(help: "Expected GitHub Actions signing workflow URL for other publishers.") var identity: String?
+    }
+
 }

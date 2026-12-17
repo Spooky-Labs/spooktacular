@@ -17,7 +17,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 
 - ``create(_:)``
 - ``install(_:image:)``
-- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:)``
+- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:)``
 - ``controlMachine(_:_:force:viaSSH:)``
 - ``shutdown(_:force:viaSSH:timeout:)``
 - ``manageStorage(_:)``

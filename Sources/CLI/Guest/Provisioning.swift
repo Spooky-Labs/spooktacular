@@ -101,9 +101,21 @@ struct GuestShell {
     // host CLI's password stream. Require key-based login and a known server.
     /// Streams the local setup script to the guest's shell with error checking and strict host key verification.
     func runSetup(_ file: FileHandle, on machine: Machine) throws {
+        try runSetup(file, on: machine, pinned: nil)
+    }
+
+    /// Pins a preinstalled Linux host key for this session only, without editing known_hosts.
+    func runSetup(_ file: FileHandle, on machine: Machine, pinned: String?) throws {
+        let hosts = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        var options = [String]()
+        if let pinned {
+            try Data("\(machine.hostAlias) \(pinned)\n".utf8).write(to: hosts, options: .withoutOverwriting)
+            options = ["-F","/dev/null","-o","GlobalKnownHostsFile=/dev/null","-o","UserKnownHostsFile=\(hosts.path)"]
+        }
+        defer { if pinned != nil { try? FileManager.default.removeItem(at: hosts) } }
         let ssh = Process()
         ssh.executableURL = executable
-        ssh.arguments = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        ssh.arguments = options + ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                          "-o", "HostKeyAlias=\(machine.hostAlias)", "\(machine.user)@\(machine.ip)", "/bin/sh", "-se"]
         ssh.standardInput = file
         ssh.standardOutput = FileHandle.standardError

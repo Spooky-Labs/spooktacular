@@ -14,6 +14,7 @@
 [Install](#install) · [Run your first VM](#quick-start) · [Try the browser demo](https://spooky-labs.github.io/spooktacular/#demo) · [Commands](#commands) · [Get help](#support) · [Contribute](#contribute)
 
 - Run **up to two macOS guests** at once, each with a reserved IP address and its own NAT subnet. Linux guests can run alongside them.
+- Install [guest environments](Environments/README.md) for GitHub Actions, GitLab Runner or OpenClaw. Attach independent ASIF data disks and share read-only installers.
 - Automate first boot with a guest account, SSH keys and a setup script.
 - Create disposable VMs from a template or roll a stopped VM back to a snapshot.
 
@@ -251,6 +252,8 @@ Use `spook create --interactive` for guided setup or save defaults with `spook c
 See the [command reference](docs/commands.md) and [manual](docs/spook.1) for file transfers, batch execution, storage, shell completion and exit codes.
 
 ## 📋 Changelog
+
+[v0.4.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.0) adds composable guest recipes, OCI signing and verification, ASIF boot disks, volume management and read-only directory sharing.
 
 [v0.3.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.3.0) adds live monitoring, SSH key provisioning for existing guests, shell completions and [DocC guides](Documentation/README.md).
 

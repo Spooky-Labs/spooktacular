@@ -12,10 +12,12 @@ extension CLI {
     ///   - restart: Whether to shut down an active VM first.
     ///   - force: Whether the operator explicitly requested an immediate power-off.
     ///   - viaSSH: Whether to request a shutdown inside macOS using SSH.
+    ///   - volumes: Exclusive independent disks for this boot only.
+    ///   - share: A directory to expose read-only over VirtioFS.
     /// - Throws: A setup, validation, or lifecycle error. A later SSH failure can leave the VM running.
     func startMachine(_ name: String, wait requested: Bool, setupPath: String?, seconds: Int?,
                       piped passwordFromInput: Bool = false, restart: Bool = false,
-                      force: Bool = false, viaSSH: Bool = false) throws {
+                      force: Bool = false, viaSSH: Bool = false, volumes: [String] = [], share: String? = nil) throws {
         guard !(force && viaSSH) else { throw Failure("Choose --ssh or --force.") }
         let timeout = try settings.timeout(seconds)
         let setup = try setupPath.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
@@ -31,7 +33,9 @@ extension CLI {
             guard status.machine.ephemeral != true else { throw Failure("Restart would delete this ephemeral VM.") }
             try shutdown(name, force: force, viaSSH: viaSSH)
         }
-        var request = Request(command: .run, name: name)
+        var request = Request(command: volumes.isEmpty && share == nil ? .run : .runAttached, name: name)
+        request.volumes = volumes.isEmpty ? nil : volumes
+        request.share = share.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path }
         if status.machine.firstBoot {
             guard !noInput || passwordFromInput else { throw Failure("Supply --password-stdin on first boot.") }
             let secret = try readPassword(passwordFromInput)

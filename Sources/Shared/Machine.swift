@@ -80,3 +80,21 @@ struct Status: Codable {
     /// The time the current boot completed on the host.
     var startedAt: Date?
 }
+
+/// One file in a validated boot chain or an independent data disk.
+struct DiskDetails: Codable {
+    /// Library filename, without the host path.
+    let name: String
+    /// DiskImageKit's detected base or overlay format.
+    let format: String
+    /// Capacity in bytes visible to the guest.
+    let capacity: Int
+    /// Blocks allocated on the host in bytes, potentially shared by APFS clones.
+    let allocated: UInt64
+    /// ASIF identity when available.
+    let uuid: UUID?
+    /// Identifier of the expected underlying ASIF layer.
+    let parent: UUID?
+    /// Name of the machine currently holding this volume.
+    var machine: String?
+}
