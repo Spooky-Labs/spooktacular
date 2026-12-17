@@ -33,17 +33,22 @@ The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) ex
 
 ## Verify a download
 
-For CI builds starting with v0.4.4, download the artifact and its matching `.sigstore.json` bundle from the same [release](https://github.com/Spooky-Labs/spooktacular/releases). Run the following with a current GitHub CLI, substituting the version and filename you downloaded. The same bundle covers the ZIP, the installer when provided, and the three recipe files.
+CI builds include a provenance bundle starting with [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4). For another [release](https://github.com/Spooky-Labs/spooktacular/releases), change the version in both filenames and the example.
+
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.4.4.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
 version=0.4.4
-commit=$(gh api "repos/Spooky-Labs/spooktacular/commits/v$version" --jq .sha) || exit 1
+commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
+  "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
   --bundle "Spooktacular-$version.sigstore.json" \
   --repo Spooky-Labs/spooktacular \
   --signer-workflow Spooky-Labs/spooktacular/.github/workflows/release.yml \
-  --source-ref "refs/tags/v$version" --source-digest "$commit"
+  --source-ref "refs/tags/v$version" --source-digest "${commit:?Missing tag commit}"
 ```
+
+The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
 If verification fails, stop and report the discrepancy privately. A locally staged build is labeled in the release notes and has no CI build attestation. Check the [installer signature and checksum](docs/homebrew.md#install-the-package-directly) before installation. GitHub release immutability applies to releases published after v0.4.4.
 

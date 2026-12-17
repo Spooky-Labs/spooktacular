@@ -1,4 +1,4 @@
-.Dd December 16, 2026
+.Dd December 17, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -161,6 +161,11 @@ An optional from field names a parent file relative to the recipe.
 Use at most eight files and 1 MiB of resolved JSON.
 .It Cm environment inspect Ar file
 Show the resolved steps as JSON without executing them.
+For invalid recipes, diagnostics identify the field or step when possible.
+Array indices start at zero, so
+.Li install[1]
+means the second installation command.
+Keep editor schema settings outside the recipe.
 .It Cm environment apply Ar name Ar file
 Install a trusted recipe over SSH on a running guest.
 Each step runs in its own guest shell with error checking.

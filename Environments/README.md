@@ -63,6 +63,8 @@ Place this file beside the [macOS parent](macos-arm64.json) as `tool.json`.
 }
 ```
 
+Run `spook environment inspect tool.json` to check a recipe without executing commands. In development builds, an error such as `Invalid environment field "install[1]"` identifies the second command. For an unknown field, check its spelling against the schema. Configure `$schema` in the editor settings outside the recipe.
+
 Run `spook environment build tool.json --output portable.json`. Parent files are relative to the child. The CLI resolves up to eight files and writes one self-contained JSON document of up to 1 MiB. All installation steps run parent first, followed by the checks in the same order. Each step uses a separate guest shell with `set -eu`. Keep commands that share shell variables in the same step.
 
 ## Signed OCI artifacts

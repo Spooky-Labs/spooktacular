@@ -18,18 +18,60 @@ struct Environment: Codable {
 
     /// Rejects unknown fields, oversized documents and unresolved remote inheritance.
     static func decode(_ data: Data, local: Bool = false) throws -> Self {
-        guard data.count <= 1_048_576,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              Set(json.keys).isSubset(of: ["schema","name","os","from","install","check"]) else {
-            throw Failure("Invalid environment fields or file over 1 MiB.")
+        guard data.count <= 1_048_576 else { throw Failure("Environment file exceeds 1 MiB.") }
+        guard let document = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) else {
+            throw Failure("Malformed environment JSON. Check the JSON syntax.")
         }
-        let value = try JSONDecoder().decode(Self.self, from: data)
-        guard value.schema == 1, validIdentifier(value.name), local || value.from == nil,
-              !value.install.isEmpty, !value.check.isEmpty,
-              (value.install + value.check).allSatisfy({ !$0.contains("\0") && !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
-            throw Failure("Expected a version 1 environment with a valid name, installation and check steps.")
+        guard let fields = document as? [String: Any] else {
+            throw Failure("Expected a JSON object for the environment.")
+        }
+        if let key = fields.keys.filter({ CodingKeys(stringValue: $0) == nil }).min() {
+            // Recipe keys can come from an untrusted registry. Keep terminal output bounded and escaped.
+            let label = key.unicodeScalars.prefix(64).map { $0.escaped(asASCII: true) }.joined()
+            let suffix = key.unicodeScalars.count > 64 ? "…" : ""
+            throw Failure("Unknown environment field \"\(label)\(suffix)\". Use schema, name, os, from, install or check.")
+        }
+        let value: Self
+        do {
+            value = try JSONDecoder().decode(Self.self, from: data)
+        } catch DecodingError.keyNotFound(let key, _) {
+            throw Failure("Missing required environment field \"\(key.stringValue)\".")
+        } catch DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context),
+                DecodingError.dataCorrupted(let context) {
+            guard let field = context.codingPath.first?.stringValue else {
+                throw Failure("Malformed environment JSON. Check the JSON syntax.")
+            }
+            throw invalid(field, index: context.codingPath.last?.intValue)
+        }
+        guard value.schema == 1 else { throw invalid("schema") }
+        guard validIdentifier(value.name) else { throw invalid("name") }
+        guard local || value.from == nil else {
+            throw Failure("Portable environments cannot include a parent in \"from\". Run spook environment build first.")
+        }
+        for (field, steps) in [("install", value.install), ("check", value.check)] {
+            guard !steps.isEmpty else { throw invalid(field) }
+            for (index, step) in steps.enumerated() {
+                guard !step.contains("\0"), !step.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw invalid(field, index: index)
+                }
+            }
         }
         return value
+    }
+
+    /// Describes the expected value without printing recipe commands or decoder internals.
+    private static func invalid(_ field: String, index: Int? = nil) -> Failure {
+        let expected: String
+        switch field {
+        case "schema": expected = "the integer 1"
+        case "name": expected = "1–63 lowercase ASCII letters, digits, underscores or hyphens, starting with a letter"
+        case "os": expected = "\"macos\" or \"linux\""
+        case "from": expected = "a parent path string or null"
+        default:
+            expected = index == nil ? "a nonempty array of shell commands" : "a nonblank command string without NUL"
+        }
+        let path = field + (index.map { "[\($0)]" } ?? "")
+        return Failure("Invalid environment field \"\(path)\". Expected \(expected).")
     }
 
     /// Resolves up to eight local documents, rejecting cycles and mixed guest operating systems.
@@ -59,7 +101,8 @@ struct Environment: Codable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(self)
-        guard data.count <= 1_048_576, from == nil else { throw Failure("Resolve parents and keep the result under 1 MiB.") }
+        guard from == nil else { throw Failure("Resolve the environment field \"from\" before publishing.") }
+        guard data.count <= 1_048_576 else { throw Failure("Resolved environment exceeds 1 MiB.") }
         return data
     }
 

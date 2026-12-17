@@ -1,6 +1,6 @@
 # Concurrent guest operations
 
-**v0.4.3 enables Swift 6 and corrects the MTU diagnostic.** The CLI and daemon retain OpenSSH and the existing XPC authorization checks. The remaining work starts with independent, read-only guest probes. All new flags below are proposals.
+Start with a single read-only path, `spook stats --guest`. Suspend during the inventory request, then collect up to two independent SSH readings at a time. Keep the current OpenSSH client, the XPC wire format and the daemon's isolation. All flags and runtime changes below are proposals. The v0.4.4 EC2 Mac results are the sequential baseline.
 
 ## What users should notice
 
@@ -16,24 +16,32 @@ These priorities and limits are Spooktacular design choices. The links below ide
 
 ## Implementation order
 
-### 1. Swift 6 baseline in v0.4.3
+### 1. Keep the Swift 6 isolation boundaries
 
-The v0.4.2 Xcode targets and SwiftPM package select Swift 5 language mode. In a local Xcode 27.3 and Swift 6.4.4 check, both unsigned targets built and all 72 Swift Testing tests passed with complete concurrency checking. The compiler flagged the service crossing the main actor in [daemon startup](../Sources/Daemon/main.swift) and the captures of `self` and `reply` in [XPCService.swift](../Sources/Daemon/XPCService.swift).
+| Owner | Responsibility | Rule at suspension points |
+| --- | --- | --- |
+| [CLI invocation](../Sources/CLI/CLI.swift) | Parse options, request inventory, format one snapshot and set the exit status. | Keep mutable CLI callbacks, terminal state and credentials in the parent. Pass immutable, checked `Sendable` inputs into child tasks. |
+| [XPC service](../Sources/Daemon/XPCService.swift) | Check operator UID and client signature, then hand the request to the main actor. | Keep the signed daemon requirement on the client, protocol version check and one reply per request. |
+| [Manager](../Sources/Daemon/Manager.swift) and [VM runtime](../Sources/Daemon/Virtualization/Runtime.swift) | Own VM references on `@MainActor`. [Hardware](../Sources/Daemon/Virtualization/Hardware.swift) uses the default main queue. | Reserve names, networks, volumes and macOS slots before suspension. Other requests can run while an actor awaits. Recheck identity after suspension and unwind reservations on failure. |
+| [Remote](../Sources/CLI/Guest/Remote.swift) | Run each batch SSH command and race its deadline with Swift Subprocess and a task group. | Cancel the losing child and wait for cleanup. Leave interactive SSH in the foreground. |
 
-In a disposable copy of v0.4.2, the CLI built in Swift 6 before any source edits. The daemon failed at the service handoff. With the two annotations below and Swift 6 enabled on the two Xcode targets and SwiftPM package, both unsigned Release builds and all 72 tests passed. This trial did not exercise a signed system daemon or live VMs. The migration also replaces a deprecated `String(cString:)` initializer in [Credentials.swift](../Sources/CLI/Guest/Credentials.swift).
+Apple requires VM operations on the VM's designated queue. Keep Virtualization objects out of child tasks. Two SSH probes per invocation is a resource budget independent of the host's macOS guest limit. No additional daemon, SwiftNIO dependency or fleet scheduler is needed here.
 
-- The final service class conforms to checked `Sendable`. Its owner ID and main-actor manager references are immutable. The escaping reply closure is `@Sendable` in both the [XPC protocol](../Sources/Shared/Protocol.swift) and implementation.
-- The CLI, daemon and SwiftPM tests use Swift 6. Dependencies retain their declared language modes. A global Xcode override also forced Rainbow into Swift 6 and failed there.
-- Preserve the CLI signing requirement, operator UID check and one reply per request. Verify the anonymous XPC test listener and the signed client/service pair separately.
-- Keep the VM manager and runtime on `@MainActor`. Apple requires each VM’s operations and delegate callbacks to use its designated serial queue. Keep the existing per-machine busy checks and two-Mac admission checks across suspension points. Reserve a slot before awaiting an install or boot and release it on failure.
-
-[Apple on adopting strict concurrency](https://developer.apple.com/documentation/swift/adoptingswift6) · [Apple on choosing actor isolation](https://developer.apple.com/videos/play/wwdc2025/268/) · [Swift migration guide](https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/enabledataracesafety/) · [Virtualization queue contract](https://developer.apple.com/documentation/virtualization/vzvirtualmachine/init%28configuration%3Aqueue%3A%29)
+[Virtualization queue contract](https://developer.apple.com/documentation/virtualization/vzvirtualmachine/queue) · [Swift 6 data race safety](https://www.swift.org/migration/documentation/swift-6-concurrency-migration-guide/enabledataracesafety/) · [Swift concurrency and actor isolation](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/)
 
 ### 2. Replace blocking waits on asynchronous paths
 
-Start with [XPCClient.swift](../Sources/CLI/XPCClient.swift) and the [SSH greeting probe](../Sources/CLI/Guest/SSH.swift). Preserve the synchronous interactive terminal handoff.
+First add an async inventory request for `stats` alongside the existing synchronous transport. [XPCClient.swift](../Sources/CLI/XPCClient.swift) currently blocks on a semaphore. Keep synchronous callers working during migration. Never block a cooperative worker to wait for the new transport.
 
-- Bridge XPC replies with a checked throwing continuation and one synchronized completion path for reply, interruption, invalidation, deadline and cancellation. Resume exactly once, outside the lock. Keep the connection alive until completion. A local timeout leaves the daemon operation’s outcome unknown.
+1. Create a single-use connection with the same signing requirement and response validation. Carry the existing timeout into a monotonic deadline. Keep the connection alive until the request finishes.
+2. Bridge the proxy with `withCheckedThrowingContinuation` and wrap the operation in `withTaskCancellationHandler`. XPC delivers either a reply or a proxy error for a request with a reply handler. Cancellation, connection interruption, invalidation and the deadline can still race that callback.
+3. Use one synchronized state transition from pending to finished. Remember cancellation that wins before registration. Take the continuation once, release the lock, then cancel the timer, invalidate the connection and resume. Ignore late replies. Never replay a timed-out mutation. The daemon may have completed it.
+4. Test both callback orders, cancellation before registration and a late reply after timeout using a controlled transport. Verify one completion, one teardown and no leaked waiter. Exercise the signed client and service separately.
+
+[Apple's XPC proxy contract](https://developer.apple.com/documentation/foundation/nsxpcproxycreating/remoteobjectproxywitherrorhandler(_:)) · [Cancellation handlers and locks](https://developer.apple.com/documentation/swift/withtaskcancellationhandler(operation:oncancel:isolation:))
+
+Migrate readiness and provisioning separately once inventory cancellation works.
+
 - Evaluate Network.framework’s asynchronous `NetworkConnection` for TCP greetings. Preserve the existing fragmented-banner parser, size limits and VM identity checks. Use a `ContinuousClock` deadline and suspending sleeps for SSH retries and [shutdown polling](../Sources/CLI/Commands/Lifecycle.swift).
 - Review synchronous process waits in provisioning and the registry before calling them from concurrent tasks. Use Swift Subprocess for noninteractive operations where it preserves file descriptors, secret handling and teardown. Keep passwords out of arguments and logs. Do not use detached tasks to hide blocking waits.
 
@@ -47,6 +55,35 @@ Start with [XPCClient.swift](../Sources/CLI/XPCClient.swift) and the [SSH greeti
 2. Use a task group with an initial limit of two active probes per invocation. Start one more when a result arrives. Use `addTaskUnlessCancelled` and check cancellation before launching SSH. This limit is tunable independently of macOS guest capacity.
 3. Each child returns its original index and a reading or guest-specific error. Only the parent assembles the ordered sample and renders output. Keep the 15-second per-guest deadline. A failed probe must leave other readings intact.
 4. Finish or cancel the current sample before starting another. Drop stale dashboard results when the selection changes. Preserve every lifecycle event even when display updates are coalesced.
+
+**Scheduling example for the first implementation.** Pass the distinct indices of running guests. The closure captures an immutable snapshot and returns a reading or an unavailable result for ordinary guest failures. Check parent cancellation in the error path and propagate it. Preserve the existing sanitized message and collect stderr per guest before enabling overlapping probes. The current subprocess inherits stderr, so simply parallelizing the loop could interleave diagnostics.
+
+```swift
+func collect<Reading: Sendable>(
+    indices: [Int],
+    probe: @escaping @Sendable (Int) async throws -> Reading
+) async throws -> [Int: Reading] {
+    try await withThrowingTaskGroup(of: (Int, Reading).self) { group in
+        var results = [Int: Reading]()
+        for (position, index) in indices.enumerated() {
+            if position >= 2, let (finished, reading) = try await group.next() {
+                results[finished] = reading
+            }
+            guard group.addTaskUnlessCancelled(operation: {
+                try Task.checkCancellation()
+                return (index, try await probe(index))
+            }) else { throw CancellationError() }
+        }
+        for try await (finished, reading) in group {
+            results[finished] = reading
+        }
+        try Task.checkCancellation()
+        return results
+    }
+}
+```
+
+Render by walking the original inventory and looking up each index. Do not iterate the results dictionary for display. Use this same operation for one-shot and watch modes. Keep the existing pull-based tick loop so a slow sample cannot overlap the next one. Task cancellation is cooperative. Test local SSH teardown independently of the task group, including timeout and Ctrl-C. A deadline cannot guarantee the remote process stopped.
 
 [Apple’s bounded task group example](https://developer.apple.com/videos/play/wwdc2023/10170/) · [TaskGroup scheduling and cancellation](https://developer.apple.com/documentation/swift/taskgroup)
 
@@ -79,7 +116,7 @@ The [manual](spook.1) promises sequential execution for `exec --all`. Default `-
 - Use [Swift Testing async tests](https://developer.apple.com/documentation/testing/testing-asynchronous-code) and controllable probes. Hold two probes open, verify a third waits, then complete them out of order. Check stable output, cancellation, timeouts, missing replies, late callbacks and one guest failing. Avoid tests that depend on scheduler timing.
 - On two disposable macOS guests, compare sequential and concurrent wall time, median and p95 across repeated samples. Record simultaneous SSH processes, CPU and memory. Check cancellation during SSH and XPC, a guest paused mid-sample and an SSH key change. Verify no stray local clients or duplicate commands.
 - Simulate ten hosts with two macOS guests each plus additional Linux guests. Cap work per host and across hosts. A disconnected host has unknown state. Defer placement, leases and automatic replacement to the fleet project.
-- Update CLI help, the manual, generated command reference, DocC and release notes when options ship. Compare JSON and exit codes with v0.4.2.
+- Update CLI help, the manual, generated command reference, DocC and release notes when options ship. Compare JSON and exit codes with v0.4.4.
 
 ## Where SwiftNIO SSH could help later
 

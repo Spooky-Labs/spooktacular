@@ -38,7 +38,7 @@ If listed, run `brew upgrade --cask spooktacular`. If absent, run `brew install 
 
 ## Install the package directly
 
-Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.
+Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. For CI builds from v0.4.4 onward, also download the `.sigstore.json` bundle and [verify provenance without a GitHub login](../SECURITY.md#verify-a-download). In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktacular-*.pkg
