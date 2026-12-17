@@ -3,7 +3,7 @@
   import { Button } from '$lib/components/ui/button'
 
   import { features } from './links'
-  import { versions, testCommand, testOutput } from './scenario'
+  import { shellPrompt, versions, testCommand, testOutput } from './scenario'
 
   // This walkthrough is independent of the editable terminal on Features.
   const columns = ['NAME', 'OS', 'STATE', 'CPUS', 'MEMORY', 'RESERVED IP']
@@ -132,9 +132,9 @@
     >
       {#each commands as line, i (line.command)}
         <div class="min-w-0" class:invisible={frame < i * 2}>
-          <div class="flex items-baseline gap-2">
-            <span class="text-signal select-none" aria-hidden="true">$</span>
-            <code class="min-w-0 text-[1em] [overflow-wrap:anywhere] select-all">
+          <div class="[overflow-wrap:anywhere]">
+            <span class="text-signal select-none" aria-hidden="true">{shellPrompt}</span>
+            <code class="text-[1em] select-all">
               {#if line.command.endsWith(' -productVersion')}
                 {line.command.replace(' -productVersion', '')}
                 <span class="whitespace-nowrap">-productVersion</span>

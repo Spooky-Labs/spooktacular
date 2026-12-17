@@ -1,4 +1,4 @@
-![Spooktacular by Spooky Labs — macOS VMs on Apple Silicon](docs/assets/banner.svg)
+![Spooktacular — macOS VMs on Apple Silicon. spookylabs$ spook run dev starts a VM on the Mac mini host.](docs/assets/banner.svg)
 
 # Spooktacular
 
@@ -19,7 +19,7 @@
 - **Automate setup.** Install a GitHub Actions runner, GitLab Runner or OpenClaw with a recipe. Add your own tools and checks.
 - **Reuse a clean starting point.** Create disposable VMs from a template or roll back a stopped VM to a snapshot.
 
-[![Example of spook ps showing two running macOS guests, build and dev, on separate subnets. Try the simulated terminal in your browser.](docs/assets/terminal.svg)](https://spooktacular.io/features/#demo)
+[![Example of spookylabs$ spook ps showing two running macOS guests, build and dev, on separate subnets. Try the simulated terminal in your browser.](docs/assets/terminal.svg)](https://spooktacular.io/features/#demo)
 
 <a id="install"></a>
 

@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="310" viewBox="0 0 1120 310" role="img" aria-labelledby="title desc">
   <title id="title">Two macOS VMs in spook ps</title>
   <desc id="desc">Example output shows build and dev running with four CPUs and eight GiB of memory each on separate subnets.</desc>
-  <rect x="1" y="1" width="1118" height="308" rx="20" fill="#010805" stroke="#39504b" stroke-width="2"/>
-  <path d="M2 54V21Q2 2 21 2H1099Q1118 2 1118 21V54Z" fill="#12251f"/>
+  <rect x="1" y="1" width="1118" height="308" rx="20" fill="#0a0a0a" stroke="#303030" stroke-width="2"/>
+  <path d="M2 54V21Q2 2 21 2H1099Q1118 2 1118 21V54Z" fill="#171717"/>
   <circle cx="31" cy="28" r="9" fill="#ff5f57"/>
   <circle cx="61" cy="28" r="9" fill="#febc2e"/>
   <circle cx="91" cy="28" r="9" fill="#28c840"/>
   <text x="560" y="35" font-family="Helvetica Neue,Arial,sans-serif" font-size="20" fill="#d0d0d0" text-anchor="middle">spook — zsh</text>
-  <g font-family="Menlo,Consolas,monospace" font-size="26" fill="#f0f5f4">
-    <text x="36" y="106"><tspan fill="#59ffd7">❯</tspan> spook ps</text>
-    <g fill="#a6b3b1">
+  <g font-family="Menlo,Consolas,monospace" font-size="26" fill="#fafafa">
+    <text x="36" y="106"><tspan fill="#59ffd7">spookylabs$</tspan> spook ps</text>
+    <g fill="#a3a3a3">
       <text x="36" y="147">NAME</text><text x="176" y="147">OS</text><text x="320" y="147">STATE</text>
       <text x="514" y="147">CPUS</text><text x="646" y="147">MEMORY</text><text x="819" y="147">RESERVED IP</text>
     </g>
     <text x="36" y="188">build</text><text x="176" y="188">macos</text><text x="320" y="188" fill="#59ffd7">running</text>
-    <text x="514" y="188">4</text><text x="646" y="188">8G</text><text x="819" y="188">192.168.65.10</text>
+    <text x="514" y="188">4</text><text x="646" y="188">8G</text><text x="819" y="188">192.168.64.10</text>
     <text x="36" y="229">dev</text><text x="176" y="229">macos</text><text x="320" y="229" fill="#59ffd7">running</text>
-    <text x="514" y="229">4</text><text x="646" y="229">8G</text><text x="819" y="229">192.168.64.10</text>
-    <text x="36" y="270" fill="#59ffd7">❯</text><rect x="68" y="248" width="14" height="28" fill="#ccd1d1"/>
+    <text x="514" y="229">4</text><text x="646" y="229">8G</text><text x="819" y="229">192.168.65.10</text>
+    <text x="36" y="270" textLength="172" lengthAdjust="spacingAndGlyphs" fill="#59ffd7">spookylabs$</text><rect x="224" y="248" width="14" height="28" fill="#ccd1d1"/>
   </g>
 </svg>

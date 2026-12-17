@@ -20,7 +20,7 @@ Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live edi
 - The header reads the public star count and latest stable release from the GitHub REST API. It revalidates on page load and when a visitor returns to a visible tab after a minute. It respects rate limits and keeps the last known star count during outages. The build also checks the release for an uploaded Apple Silicon package and its matching checksum. The download button, release notes and checksum use one version. If the live lookup fails the build snapshot stays available. Offline builds reuse the last validated release. A clean checkout falls back to the verified GitHub metadata in `scripts/verified-release.json`. Refresh that file after checking the package signature and checksum for a new release.
 - The homepage diagram and the CLI on Features share the state of the two sample guests through session storage. Paused guests still occupy a macOS slot. Try `help` to list demo commands. Use Reset to start over. The site never saves typed commands or sends them to a server.
 - The homepage walkthrough is a replayable simulation. It lists guests, checks their OS versions and runs a sample Swift test command. With reduced motion enabled the controls advance one step at a time. The static page includes the full transcript.
-- Changing the appearance uses the device preference by default. The mode dropdown stores explicit choices in the browser.
+- The [shadcn-svelte theme toggle](https://www.shadcn-svelte.com/docs/dark-mode/svelte#add-a-mode-toggle) follows the device preference until the first click. The browser remembers an explicit light or dark choice across pages.
 
 ## Verify
 
