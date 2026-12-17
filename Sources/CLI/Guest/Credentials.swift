@@ -8,7 +8,9 @@ func password() throws -> String {
         guard readpassphrase(prompt, &buffer, buffer.count, RPP_REQUIRE_TTY) != nil, buffer[0] != 0 else {
             throw Failure("Enter a nonempty guest password in an interactive terminal or use --password-stdin.")
         }
-        return String(cString: buffer)
+        return buffer.withUnsafeBytes { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
     }
     let secret = try readSecret("Guest password: ")
     guard try readSecret("Confirm guest password: ") == secret else { throw Failure("Passwords differ.") }

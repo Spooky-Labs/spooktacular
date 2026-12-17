@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.4.2"
+let spookVersion = "0.4.3"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -35,7 +35,7 @@ struct Failure: LocalizedError, Sendable {
     ///   - request: The JSON representation of a ``Request``. Never log the payload.
     ///   - image: An open file descriptor for a supplied disk or restore image, when needed.
     ///   - reply: A callback that receives one encoded ``Response``, including operation errors.
-    func perform(_ request: Data, image: FileHandle?, reply: @escaping (Data) -> Void)
+    func perform(_ request: Data, image: FileHandle?, reply: @escaping @Sendable (Data) -> Void)
 }
 
 /// A single versioned operation sent to the VM service.

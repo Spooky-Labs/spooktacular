@@ -26,7 +26,10 @@ Dir.mktmpdir("spook-recipes") do |dir|
       abort "Unbounded or insecure probe" unless probe.include?("--max-time 25") && probe.include?("--proto-redir '=https'")
       # Simulate a timeout inside the guest. Do not contact the network in CI.
       _, error, result = Open3.capture3("/bin/sh", "-se", stdin_data: "curl() { return 28; }\n#{probe}\nexit 0\n")
-      abort "Guest timeout went unnoticed" if result.success? || !error.include?("spook doctor")
+      endpoint = probe[%r{https://([^/]+)/}, 1]
+      abort "Guest timeout went unnoticed" if result.success? || !endpoint ||
+                                               !error.include?("Guest HTTPS check failed for #{endpoint}.") ||
+                                               error.include?("MTU")
     end
     if ARGV[1] == "--export"
       FileUtils.copy_file(output, File.join(ARGV.fetch(2), "#{name}.json"))

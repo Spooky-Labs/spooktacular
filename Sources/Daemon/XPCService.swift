@@ -1,7 +1,7 @@
 import Foundation
 
 /// The daemon's XPC listener delegate and implementation of ``SpookService``.
-final class Service: NSObject, NSXPCListenerDelegate, SpookService {
+final class Service: NSObject, NSXPCListenerDelegate, SpookService, Sendable {
     /// The main-actor owner of this service's machines.
     let manager: Manager
     /// The host user ID designated to operate the daemon.
@@ -28,7 +28,7 @@ final class Service: NSObject, NSXPCListenerDelegate, SpookService {
     /// Decodes a client request and dispatches it on the main actor.
     ///
     /// The reply carries a service error if decoding or execution fails. No raw request data is written to the journal.
-    func perform(_ request: Data, image: FileHandle?, reply: @escaping (Data) -> Void) {
+    func perform(_ request: Data, image: FileHandle?, reply: @escaping @Sendable (Data) -> Void) {
         Task { @MainActor in
             let response: Response
             do {

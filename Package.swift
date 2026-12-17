@@ -30,5 +30,5 @@ let package = Package(
         ),
         .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests")
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

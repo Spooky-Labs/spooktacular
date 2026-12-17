@@ -58,14 +58,10 @@ struct Check: Encodable {
         return uplink(interface: name, mtu: nil)
     }
 
-    /// Flags jumbo frames for review while allowing private networks and offline use.
+    /// Reports the measured link MTU without inferring guest connectivity from its size.
     static func uplink(interface: String?, mtu: Int?) -> Check {
         var check = Check(name: "Host IPv4 MTU", ok: true, remedy: "", interface: interface, mtu: mtu)
-        if let mtu {
-            if mtu > 1500 {
-                check.advisory = "Test guest HTTPS. For EC2 internet access via public NAT, review the host MTU (1500 or less)."
-            }
-        } else {
+        if mtu == nil {
             check.advisory = "Primary interface MTU unavailable. Check guest connectivity before downloading software."
         }
         return check

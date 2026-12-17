@@ -1,4 +1,4 @@
-# Spooktacular 0.4.2 retest on EC2 Mac
+# Spooktacular 0.4.3 retest on EC2 Mac
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
@@ -16,13 +16,21 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.4.2. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.4.3. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## EC2 networking
 
-Run `spook doctor --json` on the host. Record the `interface`, `mtu` and any `advisory` under `Host IPv4 MTU`. This reads the primary IPv4 interface. Routes through VPNs or additional interfaces may differ. A jumbo frame advisory or an unavailable MTU leaves the exit code unchanged.
+Run `spook doctor --json` on the host. Record the `interface`, `mtu` and any `advisory` under `Host IPv4 MTU`. This reads the primary IPv4 interface. Routes through VPNs or additional interfaces may differ. At MTU 9001, confirm that the value appears without an advisory. An unavailable MTU still produces an advisory and leaves the exit code unchanged.
 
-On the test Mac, guest SSH worked at host MTU 9001 but guest HTTPS only worked after the operator lowered the host uplink to 1500. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
+The v0.4.2 EC2 retest found HTTP 200 from a guest at both host MTU 9001 and 1500 after a clean reboot. The tester also reported a VPC routing change. The cause of the original failure is unresolved. The v0.4.2 advisory can appear on a working host.
+
+Once a running guest has trusted SSH access, test a destination the workload needs. Substitute the guest name and URL as appropriate.
+
+```sh
+spook exec qa-mac --no-input -- curl -q -fsSIL --proto '=https' --max-time 25 -o /dev/null -w '%{http_code}\n' https://github.com/
+```
+
+A successful HEAD request confirms that endpoint answered at the time of the test. If it fails, check the actual recipe URL and whether the server or proxy accepts HEAD. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
 
 Keep the existing host settings for the first check. If downloads fail, confirm guest DNS, outbound TCP 443, NAT routing, TLS trust and [path MTU discovery](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network_mtu.html). Ask the host operator to review any interface changes with a recovery path available. A remote network change can interrupt SSH. Spooktacular never changes the host MTU.
 
@@ -69,7 +77,7 @@ All three fingerprints should differ. Both ephemeral guests should disappear aft
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.4.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.2). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.4.3](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.3). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

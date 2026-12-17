@@ -153,17 +153,18 @@ struct WorkflowTests {
         #expect(throws: Failure.self) { try cli.run(["ps"]) }
     }
 
-    @Test func hostMTUIsAdvisory() throws {
+    @Test func hostMTUIsInformational() throws {
         let standard = Check.uplink(interface: "en1", mtu: 1500)
         #expect(standard.ok && standard.advisory == nil)
         #expect(standard.summary.contains("en1 1500"))
         let jumbo = Check.uplink(interface: "en9", mtu: 9001)
-        #expect(jumbo.ok && jumbo.summary.contains("EC2"))
+        #expect(jumbo.ok && jumbo.advisory == nil)
+        #expect(jumbo.summary == "Host IPv4 MTU (en9 9001)")
         let data = try JSONEncoder().encode(jumbo)
         let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(fields["mtu"] as? Int == 9001)
         #expect(fields["interface"] as? String == "en9")
-        #expect(fields["advisory"] as? String != nil)
+        #expect(fields["advisory"] == nil)
         let offline = Check.uplink(interface: nil, mtu: nil)
         #expect(offline.ok && offline.advisory != nil && offline.mtu == nil)
     }

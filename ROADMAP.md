@@ -9,6 +9,15 @@ The first target is a headless Apple silicon Mac running macOS 27 with two indep
 - [x] Add timed remote commands, batch execution, file transfers, cached-image cleanup and APFS accounting.
 - [x] Generate the command reference and completions from the parser and check the manual against the built binary.
 
+## Concurrent guest operations · proposed
+
+Follow the [Swift concurrency plan](docs/swift-concurrency.md) for Apple guidance, the migration sequence and acceptance checks.
+
+- [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
+- [ ] Replace blocking waits on async paths and sample guest statistics with bounded task groups.
+- [ ] Add authenticated readiness and opt-in parallel batch execution while keeping existing scripts sequential.
+- [x] Report host MTU as context and check guest HTTPS against each recipe’s download endpoint.
+
 ## Unattended macOS provisioning
 
 - [x] Set username, full name, Remote Login and automatic login on first boot. Accept the initial password through standard input without saving it in machine records.

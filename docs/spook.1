@@ -112,7 +112,8 @@ and still exits successfully.
 Check host architecture, virtualization, signed service access, entitlements,
 library write access, free space and the SSH client.
 Report the primary IPv4 interface and its MTU in bytes.
-An unavailable MTU or a value over 1500 adds a nonfatal advisory.
+An unavailable MTU adds a nonfatal advisory.
+A measured MTU is informational, including when jumbo frames are enabled.
 This check does not test guest connectivity or change the host network.
 A warning below 10 GiB is a general guideline.
 An installation may require considerably more space.

@@ -15,7 +15,7 @@ spook doctor
 spook ps -a
 ```
 
-The host MTU advisory shows the primary IPv4 interface and its link MTU in bytes. An absent reading or a value above 1500 leaves the exit code unchanged. For EC2 internet traffic through public NAT, check the [AWS MTU guidance](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). The bundled recipes test HTTPS from the guest before downloading software.
+The primary IPv4 interface and its MTU in bytes are informational. Only a missing reading triggers an MTU advisory. Test HTTPS from inside the guest to check outbound access. For EC2 internet traffic through public NAT, check the [AWS MTU guidance](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). The bundled recipes test HTTPS from the guest before downloading software.
 
 If `doctor` reports a failed check, address its suggested remedy first. An empty inventory on a new installation is expected. If `dev` already exists, choose a different name. Up to two macOS guests can be active at once, including paused guests. Linux guests share host resources.
 
