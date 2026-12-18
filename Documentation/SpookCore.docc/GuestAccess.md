@@ -23,6 +23,8 @@ spook wait ci --https github.com --timeout 120
 
 The first command runs the host checks, waits up to ten seconds for a greeting and attempts a batch login with `true`. A failed check exits 3. A failed greeting skips the login. The second command sends an HTTPS HEAD request from the guest. Supply a DNS name without a scheme, path or port. HTTP 2xx or 3xx at the root passes. The probe does not follow redirects or test the full download path. The deadline covers greeting, login and HTTP retries. An expired HTTPS wait returns 124. Without `--https`, `wait` requires only a greeting.
 
+If the greeting fails, compare it with `spook exec ci --no-input --timeout 15 -- true` in the same job. The greeting uses Network.framework. The comparison runs a harmless command through the system OpenSSH client with strict host verification. If it succeeds, the job authenticated successfully even though the separate greeting check failed. A failed greeting prevents `wait --https` from sending the request inside the guest.
+
 If the host reports a Local Network denial, check Privacy & Security > Local Network for the responsible app. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
 
 ### Prepare a new build guest
@@ -59,7 +61,7 @@ An already provisioned template copies accounts, credentials and SSH server keys
 
 ### Rotate host keys on a prepared clone
 
-For a Mac template captured after first boot, create a new clone with the current daemon. The clone inherits the source account and login keys. The operator must already trust the source under its Spooktacular alias in ~/.ssh/known_hosts. Use an existing login key available to the system SSH client or its agent. Before connecting under the new alias, run the following commands with a secret provider for the inherited guest administrator password.
+For a Mac template captured after first boot, create a new clone with the current daemon. The clone inherits the source account and login keys. Omit `--ssh-key` when rotating SSH server keys. The CLI rejects combining these operations. The operator must already trust the source under its Spooktacular alias in ~/.ssh/known_hosts. Use an existing login key available to the system SSH client or its agent. Before connecting under the new alias, run the following commands with a secret provider for the inherited guest administrator password.
 
     spook create rotated --from prepared
     spook run rotated --wait
