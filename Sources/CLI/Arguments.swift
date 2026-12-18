@@ -56,7 +56,7 @@ extension Spook {
         @Option(help: "Check service read access to an existing Spooktacular folder on this APFS mount.")
         var storage: String?
         /// Check guest readiness from the service and batch login from the invoking process.
-        @Option(help: "Check the guest SSH greeting via spookd and batch login via OpenSSH.", completion: .machines)
+        @Option(help: "Check the guest SSH greeting and batch OpenSSH login independently.", completion: .machines)
         var guest: String?
     }
 

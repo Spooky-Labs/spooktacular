@@ -88,6 +88,8 @@ platform :mac do
                build_settings: { CODE_SIGNING_ALLOWED: "NO", MARKETING_VERSION: version,
                                  CURRENT_PROJECT_VERSION: ENV.fetch("GITHUB_RUN_NUMBER", "1") })
     app = "#{archive}/Products/Applications/Spooktacular.app"
+    purpose = get_info_plist_value(path: "#{app}/Contents/Info.plist", key: "NSLocalNetworkUsageDescription")
+    UI.user_error!("Missing Local Network purpose in archived app") if purpose.to_s.strip.empty?
     cli = "#{app}/Contents/Helpers/spook"
     FileUtils.mkdir_p(File.dirname(cli))
     FileUtils.cp("#{work}/out/Release/spook", cli)

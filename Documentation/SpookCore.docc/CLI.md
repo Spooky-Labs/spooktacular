@@ -10,7 +10,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``showHelp()``
 - ``run(_:)``
 - ``perform(_:)``
-- ``send(_:image:)``
+- ``send(_:image:deadline:)``
 - ``inspect(_:)``
 - ``sendAsync(_:deadline:)``
 - ``inspectAsync(_:deadline:)``

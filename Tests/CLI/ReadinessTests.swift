@@ -71,13 +71,18 @@ struct ReadinessTests {
         #expect(SSHProbeIssue.classify(.posix(.ENETDOWN), reason: .localNetworkDenied) == .denied)
         #expect(SSHProbeIssue.classify(.posix(.ENETDOWN), reason: nil) == .unreachable)
         #expect(SSHProbeIssue.classify(.posix(.ECONNREFUSED), reason: nil) == .refused)
+        let boot = UUID()
         var cli = fixture()
+        cli.localGreeting = { ip, _ in
+            #expect(ip == sample().ip)
+            throw SSHProbeIssue.denied
+        }
         cli.transport = { request, _ in
             if request.command == .sshGreeting {
                 let parameters = try #require(request.greeting)
                 #expect((1...1000).contains(parameters.milliseconds))
                 #expect(parameters.hostAlias == sample().hostAlias)
-                return Response(greeting: GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: .denied))
+                return Response(greeting: GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: .denied), bootID: boot)
             }
             return Response(machines: [Status(machine: sample(), state: "running")])
         }
@@ -85,8 +90,100 @@ struct ReadinessTests {
             try cli.run(["wait", "dev", "--timeout", "1"])
             Issue.record("Missed policy denial")
         } catch {
-            #expect(error.localizedDescription.contains("Local Network"))
+            #expect(error.localizedDescription == SSHProbeIssue.bothDenied)
         }
+    }
+
+    @Test(arguments: [["wait", "dev"], ["run", "dev", "--wait"], ["restart", "dev", "--wait"],
+                      ["provision", "dev", "--rotate-host-keys", "--password-stdin"]])
+    func operatorGreetingAfterServiceDenial(_ arguments: [String]) throws {
+        var cli = fixture()
+        var vm = sample()
+        vm.templateInstanceID = UUID()
+        let boot = UUID()
+        var events = [String]()
+        var state = arguments.first == "run" ? "stopped" : "running"
+        cli.transport = { request, _ in
+            if request.command == .sshGreeting {
+                #expect(request.password == nil && request.name == vm.name)
+                events.append("daemon")
+                return Response(greeting: GreetingResponse(hostAlias: vm.hostAlias, address: vm.ip, issue: .denied), bootID: boot)
+            }
+            if request.command == .stop { state = "stopped" }
+            if request.command == .run { state = "running" }
+            if request.command == .inspect && events.last == "operator" { events.append("verified") }
+            return Response(machines: [Status(machine: vm, state: state)], bootID: boot)
+        }
+        cli.localGreeting = { ip, deadline in
+            #expect(ip == vm.ip && deadline > .now())
+            #expect(deadline <= DispatchTime.now() + 10)
+            events.append("operator")
+        }
+        cli.readPassword = { _ in events.append("prompt"); return "fixture" }
+        cli.rotateKeys = { _, _ in events.append("rotate") }
+        try cli.run(arguments)
+        let rotation = arguments.first == "provision" ? ["prompt", "rotate"] : []
+        #expect(events == ["daemon", "operator", "verified"] + rotation)
+    }
+
+    @Test(arguments: ["restart", "replacement", "paused", "wrong-address", "old-service"])
+    func fallbackRejectsStaleOrIncompleteIdentity(_ scenario: String) throws {
+        var cli = fixture()
+        let boot = UUID()
+        let vm = sample()
+        var probed = false
+        cli.transport = { request, _ in
+            if request.command == .sshGreeting {
+                let address = scenario == "wrong-address" ? "192.168.65.10" : vm.ip
+                return Response(greeting: GreetingResponse(hostAlias: vm.hostAlias, address: address, issue: .denied),
+                                bootID: scenario == "old-service" ? nil : boot)
+            }
+            var current = vm
+            if scenario == "replacement" && probed { current.instanceID = UUID() }
+            let state = scenario == "paused" && probed ? "paused" : "running"
+            return Response(machines: [Status(machine: current, state: state)],
+                            bootID: scenario == "restart" && probed ? UUID() : boot)
+        }
+        cli.localGreeting = { _, _ in probed = true }
+        #expect(throws: Failure.self) { try cli.run(["wait", "dev", "--timeout", "1"]) }
+        #expect(probed == !["wrong-address", "old-service"].contains(scenario))
+    }
+
+    @Test(arguments: [true, false])
+    func doctorDistinguishesOperatorAccessFromLogin(_ allowed: Bool) async throws {
+        var cli = fixture()
+        let boot = UUID()
+        var json = ""
+        cli.output = { json = $0 }
+        cli.asyncTransport = { request, _ in
+            if request.command == .sshGreeting {
+                let denial = GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: .denied)
+                return Response(greeting: denial, bootID: boot)
+            }
+            return Response(machines: [Status(machine: sample(), state: "running")], bootID: boot)
+        }
+        cli.localGreetingAsync = { ip, deadline in
+            #expect(ip == sample().ip && deadline <= ContinuousClock.now + .seconds(10))
+            if !allowed { throw SSHProbeIssue.denied }
+        }
+        cli.guestProbe = { machine, command, _ in
+            #expect(command == "true")
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: "")
+        }
+        do {
+            cli.asJSON = true
+            try await cli.diagnoseGuest("dev", hostChecks: [])
+            #expect(allowed)
+        } catch let error as Failure {
+            #expect(!allowed && error.code == 3)
+        }
+        let checks = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
+        let greeting = try #require(checks.first { $0["name"] as? String == "Guest SSH greeting" })
+        #expect(greeting["ok"] as? Bool == allowed)
+        let hint = try #require(greeting[allowed ? "advisory" : "remedy"] as? String)
+        #expect(hint.contains("Local Network"))
+        let login = try #require(checks.first { $0["name"] as? String == "Guest batch SSH login" })
+        #expect(login["ok"] as? Bool == true)
     }
 
     @Test(arguments: ["-x.test", "x..test", "a.", "127.0.0.1", "https://example.org", "a.b:80",

@@ -27,7 +27,11 @@ Starting in v0.5.3, `doctor --guest` reports two checks for the same running VM.
 
 In v0.5.2 the CLI checks the greeting before either command attempts login. If that check fails, compare it with `spook exec ci --no-input --timeout 15 -- true` in the same job. Keep the CLI and service on matching builds.
 
-If the host reports a Local Network denial, check Privacy & Security > Local Network for the responsible app. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
+In v0.5.3 an explicit Local Network denial for `spookd` stops the greeting check. After a failed `run --wait`, inspect `spook ps -a` before starting the VM again. For a running guest with a trusted host key and working credentials, use `spook exec ci --no-input --timeout 15 -- true` to check login independently. Keep the normal provisioning steps for new guests.
+
+In v0.5.4, only an explicit denial for `spookd` triggers a greeting check from `spook` in the operator’s session. It uses the remaining wait time and the same guest address. If the SSH server responds and the same boot is still running, doctor reports a successful greeting with an advisory. If both processes are denied, the greeting fails. An interactive session and an unattended job can have different access.
+
+If the host reports a Local Network denial, check System Settings > Privacy & Security > Local Network for the responsible app if listed. The purpose string in the app explains the request. It grants no permission by itself. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
 
 ### Prepare a new build guest
 

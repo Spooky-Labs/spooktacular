@@ -120,3 +120,16 @@ func probeSSHAsync(_ ip: String, until deadline: ContinuousClock.Instant) async 
     }
     throw CancellationError()
 }
+
+/// Read a greeting on the synchronous CLI path only. The daemon and doctor use the suspending variant.
+@available(*, noasync, message: "Use probeSSHAsync from an asynchronous context")
+func probeSSH(_ ip: String, until deadline: DispatchTime) throws {
+    guard DispatchTime.now() < deadline else { throw SSHProbeIssue.connection }
+    let done = DispatchSemaphore(value: 0)
+    let probe = SSHProbe(ip) { _ in done.signal() }
+    defer { probe.connection.cancel() }
+    probe.start()
+    if done.wait(timeout: deadline) == .timedOut { probe.timeout() }
+    guard let result = probe.state.withLock({ $0.result }) else { throw SSHProbeIssue.connection }
+    try result.get()
+}

@@ -8,7 +8,7 @@ struct CLI {
     /// The color policy and terminal capabilities for this invocation.
     var colors = TerminalColors()
     /// The injectable XPC exchange used for requests and optional image handles.
-    var transport: (Request, FileHandle?) throws -> Response = { try sendRequest($0, image: $1) }
+    var transport: ((Request, FileHandle?) throws -> Response)?
     /// Nonblocking service transport for commands that run in a cancellable task.
     var asyncTransport: (Request, ContinuousClock.Instant) async throws -> Response = sendAsyncRequest
     /// The destination for normal command output.
@@ -27,6 +27,10 @@ struct CLI {
     var createAccount: (Machine, String, String, String) throws -> Void = GuestShell.system.addAccount
     /// The operation that streams a local setup script into a guest.
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
+    /// Operator-side greeting readers used only on an explicit service privacy denial.
+    var localGreeting: (String, DispatchTime) throws -> Void = probeSSH
+    /// The cancellable operator-side reader for guest diagnostics.
+    var localGreetingAsync: (String, ContinuousClock.Instant) async throws -> Void = probeSSHAsync
     /// An authenticated read-only SSH operation for guest diagnostics and readiness.
     var guestProbe: (Machine, String, ContinuousClock.Instant) async throws -> RemoteResult = { machine, command, deadline in
         try await Remote.ssh(machine, command: command, timeout: nil, output: .probe(deadline))
@@ -35,9 +39,10 @@ struct CLI {
     /// Sends a request and checks the reply's wire version.
     ///
     /// - Throws: The transport error or a version mismatch if the daemon and CLI are incompatible.
-    func send(_ request: Request, image: FileHandle? = nil) throws -> Response {
+    func send(_ request: Request, image: FileHandle? = nil, deadline: DispatchTime? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
-        return try checked(transport(request, image))
+        if let transport { return try checked(transport(request, image)) }
+        return try checked(sendRequest(request, image: image, timeout: deadline))
     }
 
     /// Suspends until a validated reply arrives or the local request is cancelled.

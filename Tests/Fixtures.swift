@@ -29,6 +29,8 @@ func testCLI() -> CLI {
     cli.asyncTransport = { request, _ in throw unexpected("asynchronous request for \(request.command)") }
     cli.readPassword = { _ in throw unexpected("password prompt") }
     cli.connect = { _, _, _ in throw unexpected("SSH connection") }
+    cli.localGreeting = { _, _ in throw unexpected("local SSH greeting") }
+    cli.localGreetingAsync = { _, _ in throw unexpected("async local SSH greeting") }
     cli.guestProbe = { _, _, _ in throw unexpected("guest probe") }
     cli.authorize = { _, _, _ in throw unexpected("key installation") }
     cli.shutdownWithPassword = { _, _ in throw unexpected("guest shutdown") }

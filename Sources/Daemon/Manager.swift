@@ -328,7 +328,10 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         guard let record = records[name] else { throw Failure("Unknown machine '\(name)'.") }
         if request.command == .sshGreeting { return try await greeting(request, machine: record) }
-        if request.command == .inspect { return Response(machines: await inventory([record])) }
+        if request.command == .inspect {
+            let machines = await inventory([record])
+            return Response(machines: machines, bootID: live[name]?.bootID)
+        }
         return try await withReservation(name) {
             try await operate(request, machine: record)
         }
@@ -365,7 +368,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         try Task.checkCancellation()
         try validate()
-        return Response(greeting: GreetingResponse(hostAlias: machine.hostAlias, address: machine.ip, issue: issue))
+        return Response(greeting: GreetingResponse(hostAlias: machine.hostAlias, address: machine.ip, issue: issue), bootID: bootID)
     }
 
     // This reservation spans every suspension, including failed or cancelled storage checks.

@@ -25,7 +25,7 @@ If `build` is already running, has SSH access and has no runner installed, you c
 
     spook environment apply build runner.json
 
-The v0.5.3 recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
+The v0.5.4 recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
 
 ### Connect the runner to GitHub
 

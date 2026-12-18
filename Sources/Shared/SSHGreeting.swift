@@ -29,11 +29,14 @@ enum SSHProbeIssue: String, Error, Codable, Sendable {
     /// TCP opened but no valid SSH identification line arrived.
     case greeting
 
+    /// Report a second explicit denial separately from TCP and SSH failures.
+    static let bothDenied = "macOS denied Local Network access to both spookd and spook. Check the host’s Local Network policy and the session running the command."
+
     /// Advice specific to the failed stage without logging guest data.
     var explanation: String {
         switch self {
         case .denied:
-            return "macOS denied spookd local network access. Check the system service and Local Network policy on the host."
+            return "macOS denied Local Network access to spookd. Check the host’s Local Network policy."
         case .refused: return "TCP port 22 refused the connection."
         case .unreachable: return "No route to the guest."
         case .connection: return "TCP port 22 did not connect."

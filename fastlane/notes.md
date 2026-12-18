@@ -1,23 +1,23 @@
-## Spooktacular 0.5.3 for Apple Silicon
+## Spooktacular 0.5.4 for Apple Silicon
 
-Stop all guests and finish pending operations before upgrading. Update the CLI and service together. The new greeting check requires the matching service.
+Stop all guests and finish pending operations before upgrading. Update the CLI and service together.
 
-### SSH readiness for unattended jobs
+### SSH readiness when macOS denies the service Local Network access
 
-- `spook wait build` and `spook run build --wait` ask `spookd` to read the running guest’s SSH greeting. A greeting confirms the server answered. It does not confirm login.
-- `spook doctor --guest build --json` reports the service’s greeting check and the operator’s batch SSH login separately. If the greeting fails, doctor still tries login for the same running guest. A failed check returns exit code 3.
-- `spook wait build --https github.com --timeout 120` uses verified OpenSSH directly. It retries transient connection failures during startup and stops on host key or authentication errors.
+In v0.5.3 a denial for `spookd` could make a running guest fail its SSH greeting check. In v0.5.4, `spook` can read the greeting from the operator’s session when the service reports that specific denial. This applies to `wait`, `run --wait`, `restart --wait`, provisioning and guest diagnostics.
 
-Replace `build` with your VM name. Run these checks in the job’s actual launch context. The operator still needs a trusted guest host key and access to the SSH credentials after logout.
+- The CLI uses the original timeout, checks the reserved address and rejects a result if the guest restarted. A greeting confirms only that the SSH server answered.
+- `spook doctor --guest build --json` reports an advisory when the operator check succeeds. If macOS denies both processes, the greeting fails. Doctor still checks batch login independently for the same running VM.
+- `spook wait build --https github.com --timeout 120` continues to use verified OpenSSH directly. Replace `build` with your guest name and run the check in the job’s own session.
 
-This patch also changes how the daemon tracks guest sessions, reserves disks during startup and validates storage during migration.
+The app now includes a Local Network purpose description. The update leaves privacy settings and SSH host key verification unchanged. After a failed start with `--wait`, check `spook ps -a` before retrying.
 
 ### Verify a CI-built download
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.5.3.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.5.4.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.5.3
+version=0.5.4
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -29,11 +29,11 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
 
 The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
-[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.3/docs/ec2-retest.md)
+[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.4/docs/ec2-retest.md)
 
 ### Install on a clean Mac
 
-Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.3/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
+Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.4/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
@@ -49,4 +49,4 @@ man spook
 
 **Existing ZIP installations** have no automatic migration path. Keep your current installation in place and back up stopped guests before changing installation methods. The package refuses to overwrite a manual installation.
 
-[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.3/docs/spook.1) · [Changes since v0.5.2](https://github.com/Spooky-Labs/spooktacular/compare/v0.5.2...v0.5.3)
+[Quick start](https://github.com/Spooky-Labs/spooktacular#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.4/docs/spook.1) · [Changes since v0.5.2](https://github.com/Spooky-Labs/spooktacular/compare/v0.5.2...v0.5.4)

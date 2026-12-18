@@ -72,6 +72,22 @@ extension CLI {
         return current.issue
     }
 
+    /// Require a service-issued boot identity before checking the reserved address as the operator.
+    func fallbackBoot(_ response: Response) throws -> UUID {
+        guard let boot = response.bootID else {
+            throw Failure("\(SSHProbeIssue.denied.explanation) Update the CLI and daemon together to enable the operator check.")
+        }
+        return boot
+    }
+
+    /// Discard the operator's result even if a new boot has the same name, address and host key.
+    func validateGreeting(_ response: Response, machine: Machine, boot: UUID) throws {
+        guard response.bootID == boot, let current = response.machines.first else {
+            throw Failure("The guest stopped or changed while waiting for SSH.")
+        }
+        try checkSSHGuest(machine, current: current)
+    }
+
     /// Waits for a running VM to send an SSH greeting.
     ///
     /// - Parameters:
@@ -84,14 +100,38 @@ extension CLI {
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         let deadline = DispatchTime.now() + timeout
         var last = SSHProbeIssue.connection
+        var operatorBoot: UUID?
         while true {
             let remaining = DispatchTime.now()
             guard remaining < deadline else { break }
             let milliseconds = max(1, min(10_000, Int((deadline.uptimeNanoseconds - remaining.uptimeNanoseconds) / 1_000_000)))
-            let response = try send(greetingRequest(machine, milliseconds: milliseconds))
-            guard let issue = try greetingIssue(response, machine: machine) else { return }
-            if issue == .denied { throw Failure(issue.explanation) }
-            last = issue
+            if let boot = operatorBoot {
+                let received: Bool
+                do {
+                    try localGreeting(machine.ip, min(deadline, remaining + 10))
+                    received = true
+                } catch let issue as SSHProbeIssue {
+                    if issue == .denied { throw Failure(SSHProbeIssue.bothDenied) }
+                    last = issue
+                    received = false
+                    let now = DispatchTime.now()
+                    guard now < deadline else { break }
+                    Thread.sleep(forTimeInterval: min(2, Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9))
+                }
+                guard DispatchTime.now() < deadline else { break }
+                let current = try send(Request(command: .inspect, name: machine.name), deadline: deadline)
+                try validateGreeting(current, machine: machine, boot: boot)
+                if received { return }
+            } else {
+                let response = try send(greetingRequest(machine, milliseconds: milliseconds), deadline: deadline + 1)
+                guard let issue = try greetingIssue(response, machine: machine) else { return }
+                if issue == .denied {
+                    operatorBoot = try fallbackBoot(response)
+                    message("macOS denied spookd Local Network access. Checking the SSH greeting from spook.", .warning)
+                } else {
+                    last = issue
+                }
+            }
         }
         throw Failure("No SSH greeting at reserved address \(machine.ip) within \(Int(timeout)) seconds. \(last.explanation) Check Remote Login and the DHCP lease for \(machine.mac). Retry with spook wait \(machine.name).")
     }

@@ -10,7 +10,7 @@ The startup request stays on the host. A later `spook ssh dev` opens a separate 
 
 ### 1. Parse the command
 
-For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:)``.
+For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:)``.
 
 ### 2. Cross the process boundary
 
@@ -35,6 +35,8 @@ When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes thr
 ### 4. Observe the guest
 
 For a plain `spook wait dev` or `run --wait`, the CLI asks `spookd` to read the SSH greeting. The service uses port 22 at the running VM’s reserved address. It rejects a result if that boot ended during the check. Each request allows up to ten seconds of probing. The CLI can request another check within its wait budget.
+
+In v0.5.4, an explicit Local Network denial from the daemon lets the CLI try the same greeting parser in the operator’s session. The daemon supplies a per-boot identifier. The CLI checks it against a fresh inspection before accepting the result or retrying. A different boot invalidates the result even if the VM still has the same address.
 
 The operator’s OpenSSH client handles host trust, authentication and remote commands. The greeting request carries no login credentials. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
 
