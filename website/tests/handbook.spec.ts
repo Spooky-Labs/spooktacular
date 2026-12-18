@@ -10,6 +10,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   })
   for (const [url, term] of [
     ['docs/', 'spook doctor'],
+    ['docs/documentation/spooktacular/installation/', 'Mac login password'],
     ['docs/documentation/spooktacular/aws/', 'spook --dry-run storage move dev'],
     ['docs/documentation/spooktacular/independentstorage/', 'spook storage attach'],
     ['docs/documentation/spooktacular/commands/', 'spook storage move'],
@@ -18,6 +19,11 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   ]) {
     await p.goto(url)
     await expect(p.locator('main article')).toContainText(term)
+    if (url.endsWith('/aws/')) {
+      await expect(p.locator('main article')).toContainText('sudo -n -k /usr/bin/true')
+      await expect(p.locator('main article')).toContainText('brew install --cask spooky-labs/tap/spooktacular')
+      await expect(p.locator('main article')).toContainText('ec2-user has passwordless sudo')
+    }
     expect(await p.evaluate(() => document.documentElement.scrollWidth), url).toBe(320)
   }
   const question = p

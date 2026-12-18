@@ -19,14 +19,34 @@ Start with the default library on the Mac’s root EBS volume. This is the short
 uname -m
 sw_vers -productVersion
 df -h /
+```
+
+### Install over SSH
+
+Run Homebrew as the Mac user who will manage the VMs. On a clean AWS-provided macOS AMI, [`ec2-user` has passwordless sudo](https://builder.aws.com/content/2duUtYq4ENzOLGLdEg0A3aeyCuj/connect-to-an-amazon-ec2-mac-instance). Homebrew still invokes Apple’s installer with administrator privileges. You can complete the installation over SSH without setting a local password or opening a desktop session.
+
+Install from the [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap). The full name [limits trust to this cask](https://docs.brew.sh/Tap-Trust).
+
+```shell
 brew install --cask spooky-labs/tap/spooktacular
+```
+
+**Custom AMIs and unattended installs.** Before installing, run `sudo -n -k /usr/bin/true` as the intended operator. This checks whether the account can run that command without a password, ignoring cached credentials. If it fails, stop the deployment and check the host’s policy. On hosts with command-specific rules, also confirm that the installer and service setup are allowed. Keep passwords out of scripts and EC2 user data. For an interactive install, see <doc:Installation>.
+
+Spooktacular uses a [system LaunchDaemon](https://developer.apple.com/documentation/servicemanagement) so the service can start on demand before a graphical login. On first install the cask configures `spookd` to run as the installing user. Close the SSH session when you’re done. Running VMs continue in the background.
+
+### Verify the host
+
+Run these commands as the same user, without `sudo`.
+
+```shell
 spook --version
 spook service status
 spook doctor --json
 spook ps -a
 ```
 
-Expect `arm64`, a supported OS, matching client and service versions, and an online `spookd`. Resolve failed checks before continuing. Choose the library location before pulling an image or creating guests.
+Expect `arm64`, a supported OS, matching client and service versions, and an online `spookd`. If Homebrew lists the cask but the CLI is missing, check the package receipt as described in <doc:Installation>. Resolve failed checks before continuing. Choose the library location before pulling an image or creating guests.
 
 ### Choose an EBS layout
 

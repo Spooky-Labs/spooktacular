@@ -42,8 +42,8 @@
       <span class="text-sm font-medium text-signal">Recommended</span>
     </div>
     <p class="mt-3 mb-5 leading-relaxed text-muted-foreground">
-      Run this in Terminal or over SSH. Homebrew sets up the service for your existing Mac user. No
-      signup required.
+      Run this as the Mac user who will manage the VMs. If Terminal asks for a password, enter
+      your Mac login password to install the system service. No signup required.
     </p>
     <Commands lines={[brew]} />
     <div class="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">

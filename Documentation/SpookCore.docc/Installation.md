@@ -4,7 +4,7 @@ Install Spooktacular with Homebrew or the signed macOS package, then verify the 
 
 ## Overview
 
-Use an Apple Silicon Mac running macOS 27 or later. You need administrator access and disk space for Apple’s restore image, the installed guest and future writes. On an EC2 Mac, connect to the host over SSH first.
+Use an Apple Silicon Mac running macOS 27 or later. You need administrator access and disk space for Apple’s restore image, the installed guest and future writes. For an SSH-only install on EC2 Mac, see <doc:AWS>.
 
 Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign up or create a new user. Homebrew sets up the local service automatically. If you download the package yourself, verify it first and run the one-time setup command after installation.
 
@@ -12,13 +12,19 @@ Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign
 
 ### Homebrew
 
-Run this command as the user who will manage the VMs.
+Open Terminal as the Mac user who will manage the VMs. Run `brew` as that user. Homebrew calls `sudo` to install the signed package and configure the system service. Keep `sudo` off the `brew` command.
+
+When Homebrew prints `Running installer for spooktacular` and Terminal prompts for `Password:`, enter your Mac login password and press Return. Terminal hides the characters as you type. You’ll choose a separate guest password when you first start a VM.
 
 ```shell
 brew install --cask spooky-labs/tap/spooktacular
 ```
 
-The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) installs the signed, notarized package. On first install, it gives your current Mac user permission to manage VMs and runs the background service as that user. You can complete the installation over SSH without a graphical login.
+Wait for Homebrew to report a successful installation. The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) configures `spookd` to run as the installing user on first install. Run `spook` without `sudo`. Upgrades preserve the original operator and service account.
+
+If you want to authenticate before Homebrew downloads the package, run `sudo -v` in the same Terminal window first. [Homebrew’s sudo guide](https://docs.brew.sh/Installation#running-without-sudo) explains which steps require administrator privileges.
+
+The full name `spooky-labs/tap/spooktacular` [trusts only this cask](https://docs.brew.sh/Tap-Trust). You can review the [cask definition](https://github.com/Spooky-Labs/homebrew-tap/blob/main/Casks/spooktacular.rb) before installing. Warnings about other taps don’t require changes for Spooktacular.
 
 ### Download
 
@@ -49,6 +55,18 @@ spook doctor
 
 Look for `spookd` online and confirm that both the Virtualization and vmnet entitlement checks pass. If a check fails, follow the suggested remedy and run `spook doctor` again.
 
+### If Homebrew says it’s already installed
+
+An interrupted password prompt can leave a cask entry before macOS installs the package. If `brew` reports the latest version but `spook` is missing, compare the two records.
+
+```shell
+brew list --cask --versions spooktacular
+pkgutil --pkg-info com.spooktacular.app.pkg
+ls -ld /Applications/Spooktacular.app /usr/local/bin/spook
+```
+
+If Homebrew lists a version but the receipt, app and CLI are all missing, follow the [interrupted installation guide](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/homebrew.md#retry-an-interrupted-installation). If the app is present and signature verification fails, stop and investigate before running any helper. Preserve the VM library and operator record.
+
 ### Start your first VM
 
 Run `spook ps -a` to check which names are available. An empty list is normal on a new host. Follow <doc:GettingStarted> to install macOS in a new VM, boot it and sign in over SSH.
@@ -64,5 +82,3 @@ brew upgrade --cask spooktacular
 ```
 
 For a direct package installation, download, verify and install the new package. Upgrades keep the original VM permissions and service user. Run `spook --version`, `spook service status` and `spook doctor` to check the updated host.
-
-If an installation was interrupted, follow the [recovery instructions](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/homebrew.md#retry-an-interrupted-installation).

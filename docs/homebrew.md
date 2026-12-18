@@ -6,13 +6,15 @@ The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a
 
 ## Install with Homebrew
 
+Run Homebrew as the Mac user who will manage the guests. When Homebrew announces the installer and asks for `Password:`, enter that user’s Mac login password in Terminal. No characters appear as you type. To authenticate before staging the package, run `sudo -v` first. Keep `brew` and `spook` unprivileged.
+
 ```sh
 brew install --cask spooky-labs/tap/spooktacular
 spook service status
 man spook
 ```
 
-Run Homebrew as the existing Mac user who will manage the guests. No signup or new macOS user is required. On first install the cask configures the service for the non-root user who invokes sudo, including in an SSH session. The service runs as that user. Existing package installations retain their operator and service account across updates.
+Homebrew uses [sudo for the package and system service](https://docs.brew.sh/Installation#running-without-sudo). On first install the cask runs `spookd` under the installing user’s account. Upgrades keep the original operator and service account. For passwordless setup on AWS-provided macOS images, see [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/).
 
 ### Shell completion
 
@@ -24,6 +26,23 @@ spook --generate-completion-script fish > "$__fish_config_dir/completions/spook.
 ```
 
 ### Retry an interrupted installation
+
+**Homebrew lists the latest version, but the app and command are missing.** Homebrew [saves the cask definition before running the installer](https://github.com/Homebrew/brew/blob/bd35fb4f8fc91c4eecb9210aa74f875b81eca22a/Library/Homebrew/cask/installer.rb#L156-L209). A canceled or expired password prompt can leave that definition behind. The v0.5.0 uninstall hook checks the app’s signature, so `brew reinstall` can also fail when the app is missing. `brew install --force` still checks the installed version.
+
+Wait for Homebrew and Installer to exit. Check the Mac from the account that started the installation.
+
+```sh
+brew list --cask --versions spooktacular
+pkgutil --pkg-info com.spooktacular.app.pkg
+ls -ld /Applications/Spooktacular.app /usr/local/bin/spook \
+  /Library/LaunchDaemons/com.spooktacular.app.daemon.plist
+launchctl print system/com.spooktacular.app.daemon
+find "$(brew --caskroom spooktacular)" -type f
+```
+
+If the receipt, app, CLI and service are all absent and only a package and cask definition remain, Homebrew has staged the download without completing installation. A second `brew install` may report that you already have the latest version. [Report the interrupted install](https://github.com/Spooky-Labs/homebrew-tap/issues) with the results above and `brew --version`. Redact personal paths. Leave the cask directory, VM library and operator record in place.
+
+If the installed app fails signature verification, stop before running any helper. Follow the [security reporting instructions](../SECURITY.md). Warnings about unrelated taps are separate from installer failures. The [fully qualified cask name](https://docs.brew.sh/Tap-Trust) grants trust only to Spooktacular.
 
 **Homebrew 7 reported a failed 0.4.1 postflight.** The package may already be installed even if the cask is missing. Version 0.4.2 verifies the app, CLI and service resource inside the signed installer before restoring the service. Shut down all guests and wait for pending work. Use the original operator account.
 
