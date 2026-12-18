@@ -14,7 +14,10 @@
   import { watchRepository } from '$lib/github'
   import metadata from '$lib/generated/repository.json'
 
-  let { page }: { page: SitePage } = $props()
+  let {
+    page,
+    Project,
+  }: { page: SitePage; Project?: typeof import('./lib/Project.svelte').default } = $props()
   const details = $derived(pages[page])
   const lab = new Simulation()
   let release = $state<Release>(metadata.snapshot)
@@ -83,7 +86,9 @@
 <a class="sr-only focus:not-sr-only" href="#main">Skip to content</a>
 <Navigation {page} {stars} version={release?.version} />
 <main id="main">
-  {#if page === 'features'}
+  {#if Project && (page === 'roadmap' || page === 'changelog')}
+    <Project {page} />
+  {:else if page === 'features'}
     <Features {lab} />
   {:else if page === 'downloads'}
     <Downloads {release} />

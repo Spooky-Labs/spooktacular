@@ -84,7 +84,7 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
     }
   }
   await page.route('https://api.github.com/**', (route) => route.abort())
-  for (const path of ['./', 'downloads/', 'license/', 'features/']) {
+  for (const path of ['./', 'downloads/', 'license/', 'features/', 'roadmap/', 'changelog/']) {
     await page.goto(path)
     const links = await page
       .locator('a[href], img[src], script[src], link[href]')

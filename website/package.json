@@ -35,5 +35,10 @@
     "tw-animate-css": "^1.5.0",
     "typescript": "^6.0.3",
     "vite": "^8.0.0"
+  },
+  "dependencies": {
+    "@mermaid-js/diagram-flowchart": "13.0.0",
+    "@mermaid-js/mermaid-base": "13.0.0",
+    "marked": "18.4.2"
   }
 }

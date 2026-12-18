@@ -41,5 +41,6 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
   ],
   resolve: { alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)) } },
-  build: { outDir: 'build', copyPublicDir: !isSsrBuild },
+  // Prerendered pages need the styles of lazy components even without JavaScript.
+  build: { outDir: 'build', copyPublicDir: !isSsrBuild, cssCodeSplit: false },
 }))

@@ -4,7 +4,7 @@
   import * as Popover from '$lib/components/ui/popover'
   import { buttonVariants } from '$lib/components/ui/button'
   import { Separator } from '$lib/components/ui/separator'
-  import { links, downloads, features } from './links'
+  import { links, downloads, features, roadmap, changelog } from './links'
   import ModeToggle from './ModeToggle.svelte'
   import Stars from './Stars.svelte'
 
@@ -18,6 +18,8 @@
   }: { stars: number | null; page: SitePage | 'docs'; version?: string } = $props()
   const menu = [
     { title: 'Features', url: features, key: 'features' },
+    { title: 'Roadmap', url: roadmap, key: 'roadmap' },
+    { title: 'Changelog', url: changelog, key: 'changelog' },
     { title: 'Downloads', url: downloads, key: 'downloads' },
   ]
 </script>
@@ -72,7 +74,7 @@
       />Spooktacular
     </a>
     <div
-      class="hidden items-center gap-7 text-sm font-medium text-muted-foreground min-[850px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"
+      class="hidden items-center gap-7 text-sm font-medium text-muted-foreground min-[1000px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"
     >
       {@render pageLink(menu[0])}
       <Popover.Root bind:open={opened}>
@@ -90,13 +92,13 @@
           {@render docLinks()}
         </Popover.Content>
       </Popover.Root>
-      {@render pageLink(menu[1])}
+      {#each menu.slice(1) as item (item.key)}{@render pageLink(item)}{/each}
     </div>
     <div class="flex items-center gap-1.5">
       <Stars {stars} />
       <ModeToggle />
     </div>
-    <div class="min-[850px]:hidden">
+    <div class="min-[1000px]:hidden">
       <Sheet.Root bind:open={mobile}>
         <Sheet.Trigger
           class={buttonVariants({ variant: 'ghost', size: 'icon-lg' })}

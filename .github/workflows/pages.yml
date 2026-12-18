@@ -37,6 +37,9 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY" --jq '{stargazers_count}' > "$RUNNER_TEMP/repo.json"
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{tag_name, published_at, draft, prerelease, assets: [.assets[] | {name, state, size, digest, browser_download_url}]}' > "$RUNNER_TEMP/release.json"
+          set -o pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq '[.[][] | select(.draft == false and .published_at != null) | {tag_name, name, published_at, draft, prerelease, body}]' > "$RUNNER_TEMP/releases.json"
       - run: npm ci --ignore-scripts
       - run: npm run build
         env:

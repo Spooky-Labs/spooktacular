@@ -1,0 +1,146 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { api, repository } from '../src/lib/release.mjs'
+
+test.beforeEach(async ({ page }) => {
+  await page.route(api + '**', (route) => route.abort())
+})
+
+test('Roadmap follows main and safely renders tasks, Markdown and repository links', async ({
+  page,
+}) => {
+  await page.route(api + '/contents/ROADMAP.md?ref=main', (route) => {
+    expect(route.request().headers().accept).toBe('application/vnd.github.raw+json')
+    return route.fulfill({
+      contentType: 'text/plain',
+      body: [
+        '# Spooktacular roadmap',
+        '',
+        '## Live priorities',
+        '',
+        '- [x] **Published** [guide](docs/guide.md#go)',
+        '- [ ] Next [unsafe](javascript:alert(1))',
+        '',
+        '<img src=x onerror="alert(1)">',
+      ].join('\n'),
+    })
+  })
+  await page.goto('./')
+  await page.locator('nav').getByRole('link', { name: 'Roadmap', exact: true }).first().click()
+  const section = page.locator('#live-priorities')
+  await expect(section.locator('li')).toHaveCount(2)
+  await expect(section.locator('li').first()).toContainText('Completed.')
+  await expect(section.locator('li').last()).toContainText('Open.')
+  await expect(section.getByText('guide')).toHaveAttribute(
+    'href',
+    repository + '/blob/main/docs/guide.md#go',
+  )
+  await expect(section.locator('img, script, a[href^="javascript:"]')).toHaveCount(0)
+})
+
+test('Changelog retries after an outage and shows only public releases in publication order', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.goto('./')
+  await page.getByLabel('Open navigation').click()
+  await page.getByLabel('Mobile navigation').getByText('Changelog').click()
+  await expect(page.getByRole('status')).toContainText('Couldn’t refresh')
+  await expect(page.getByText('GitHub Releases', { exact: true })).toHaveAttribute(
+    'href',
+    repository + '/releases',
+  )
+  const entry = { tag_name: 'v1.0.0', draft: false, published_at: '2026-01-01T00:00:00Z', body: '' }
+  await page.route(api + '/releases?per_page=100&page=1', (route) =>
+    route.fulfill({
+      json: [
+        entry,
+        { ...entry, tag_name: 'draft', draft: true },
+        { ...entry, tag_name: 'no-date', published_at: null },
+        {
+          ...entry,
+          tag_name: 'v2.0.0-beta',
+          prerelease: true,
+          published_at: '2026-02-01T00:00:00Z',
+          body: 'Live changes\n\n### Verify\n\n[Notes](docs/test.md)',
+        },
+      ],
+    }),
+  )
+  await page.getByRole('button', { name: 'Retry' }).click()
+  const entries = page.locator('article section')
+  await expect(entries.first()).toContainText('Live changes')
+  await expect(entries).toHaveCount(2)
+  await expect(entries.first()).toContainText('Pre-release')
+  await expect(entries.last()).toContainText('View release on GitHub')
+  await page.getByText('Full release notes').click()
+  await expect(entries.first().getByText('Notes', { exact: true })).toHaveAttribute(
+    'href',
+    repository + '/blob/v2.0.0-beta/docs/test.md',
+  )
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+})
+
+test('static pages include repository content at phone width without JavaScript', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({
+    baseURL,
+    javaScriptEnabled: false,
+    viewport: { width: 320, height: 740 },
+  })
+  await page.goto('roadmap/')
+  await expect(page.locator('[data-roadmap-flow] svg').first()).toBeVisible()
+  await expect(page.locator('[data-roadmap-flow] svg').first()).toHaveAccessibleName(/.+/)
+  const headings = readFileSync('../ROADMAP.md', 'utf8').match(/^## .+$/gm) ?? []
+  await expect(page.locator('article section')).toHaveCount(headings.length)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.goto('changelog/')
+  const history = JSON.parse(readFileSync('src/lib/generated/releases.json', 'utf8'))
+  await expect(page.locator('article section')).toHaveCount(history.length)
+  if (history.length) await expect(page.locator('article h2').first()).toContainText(history[0].tag)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.close()
+})
+
+test('a new GitHub flowchart uses the active theme and respects reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.route(api + '/contents/ROADMAP.md?ref=main', (route) =>
+    route.fulfill({
+      contentType: 'text/plain',
+      body: [
+        '# Roadmap',
+        '',
+        '```mermaid',
+        'flowchart TD',
+        '  accTitle: Updated plan',
+        '  A("First goal") --> B("Next goal")',
+        '```',
+      ].join('\n'),
+    }),
+  )
+  await page.goto('roadmap/')
+  const graph = page.getByRole('img', { name: 'Updated plan' })
+  await expect(graph).toBeVisible()
+  await expect(graph).toContainText('Next goal')
+  const edge = graph.locator('.edge path').first()
+  await expect(edge).toHaveCSS('animation-name', 'none')
+  const paint = () => edge.evaluate((el) => getComputedStyle(el).stroke)
+  const light = await paint()
+  await page.getByRole('button', { name: 'Toggle theme' }).click()
+  await expect.poll(paint).not.toBe(light)
+  await expect(graph).toHaveCount(1)
+})
+
+test('the built flowchart draws its connections when it enters view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('roadmap/')
+  const flow = page.locator('[data-roadmap-flow]').first()
+  await flow.scrollIntoViewIfNeeded()
+  await expect(flow).toHaveClass(/playing/)
+  await expect(flow).not.toHaveClass(/waiting/)
+  await expect(flow.locator('.edge path').first()).not.toHaveCSS('animation-name', 'none')
+})
