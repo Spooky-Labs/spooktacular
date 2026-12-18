@@ -104,6 +104,57 @@ struct DaemonTests {
     }
 
 
+    @Test func failedMigrationRestoresGuestAndSnapshots() async throws {
+        let h = try Host([])
+        let fm = FileManager.default
+        let disk = try temporaryFile(String(repeating: "x", count: 1024 * 1024))
+        defer { try? fm.removeItem(at: disk) }
+        let image = try FileHandle(forReadingFrom: disk)
+        defer { try? image.close() }
+        try await h.call(Request(command: .create, name: "dev", guest: .linux), image: image)
+        try await h.call(Request(command: .snapshotCreate, name: "dev", source: "clean"))
+        let record = try await h.status().machine
+        let root = h.root.resolvingSymlinksInPath()
+        let source = root.appendingPathComponent("machines/dev")
+        let history = root.appendingPathComponent("snapshots/dev")
+        let mount = LibraryLocation(url: root, volume: "fixture")
+        let reader = GuestVolumeReader { _ in mount }
+        let entry = GuestStorage(mount: mount, machine: record, macIdentifier: nil)
+        try fm.createDirectory(at: entry.directory, withIntermediateDirectories: false)
+        var attempted = false
+        do {
+            _ = try await entry.migrate(from: source, snapshots: history, reader: reader) {
+                attempted = true
+                #expect(!fm.fileExists(atPath: source.path))
+                #expect(!fm.fileExists(atPath: history.path))
+                throw Failure("Simulated registry write failure")
+            }
+            Issue.record("Unexpectedly committed the failed move")
+        } catch let error as Failure {
+            #expect(error.localizedDescription == "Simulated registry write failure")
+        }
+        #expect(attempted)
+        #expect(try MachineFiles.readRecord(source).instanceID == record.instanceID)
+        #expect(try MachineFiles.readRecord(history.appendingPathComponent("clean")).instanceID == record.instanceID)
+        #expect(try fm.contentsOfDirectory(atPath: entry.directory.path).isEmpty)
+        try await h.call(Request(command: .snapshotRestore, name: "dev", source: "clean", force: true))
+    }
+
+    @Test func mismatchedSnapshotLeavesOriginalUntouched() async throws {
+        var record = sample()
+        record.instanceID = UUID()
+        let h = try Host([record])
+        try await h.call(Request(command: .snapshotCreate, name: "dev", source: "clean"))
+        var replacement = record
+        replacement.instanceID = UUID()
+        try MachineFiles.save(replacement, to: h.root.appendingPathComponent("snapshots/dev/clean"))
+        await #expect(throws: Failure.self) {
+            try await h.call(Request(command: .snapshotRestore, name: "dev", source: "clean", force: true))
+        }
+        #expect(try MachineFiles.readRecord(h.root.appendingPathComponent("machines/dev")).instanceID == record.instanceID)
+        #expect(try await h.status().machine.instanceID == record.instanceID)
+    }
+
     @Test func storageReadOnlyProbe() async throws {
         let h = try Host()
         let root = h.root.standardizedFileURL.resolvingSymlinksInPath()
