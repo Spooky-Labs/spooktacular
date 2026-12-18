@@ -30,6 +30,7 @@ entries.each do |title, path|
   text << "- [#{title}](#{base}/#{path})\n"
 end
 text << "- [Deploy on AWS EC2 Mac](#{site}/docs/documentation/spooktacular/aws/)\n"
+text << "- [Benchmark on AWS](#{site}/docs/documentation/spooktacular/benchmarking/)\n"
 schema = "schemas/environment-v1.schema.json"
 abort "Missing recipe schema" unless File.file?("docs/#{schema}")
 text << "- [Environment schema v1](#{site}/#{schema})\n"

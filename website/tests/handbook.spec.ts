@@ -12,6 +12,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
     ['docs/', 'spook doctor'],
     ['docs/documentation/spooktacular/installation/', 'Mac login password'],
     ['docs/documentation/spooktacular/aws/', 'spook --dry-run storage move dev'],
+    ['docs/documentation/spooktacular/benchmarking/', 'openssl speed -elapsed -multi 4 sha256'],
     ['docs/documentation/spooktacular/independentstorage/', 'spook storage attach'],
     ['docs/documentation/spooktacular/commands/', 'spook storage move'],
     ['docs/documentation/spookcore/cli/', 'Parse and dispatch'],
@@ -49,6 +50,20 @@ test('AWS storage search leads to TCC guidance and a read-only service check', a
     'href',
     /\/spooktacular\/independentstorage\/$/,
   )
+})
+
+test('AWS readers can follow the host and guest benchmark without changing cloud settings', async ({ page }) => {
+  await page.route(api + '**', (route) => route.abort())
+  await page.goto('docs/documentation/spooktacular/aws/')
+  await page.locator('article .prose-doc').getByRole('link', { name: 'Benchmark on AWS' }).first().click()
+  await expect(page).toHaveURL(/\/spooktacular\/benchmarking\/$/)
+  const article = page.locator('main article')
+  await expect(article.locator('[data-scene="benchmark"] .volume')).toHaveText('EBS')
+  await expect(article).toContainText('bench_disk /Volumes/Build/bench')
+  await expect(article).toContainText('bench_disk "$HOME"')
+  await expect(article).toContainText('Restore the original throughput')
+  await expect(article.locator('pre').filter({ hasText: 'aws ec2' })).toHaveCount(1)
+  await expect(article.locator('pre').filter({ hasText: 'aws ec2' })).toContainText('describe-volumes')
 })
 
 test('search goes directly to a command and loads no DocC runtime', async ({ page }) => {

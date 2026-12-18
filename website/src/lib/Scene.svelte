@@ -182,6 +182,23 @@
     {@render link('M105 179v10l32 16h157l40-20v-20')}
     {@render unit(334, 79, 0.635, 'first-boot')}
     <text class="arrive" x="223" y="191">spook run dev</text>
+  {:else if name === 'benchmark'}
+    {@render unit(98, 65, 0.55, 'source', false)}
+    {@render unit(342, 65, 0.55, 'remote')}
+    <text x="98" y="154">Host</text>
+    <text x="342" y="154">Guest</text>
+    {#each ['M98 166v8l30 15h24l34-17', 'M342 166v8l-30 15h-24l-34-17'] as route, i}
+      <path d={route} stroke="var(--edge)" stroke-opacity=".45" />
+      <path
+        d={route}
+        class="line"
+        style:animation-delay={0.45 + i * 1.65 + 's'}
+        stroke="var(--signal)"
+        stroke-width="2"
+        pathLength="1"
+      />
+    {/each}
+    {@render disk(220, 'EBS')}
   {:else if name === 'disks'}
     {#each restoreFirst ? [335,105] : [105,335] as x, i}
       <g class:replace={i === 1}>

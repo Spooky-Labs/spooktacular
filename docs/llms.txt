@@ -18,4 +18,5 @@ Get permission before deleting machines, volumes, snapshots or templates.
 - [EC2 Mac checks](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.0/docs/ec2-retest.md)
 - [Reporting vulnerabilities privately](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.0/SECURITY.md)
 - [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/)
+- [Benchmark on AWS](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/)
 - [Environment schema v1](https://spooktacular.io/schemas/environment-v1.schema.json)

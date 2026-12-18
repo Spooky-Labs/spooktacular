@@ -31,6 +31,7 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 - <doc:Storage>
 - <doc:IndependentStorage>
 - <doc:AWS>
+- <doc:Benchmarking>
 
 ### Follow a command through the system
 
