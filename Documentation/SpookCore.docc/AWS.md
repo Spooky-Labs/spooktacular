@@ -1,0 +1,120 @@
+# Deploy on AWS EC2 Mac
+
+Run two independent macOS guests on one EC2 Mac, choose where their disks live, and check storage access before installing a runner.
+
+## Overview
+
+Start with the default library on the Mac’s root EBS volume. This is the shortest path to a working headless host. You can keep a development VM on one Xcode version and rebuild a second VM for CI.
+
+> Important: In the v0.5.0 EC2 test on an M2 Pro with macOS 27.2.1, the default library worked with System Integrity Protection enabled. The service could not open the prepared directories on two additional APFS volumes. Separate-volume recovery and benchmarks remain unverified. The test does not establish a general Full Disk Access requirement for EBS.
+
+### Prepare one host
+
+1. Choose an Apple silicon [EC2 Mac Dedicated Host](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html) and a compatible macOS 27 or later image. Check capacity, quota and image availability in the same Availability Zone before allocating. AWS allows one Mac instance per host and requires a minimum 24-hour host allocation.
+2. [Launch the Mac instance](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/mac-instance-launch.html) with an encrypted root disk. Budget for the host OS, cached restore image, installed guests, snapshots and growth. Keep a reserve for host updates and temporary writes.
+3. Restrict SSH to your management path. Provide outbound DNS and HTTPS to Apple, Homebrew and the services your workloads use. A private subnet needs an approved outbound route, such as a NAT gateway. Check security groups, network ACLs and VPC policies.
+4. [Connect to the Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html) as the intended operator. Install Homebrew if needed. Run the commands below on the Mac. The signed package installs the local service. Spooktacular needs no AWS credentials to run a VM.
+
+```shell
+uname -m
+sw_vers -productVersion
+df -h /
+brew install --cask spooky-labs/tap/spooktacular
+spook --version
+spook service status
+spook doctor --json
+spook ps -a
+```
+
+Expect `arm64`, a supported OS, matching client and service versions, and an online `spookd`. Resolve failed checks before continuing. Choose the library location before pulling an image or creating guests.
+
+### Choose an EBS layout
+
+**Root EBS volume.** Leave the defaults in place for the first deployment. Spooktacular stores the library under `/Library/Application Support/Spooktacular`. Each VM has its own virtual disk. Both share the root volume’s capacity and EBS snapshot boundary. If space is the constraint, [expand the EBS volume and APFS container](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/mac-instance-increase-volume.html) after taking a backup and identifying the correct device. This keeps the library at the same path and requires no Spooktacular privacy changes.
+
+**One additional EBS volume for the library.** Use this when the cache, templates, guest disks, local snapshots and named data volumes should share a separate capacity budget. Prepare an empty, service-owned APFS directory with mode `0700` on a verified mount. The current library must also be empty and idle. On a fresh host, preview the change first.
+
+```shell
+diskutil info /Volumes/VMs
+spook --dry-run config set storage.path /Volumes/VMs/Library
+```
+
+Only after the preview succeeds, use `spook config set storage.path /Volumes/VMs/Library` to select it. This does not move existing VMs. The host retains service state. Remount the registered volume before starting the service after a reboot. Treat this layout as unverified on headless EC2 Macs until you test access and restart.
+
+**One additional EBS volume per persistent VM.** Choose this layout to back up or restore one guest separately. Attach the volumes to the Mac in its Availability Zone. macOS mounts each filesystem and `spookd` manages VM files on it. The guest sees a virtual disk. AWS device identifiers stay on the host. The primary library still needs space for cached images and templates. A local restore image supplied with `--ipsw` is staged on the destination, so allow space there for both the image and the install. Ephemeral guests cannot use `--storage`.
+
+Follow the [volume preparation checklist](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#prepare-the-mac) for two blank, encrypted gp3 volumes. Record each EBS ID, APFS UUID and mount path. The root disk can also appear as external. Never identify a disk by enumeration order or format a restored volume.
+
+**Guest data disks.** `spook volume create` makes a virtual data disk in the library. Attach it with `run --volume` for each boot. Back it up separately from a VM placed on its own EBS volume. A read-only `--share` exposes a host directory for that boot. Neither option attaches an AWS block device directly to a guest.
+
+### Check storage from the daemon
+
+For a per-VM test, check both mount points, UUIDs, ownership and available space. Each existing `Spooktacular` folder should be empty, owned by the service account and mode `0700`.
+
+```shell
+diskutil info /Volumes/SpookA
+diskutil info /Volumes/SpookB
+df -h / /Volumes/SpookA /Volumes/SpookB
+ls -lde /Volumes/SpookA/Spooktacular /Volumes/SpookB/Spooktacular
+```
+
+If you have a stopped, persistent VM in the primary library and the installer is idle, substitute its name for `dev`. These previews ask the daemon to validate the source and inspect each prepared destination. Leave `--dry-run` in place.
+
+```shell
+spook --dry-run storage move dev --storage /Volumes/SpookA
+spook --dry-run storage move dev --storage /Volumes/SpookB
+```
+
+A successful preview does not prove write access. If the directory is missing, the preview can return before testing it. In v0.5.0, `create --dry-run` only previews the client request and `doctor` checks free space on the library volume. Neither tests access to a new destination. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
+
+### Diagnose TCC and Full Disk Access on macOS
+
+Transparency, Consent, and Control (TCC) is a separate check from filesystem ownership. A successful directory listing over SSH proves what the shell can read. The service runs in a different context. [Apple explains](https://developer.apple.com/forums/thread/678819) why a background process can receive a denial without a prompt.
+
+First rule out a missing mount, disabled ownership, a wrong UUID, insufficient space and the wrong service account. To correlate a failed preview with macOS privacy decisions, inspect recent logs locally. Redact paths and identifiers before sharing excerpts.
+
+```shell
+sudo log show --last 5m --style compact --predicate 'process == "tccd" AND (eventMessage CONTAINS[c] "spook" OR eventMessage CONTAINS[c] "com.spooktacular.app")'
+```
+
+**No change to privacy settings.** If the intended operation succeeds, leave permissions alone. If the mount is denied and policy changes are out of scope, keep the default library on root EBS. Missing or redacted log entries are inconclusive. The reported `SystemPolicyAllFiles` denial identifies a check macOS made. It does not prove that broad access is the only solution.
+
+**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). This leaves open whether macOS treats an attached EBS device that way or lets the service list, reopen and restore a complete VM directory. The [test without privacy changes](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
+
+**Interactive administration.** If your policy permits a grant, use [AWS’s SSH-tunneled Screen Sharing procedure](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html). In System Settings, open Privacy & Security. Inspect Files & Folders for the responsible signed app and a relevant volume control if one is available. A GUI session alone does not authorize a launch daemon. Reserve Full Disk Access for an explicitly approved, verified need. It covers substantially more than the VM folders.
+
+**Managed hosts.** On an enrolled Mac, ask the device administrator to match the responsible signed code and its code requirement. [Apple’s privacy policy services](https://developer.apple.com/documentation/devicemanagement/privacypreferencespolicycontrol/services-data.dictionary) distinguish `SystemPolicyRemovableVolumes` and `SystemPolicyAllFiles`. Test the narrower policy only if the OS classifies the volume accordingly. Neither policy has been validated for this EC2 configuration. Both change effective permissions.
+
+After any approved change, repeat the same daemon operation and a disposable guest boot, then retest after a planned reboot. Keep SIP enabled. Never edit the TCC database, relax directory permissions or run the service as root to resolve this error.
+
+### Boot and verify a guest
+
+For the default library, use an unused VM name and a public key whose private half is available to OpenSSH on the host. Provision on a trusted network. If you already created a guest on dedicated storage, skip `create` and use its name below.
+
+```shell
+spook create dev
+spook run dev --ssh-key ~/.ssh/id_ed25519.pub --wait
+spook exec dev --no-input -- sw_vers
+spook exec dev --no-input -- curl -fsSI --max-time 25 https://github.com/
+spook network list
+```
+
+Set the guest password at first boot. `--wait` checks the SSH greeting. The first `exec` verifies authentication. The second checks HTTPS from inside the guest. Check each recipe’s actual endpoints and redirects too. If downloads fail, check DNS, TLS trust, proxy rules, outbound TCP 443 and VPC routing. Guest HTTPS worked at host MTU 9001 in the retest. The MTU alone cannot diagnose a routing failure.
+
+Repeat with a second name such as `build`. Two macOS guests can be active, including paused guests. The host can reach each guest over its private subnet. Check routing and firewall rules before trusting guest isolation. Keep the service local to the host.
+
+### Run CI and recover from failure
+
+Follow <doc:GuestAccess> for noninteractive login and <doc:Environments> for runner setup. Review recipes before execution. Register each runner separately. Keep credentials out of templates, shell arguments and logs. Before accepting untrusted jobs, verify guest access to other guests, host services and [EC2 instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) is blocked. Test without retrieving credentials. Review [GitHub’s runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+If installation stalls, check `df -h` on the library and destination, `spook system df`, `spook events --once` and `spook logs dev --since 10m`. In v0.5.0, the storage check can pass before a later disk-full failure. Interrupting the CLI can leave the daemon installing. Avoid concurrent retries and preserve the installation directory. Recover space outside the active VM files and confirm the operation has ended before retrying.
+
+For unattended shutdown, follow <doc:Lifecycle> to supply the guest administrator password through a trusted pipe to `spook stop dev --ssh --password-stdin --no-input`. Confirm `stopped` with `spook ps -a`. Never force power off to take a backup.
+
+### Prove recovery before scaling
+
+Use the [EC2 recovery test](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#prove-isolation-and-recover-a) on disposable guests. Stop A cleanly and unmount its dedicated filesystem before [taking an EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html). Keep B running and check its marker hash throughout. Restore A with the original disk offline. Verify its identity, SSH fingerprint, marker hash and local snapshots. A restored filesystem may retain its original UUID. Check the EBS ID separately.
+
+Repeat after a reboot and on the intended host model before rolling out to a fleet. Track installed versions, mount identities, available capacity and guest readiness per host. Benchmark the same workload on the host, one guest and two guests only after storage and recovery pass.
+
+When retiring the test, preserve required data and check volume retention settings before terminating the instance. Release the Dedicated Host when eligible. Review retained EBS volumes, snapshots, public addresses and NAT gateways for ongoing charges.

@@ -101,14 +101,13 @@
   />
   <div>
     <p class="eyebrow">Storage on EC2 Mac</p>
-    <h2 class="section-title">Restore one VM while the other keeps building.</h2>
+    <h2 class="section-title">Choose where your VM disks live.</h2>
     <p class="section-lead mt-4">
-      Mount a separate EBS volume for each guest. Spooktacular keeps the boot disk, snapshots and
-      virtual Mac identity together. You can stop one guest for a backup without taking the host
-      offline.
+      Start with the root EBS volume. If you need a separate backup for each guest, check that
+      the background service can read and write each additional volume before you move a VM.
     </p>
-    <a class="sub-link mt-6" href={guides + 'independentstorage/'}>
-      See the disk layout and recovery steps <ArrowRight aria-hidden="true" />
+    <a class="sub-link mt-6" href={guides + 'aws/'}>
+      Compare EBS layouts and access checks <ArrowRight aria-hidden="true" />
     </a>
   </div>
 </section>

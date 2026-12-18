@@ -7,6 +7,7 @@
     ArrowRight,
     ArrowLeft,
     BookOpen,
+    Cloud,
     Terminal,
     HardDrive,
     Network,
@@ -54,6 +55,7 @@
     {
       title: 'Operations',
       items: [
+        { name: 'Deploy on AWS', icon: Cloud, path: guide + 'aws', art: 'host' },
         { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: '' },
         { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
         { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
@@ -91,10 +93,9 @@
       art: 'branch',
     },
     {
-      key: 'independentstorage',
-      name: 'Recover one guest at a time',
-      detail:
-        'Put each guest on its own APFS disk and leave the second VM running during recovery.',
+      key: 'aws',
+      name: 'Deploy on AWS',
+      detail: 'Choose an EBS layout, check access from the service and test guest networking.',
       art: 'disks',
     },
     {

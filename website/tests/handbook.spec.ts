@@ -10,6 +10,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   })
   for (const [url, term] of [
     ['docs/', 'spook doctor'],
+    ['docs/documentation/spooktacular/aws/', 'spook --dry-run storage move dev'],
     ['docs/documentation/spooktacular/independentstorage/', 'spook storage attach'],
     ['docs/documentation/spooktacular/commands/', 'spook storage move'],
     ['docs/documentation/spookcore/cli/', 'Parse and dispatch'],
@@ -25,6 +26,23 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   await question.locator('summary').click()
   await expect(question.getByText('Correct', { exact: true })).toBeVisible()
   await p.close()
+})
+
+test('AWS storage search leads to TCC guidance and a read-only service check', async ({ page }) => {
+  await page.route(api + '**', (route) => route.abort())
+  await page.goto('docs/')
+  await page.getByRole('searchbox').fill('TCC')
+  await page.locator('#matches a').filter({ hasText: 'Full Disk Access' }).click()
+  await expect(page).toHaveURL(/\/spooktacular\/aws\/#diagnose-tcc/i)
+  await expect(page.locator('h2:target')).toContainText('TCC')
+  const article = page.locator('main article')
+  await expect(article).toContainText('spook --dry-run config set storage.path')
+  await expect(article).toContainText('spook --dry-run storage move dev')
+  await expect(article).toContainText('Keep SIP enabled')
+  await expect(article.getByRole('link', { name: 'One disk per guest' }).first()).toHaveAttribute(
+    'href',
+    /\/spooktacular\/independentstorage\/$/,
+  )
 })
 
 test('search goes directly to a command and loads no DocC runtime', async ({ page }) => {
