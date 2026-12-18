@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-func sample(_ name: String = "dev", firstBoot: Bool = false) -> Machine {
+func sample(_ name: String = "dev", firstBoot: Bool = false, subnet: String = "192.168.64") -> Machine {
     Machine(name: name, guest: .macos, user: "builder", cpus: 2, memory: 4 * gib,
-            disk: 32 * gib, mac: "02:00:00:00:00:01", subnet: "192.168.64", firstBoot: firstBoot)
+            disk: 32 * gib, mac: "02:00:00:00:00:01", subnet: subnet, firstBoot: firstBoot)
 }
 
 func temporaryFile(_ text: String) throws -> URL {

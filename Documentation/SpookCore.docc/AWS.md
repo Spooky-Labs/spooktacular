@@ -134,9 +134,21 @@ Repeat with a second name such as `build`. Two macOS guests can be active, inclu
 
 ### Check automation after disconnecting
 
-Run `spook doctor --guest dev --json` and `spook wait dev --https github.com --timeout 120` with v0.5.2 or later from the actual job. Repeat after the initiating SSH connection closes and after a planned reboot, once the guest is running again. An agent may depend on an SSH agent socket or credentials that disappeared with the session. Compare the greeting and login checks separately before changing network settings. In v0.5.3 the daemon checks the greeting and the job performs the login. In v0.5.4, an explicit Local Network denial for the daemon triggers a greeting check in the job’s own session. Check the greeting advisory before assuming the same check will work after logout. In v0.5.2 a failed CLI greeting check skips login.
+On v0.5.5 or later, provision the guest and verify its SSH host key before running this check. Use the actual job account and its normal credentials. Run each command independently and capture its exit status.
+
+```sh
+spook wait dev --authenticated --timeout 120
+spook doctor --guest dev --json
+spook wait dev --https github.com --timeout 120
+```
+
+Repeat after the initiating SSH session closes and after a planned reboot, once the VM is running again. A forwarded SSH agent may disappear at logout. For a stopped, provisioned guest, use `spook run dev --wait-authenticated --timeout 120`. The check opens a fresh OpenSSH connection. It requires working login credentials and verifies that the boot did not change. Doctor reports the SSH greeting and batch login separately. A greeting denial can still fail doctor even when login works.
+
+Keep plain `--wait` for a greeting check. Starting in v0.5.4, if macOS explicitly denies the daemon Local Network access, the CLI tries the greeting in the job’s session. Neither a successful interactive check nor a purpose string guarantees unattended access.
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
+
+For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktacular.io/ec2-retest.md). Apple documents a system-wide Ethernet exception. Its applicability to a particular VM network needs validation. The installer and CLI leave this setting unchanged.
 
 ### Run CI and recover from failure
 

@@ -439,7 +439,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         session.startedAt = Date()
         let hint = record.account?.remoteLogin == false ? " Remote Login disabled." : " SSH may take a few minutes."
-        return Response(message: "Started \(name) (\(record.ip))." + hint)
+        return Response(message: "Started \(name) (\(record.ip))." + hint, bootID: session.bootID)
     }
 
     private func control(_ request: Request, record: Machine) async throws -> Response {

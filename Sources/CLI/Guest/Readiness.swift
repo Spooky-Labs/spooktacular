@@ -106,7 +106,7 @@ extension CLI {
             try Task.checkCancellation()
             guard ContinuousClock.now < deadline else { break }
             let current = try await sendAsync(Request(command: .inspect, name: machine.name), deadline: deadline)
-            try validateGreeting(current, machine: machine, boot: boot)
+            try validateBoot(current, machine: machine, boot: boot)
             if received {
                 return Check(name: name, ok: true, remedy: "",
                              advisory: "macOS denied spookd Local Network access. spook verified the greeting in this session.")
@@ -147,6 +147,61 @@ extension CLI {
             checks.append(Check(name: login, ok: false, remedy: message))
         }
         try reportChecks(checks)
+    }
+
+    /// Wait for a fresh authenticated connection to one boot. Only pre-login transport failures can retry.
+    func waitForLogin(_ name: String, started: (machine: Machine, boot: UUID)? = nil,
+                      deadline: ContinuousClock.Instant) async throws {
+        var delay = 1
+        var last = "No SSH login completed."
+        func expired() -> Failure {
+            Failure("SSH login to \(name) timed out. \(last) Check spook doctor --guest \(name).", code: 124)
+        }
+        func inspectBoot() async throws -> Response {
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { throw expired() }
+            do {
+                let response = try await sendAsync(Request(command: .inspect, name: name), deadline: deadline)
+                guard ContinuousClock.now < deadline else { throw expired() }
+                return response
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if ContinuousClock.now >= deadline { throw expired() }
+                throw error
+            }
+        }
+        var current = try await inspectBoot()
+        guard let status = current.machines.first, status.machine.name == name else {
+            throw Failure("Missing guest identity. Check spook inspect \(name).")
+        }
+        let machine = started?.machine ?? status.machine
+        try checkSSHGuest(machine, current: status)
+        guard let boot = started?.boot ?? current.bootID else {
+            throw Failure("Missing VM boot identity. Update the CLI and service together.")
+        }
+        while true {
+            try validateBoot(current, machine: machine, boot: boot)
+            guard current.machines.first?.machine.account?.remoteLogin != false else {
+                throw Failure("Remote Login is disabled.")
+            }
+            do {
+                let response = try await guestProbe(machine, "true", min(deadline, .now + .seconds(15)))
+                try Task.checkCancellation()
+                guard ContinuousClock.now < deadline else { throw expired() }
+                guard response.exitCode == 0, response.machine == name else {
+                    throw GuestReadiness.sshFailure("")
+                }
+            } catch let pending as GuestReadiness.Connecting {
+                last = pending.reason + "."
+                try await Task.sleep(until: min(deadline, .now + .seconds(delay)), clock: .continuous)
+                delay = min(8, delay * 2)
+                current = try await inspectBoot()
+                continue
+            }
+            try validateBoot(await inspectBoot(), machine: machine, boot: boot)
+            return
+        }
     }
 
     /// Retry only a side-effect-free HEAD request within the remaining SSH wait budget.

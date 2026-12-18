@@ -229,6 +229,8 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
         /// Wait for an SSH greeting. Login requires separate credentials.
         @Flag(help: "Wait for an SSH greeting. Login requires separate credentials.") var wait = false
+        /// Confirm a fresh login to a provisioned VM after startup.
+        @Flag(help: "Wait for a verified batch SSH login to a provisioned guest.") var waitAuthenticated = false
         /// Persistent data volumes attached for this boot.
         @Option(help: "Attach a named data disk for this boot. Repeatable.") var volume: [String] = []
         /// Read-only installation directory.
@@ -252,6 +254,8 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
         /// Wait for SSH.
         @Flag(help: "Wait for SSH.") var wait = false
+        /// Confirm a fresh login to a provisioned VM after startup.
+        @Flag(help: "Wait for a verified batch SSH login to a provisioned guest.") var waitAuthenticated = false
         /// Run a local script in the guest.
         @Option(help: "Run a local script in the guest.", completion: .file()) var setup: String?
         /// Timeout in seconds, 1–86400.
@@ -268,7 +272,9 @@ extension Spook {
     struct Wait: ParsableCommand {
         /// Parser settings and help for the `wait` command.
         static let configuration = CommandConfiguration(
-            commandName: "wait", abstract: "Wait for an SSH greeting or check HTTPS from the guest.")
+            commandName: "wait", abstract: "Wait for an SSH greeting, verified SSH login or guest HTTPS.")
+        /// Verify the operator can run a command without prompting.
+        @Flag(help: "Run true over a fresh, verified batch SSH connection.") var authenticated = false
         /// Optional HTTPS destination checked from the guest.
         @Option(help: "Use verified batch SSH to check HTTPS from the guest to a DNS hostname.")
         var https: String?

@@ -131,11 +131,11 @@ Apple’s Virtualization framework delivers the request to the guest. Run `spook
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.5.4 recipe | Guest | Next step |
+| Download a v0.5.5 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.4/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.4/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.4/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 <p align="center">
   <img src="docs/assets/recipe.svg" width="600" alt="The host combines two JSON recipes. The build VM installs and checks the runner over SSH. Registration happens separately." />
@@ -143,7 +143,7 @@ An **environment** is a JSON recipe with installation steps and checks. Spooktac
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.4/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -257,6 +257,8 @@ security find-generic-password -s spook-ci -w | spook run ci --password-stdin --
 spook exec ci -- sw_vers
 security find-generic-password -s spook-ci -w | spook stop ci --ssh --password-stdin
 ```
+
+On subsequent boots, use `spook run ci --wait-authenticated --timeout 120` with the verified host key and credentials available to the job. For a running guest, use `spook wait ci --authenticated`.
 
 `--wait` checks for an SSH greeting. `spook exec` confirms authenticated access. The last command supplies the guest administrator password to sudo over verified SSH. Use `spook restart ci --ssh --password-stdin --wait` with the same pipe to restart a running VM. For a password-only guest, use [the provisioning guide](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/) to add a key. Keep secrets out of arguments, recipes and templates.
 
@@ -413,7 +415,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📋 Releases
 
-[v0.5.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.4) retries the SSH greeting from the operator’s session if macOS denies the service Local Network access. The CLI checks that the same VM boot is still running. Guest login and HTTPS checks continue to use OpenSSH independently. See [all releases](https://github.com/Spooky-Labs/spooktacular/releases) for the changelog, signed downloads and build attestations. The [roadmap](ROADMAP.md) tracks upcoming work.
+[v0.5.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.5) adds authenticated SSH readiness for provisioned guests. A CI job can check that its own credentials work on the same boot before starting a build.
 
 ## 📄 License
 

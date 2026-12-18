@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.5.4"
+let spookVersion = "0.5.5"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -198,6 +198,6 @@ struct Response: Codable {
     var vmnetEntitled: Bool?
     /// Result of a bounded SSH greeting check, absent on unrelated replies.
     var greeting: GreetingResponse?
-    /// Ephemeral identity for matching an SSH greeting to the same running boot across inspections.
+    /// Ephemeral identity shared by startup, inspection and greeting replies for the same VM boot.
     var bootID: UUID?
 }

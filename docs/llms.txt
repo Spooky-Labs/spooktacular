@@ -1,6 +1,6 @@
 # Spooktacular
 
-> Run macOS VMs on Apple Silicon. These references describe spook v0.5.4 on macOS 27 or later.
+> Run macOS VMs on Apple Silicon. These references describe spook v0.5.5 on macOS 27 or later.
 
 Use at most two active macOS guests. Verify SSH access before running commands.
 Recipes execute shell code in the guest. Review inherited steps and protect credentials.
@@ -9,14 +9,14 @@ Get permission before deleting machines, volumes, snapshots or templates.
 
 ## Documentation
 
-- [Install and upgrade](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/docs/homebrew.md)
-- [Command reference](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/docs/commands.md)
-- [Guest accounts, SSH and authentication](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/Documentation/SpookCore.docc/GuestAccess.md)
-- [Provisioning and recipe examples](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/Environments/README.md)
-- [Troubleshooting](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/SUPPORT.md)
-- [Independent APFS and EBS storage](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/docs/ec2-storage.md)
-- [EC2 Mac checks](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/docs/ec2-retest.md)
-- [Reporting vulnerabilities privately](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.4/SECURITY.md)
+- [Install and upgrade](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/docs/homebrew.md)
+- [Command reference](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/docs/commands.md)
+- [Guest accounts, SSH and authentication](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/Documentation/SpookCore.docc/GuestAccess.md)
+- [Provisioning and recipe examples](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/Environments/README.md)
+- [Troubleshooting](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/SUPPORT.md)
+- [Independent APFS and EBS storage](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/docs/ec2-storage.md)
+- [EC2 Mac checks](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/docs/ec2-retest.md)
+- [Reporting vulnerabilities privately](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.5/SECURITY.md)
 - [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/)
 - [Benchmark on AWS](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/)
 - [Environment schema v1](https://spooktacular.io/schemas/environment-v1.schema.json)

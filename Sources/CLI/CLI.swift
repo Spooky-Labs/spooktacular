@@ -127,10 +127,10 @@ struct CLI {
         case is Spook.Pull: try install(Request(command: .image))
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
-            try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout, piped: a.passwordStdin, volumes: a.volume, share: a.share, firstKeys: a.keys)
+            try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout, piped: a.passwordStdin, volumes: a.volume, share: a.share, firstKeys: a.keys, authenticated: a.waitAuthenticated)
         case let a as Spook.Restart:
             try startMachine(a.name, wait: a.wait, setupPath: a.setup, seconds: a.timeout,
-                             restart: true, force: a.force, viaSSH: a.ssh, sudoStdin: a.passwordStdin)
+                             restart: true, force: a.force, viaSSH: a.ssh, sudoStdin: a.passwordStdin, authenticated: a.waitAuthenticated)
         case let a as Spook.Stop:
             try controlMachine(.stop, a.name, force: a.force, viaSSH: a.ssh, sudoStdin: a.passwordStdin)
         case let a as Spook.Pause: try controlMachine(.pause, a.name)
@@ -139,7 +139,14 @@ struct CLI {
         case let a as Spook.Add: try addAccount(a)
         case let a as Spook.Wait:
             let timeout = try settings.timeout(a.timeout)
-            if let host = a.https {
+            if a.authenticated {
+                guard a.https == nil else { throw Failure("Choose --authenticated or --https.", code: 2) }
+                let deadline = ContinuousClock.now + .seconds(timeout)
+                pending = {
+                    try await cli.waitForLogin(a.name, deadline: deadline)
+                    try cli.result("Verified batch SSH login to \(a.name).")
+                }
+            } else if let host = a.https {
                 try GuestReadiness.validate(host)
                 let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
                 pending = {
