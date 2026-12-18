@@ -254,7 +254,7 @@ USAGE: spook doctor [--storage <storage>] [--guest <guest>]
 OPTIONS:
   --storage <storage>     Check service read access to an existing Spooktacular folder on this APFS
                           mount.
-  --guest <guest>         Check a running VM's SSH greeting, host trust and batch login.
+  --guest <guest>         Check the guest SSH greeting via spookd and batch login via OpenSSH.
   --version               Show the version.
   -h, --help              Show help information.
 ```
@@ -610,7 +610,7 @@ OPTIONS:
 ## spook wait
 
 ```text
-OVERVIEW: Wait for the guest SSH server to send its greeting.
+OVERVIEW: Wait for an SSH greeting or check HTTPS from the guest.
 
 USAGE: spook wait [--https <https>] <name> [--timeout <timeout>]
 
@@ -618,7 +618,7 @@ ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
-  --https <https>         Also check HTTPS from the guest to a DNS hostname using trusted batch SSH.
+  --https <https>         Use verified batch SSH to check HTTPS from the guest to a DNS hostname.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --version               Show the version.
   -h, --help              Show help information.

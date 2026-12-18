@@ -8,8 +8,12 @@ struct ReadinessTests {
     private func fixture() -> CLI {
         var cli = CLI()
         cli.transport = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
-        cli.asyncTransport = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
-        cli.asyncGreeting = { _, _ in }
+        cli.asyncTransport = { request, _ in
+            if request.command == .sshGreeting {
+                return Response(greeting: GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: nil))
+            }
+            return Response(machines: [Status(machine: sample(), state: "running")])
+        }
         cli.output = { _ in }
         return cli
     }
@@ -23,21 +27,43 @@ struct ReadinessTests {
             #expect(budget == deadline)
             return Response(machines: [Status(machine: sample(), state: "running")], protocolVersion: 999)
         }
-        cli.asyncGreeting = { _, _ in throw CancellationError() }
         await #expect(throws: Failure.self) { try await cli.sshTarget("dev", deadline: deadline) }
     }
 
-    @Test func cancelledInventoryReplyNeverStartsGreeting() async throws {
+    @Test func cancelledInventoryReplyNeverReturnsTarget() async throws {
         let job = Task {
             var cli = fixture()
             cli.asyncTransport = { _, _ in
                 withUnsafeCurrentTask { $0?.cancel() }
                 return Response(machines: [Status(machine: sample(), state: "running")])
             }
-            cli.asyncGreeting = { _, _ in throw Failure("Unexpected greeting") }
             return try await cli.sshTarget("dev", deadline: .now + .seconds(5))
         }
         await #expect(throws: CancellationError.self) { try await job.value }
+    }
+
+    @Test func waitRequiresExplicitMatchingGreetingReply() throws {
+        let machine = sample()
+        let cli = fixture()
+        let inventory = Response(machines: [Status(machine: machine, state: "running")])
+        #expect(throws: Failure.self) { try cli.greetingIssue(inventory, machine: machine) }
+        let wrongIP = GreetingResponse(hostAlias: machine.hostAlias, address: "192.168.65.10", issue: nil)
+        #expect(throws: Failure.self) { try cli.greetingIssue(Response(greeting: wrongIP), machine: machine) }
+    }
+
+    @Test func disabledRemoteLoginStopsHTTPSBeforeOpenSSH() async throws {
+        var cli = fixture()
+        cli.asyncTransport = { request, _ in
+            #expect(request.command == .inspect)
+            var machine = sample()
+            machine.account = Account(remoteLogin: false, autoLogin: false, keys: [])
+            return Response(machines: [Status(machine: machine, state: "running")])
+        }
+        cli.guestProbe = { _, _, _ in
+            Issue.record("Unexpected login with Remote Login disabled")
+            throw Failure("Unexpected SSH")
+        }
+        await #expect(throws: Failure.self) { try await cli.perform(["wait", "dev", "--https", "example.org"]) }
     }
 
     @Test func privacyRequiresExplicitDenial() throws {
@@ -46,7 +72,15 @@ struct ReadinessTests {
         #expect(SSHProbeIssue.classify(.posix(.ENETDOWN), reason: nil) == .unreachable)
         #expect(SSHProbeIssue.classify(.posix(.ECONNREFUSED), reason: nil) == .refused)
         var cli = fixture()
-        cli.sshReady = { _, _ in throw SSHProbeIssue.denied }
+        cli.transport = { request, _ in
+            if request.command == .sshGreeting {
+                let parameters = try #require(request.greeting)
+                #expect((1...1000).contains(parameters.milliseconds))
+                #expect(parameters.hostAlias == sample().hostAlias)
+                return Response(greeting: GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: .denied))
+            }
+            return Response(machines: [Status(machine: sample(), state: "running")])
+        }
         do {
             try cli.run(["wait", "dev", "--timeout", "1"])
             Issue.record("Missed policy denial")
@@ -156,13 +190,62 @@ struct ReadinessTests {
         } catch let error as Failure { #expect(error.code == 124) }
     }
 
-    @Test func noLoginOnFailedGreeting() async throws {
+    @Test func doctorReportsLoginEvenWhenDaemonMissesGreeting() async throws {
         var cli = fixture()
-        cli.asyncGreeting = { _, _ in throw SSHProbeIssue.denied }
-        cli.guestProbe = { _, _, _ in
-            Issue.record("Unexpected SSH after denial")
-            throw Failure("Unexpected SSH")
+        var json = ""
+        cli.output = { json = $0 }
+        cli.asyncTransport = { request, _ in
+            if request.command == .sshGreeting {
+                return Response(greeting: GreetingResponse(hostAlias: sample().hostAlias, address: sample().ip, issue: .greeting))
+            }
+            return Response(machines: [Status(machine: sample(), state: "running")])
         }
-        await #expect(throws: Failure.self) { try await cli.perform(["doctor", "--guest", "dev"]) }
+        cli.guestProbe = { machine, command, _ in
+            #expect(command == "true")
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: "")
+        }
+        do {
+            try await cli.perform(["doctor", "--guest", "dev", "--json"])
+            Issue.record("Missed greeting failure")
+        } catch let error as Failure { #expect(error.code == 3) }
+        let checks = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
+        #expect(checks.suffix(2).first?["ok"] as? Bool == false)
+        #expect(checks.last?["ok"] as? Bool == true)
+        #expect(json.contains("without a valid SSH greeting"))
+    }
+
+    @Test func httpsRetriesBootWithoutGreetingPrerequisite() async throws {
+        var cli = fixture()
+        cli.asyncTransport = { request, _ in
+            #expect(request.command == .inspect)
+            return Response(machines: [Status(machine: sample(), state: "running")])
+        }
+        var attempts = 0
+        cli.guestProbe = { machine, _, _ in
+            attempts += 1
+            if attempts == 1 {
+                let line = "ssh: connect to host \(machine.ip) port 22: Connection refused\r\n"
+                throw try #require(GuestReadiness.connectionDelay(line, machine: machine))
+            }
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: "200")
+        }
+        try await cli.perform(["wait", "dev", "--https", "example.org", "--timeout", "5"])
+        #expect(attempts == 2)
+    }
+
+    @Test(arguments: ["Host key verification failed", "Permission denied", "unknown error",
+                      "ssh: connect to host 192.168.64.11 port 22: Connection refused"])
+    func httpsNeverRetriesUnverifiedOrUnknownSSHFailure(_ line: String) async throws {
+        var cli = fixture()
+        var attempts = 0
+        cli.guestProbe = { machine, _, _ in
+            attempts += 1
+            #expect(GuestReadiness.connectionDelay(line, machine: machine) == nil)
+            throw GuestReadiness.sshFailure(line)
+        }
+        await #expect(throws: Failure.self) {
+            try await cli.perform(["wait", "dev", "--https", "example.org", "--timeout", "5"])
+        }
+        #expect(attempts == 1)
     }
 }

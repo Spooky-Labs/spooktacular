@@ -34,7 +34,9 @@ When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes thr
 
 ### 4. Observe the guest
 
-A successful launch allows the CLI to start probing for a greeting. SSH connections originate on the host and use the guest's reserved address. They bypass the XPC service. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
+For a plain `spook wait dev` or `run --wait`, the CLI asks `spookd` to read the SSH greeting. The service uses port 22 at the running VM’s reserved address. It rejects a result if that boot ended during the check. Each request allows up to ten seconds of probing. The CLI can request another check within its wait budget.
+
+The operator’s OpenSSH client handles host trust, authentication and remote commands. The greeting request carries no login credentials. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
 
 ### 5. Verify a change
 

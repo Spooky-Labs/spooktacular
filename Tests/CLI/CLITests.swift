@@ -21,6 +21,12 @@ private final class Terminal {
         cli.transport = { request, handle in
             self.requests.append(request)
             self.image = try handle?.readToEnd()
+            if request.command == .sshGreeting {
+                #expect(request.greeting?.hostAlias == self.vm.hostAlias)
+                #expect(request.password == nil && request.source == nil && handle == nil)
+                self.events.append("probe \(self.vm.ip)")
+                return Response(greeting: GreetingResponse(hostAlias: self.vm.hostAlias, address: self.vm.ip, issue: nil))
+            }
             if request.command == .run { self.state = "running" }
             if request.command == .stop { self.state = "stopped" }
             var rows = [Status(machine: self.vm, state: self.state)]
@@ -35,7 +41,6 @@ private final class Terminal {
             self.events.append("ssh \(status.machine.user) " + command.joined(separator: "|"))
             if shutdown { self.state = "stopped" }
         }
-        cli.sshReady = { ip, _ in self.events.append("probe \(ip)") }
         cli.setupScript = { file, _ in
             self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
         }
@@ -161,6 +166,7 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("wait dev", "sshGreeting"),
         ("install cancel dev", "installCancel"),
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
@@ -301,7 +307,7 @@ struct CLITests {
         try t.run(["provision", "dev", "--ssh-key", pub.path, "--password-stdin", "--no-input"])
         #expect(t.installedKeys == [key])
         #expect(t.input.isEmpty)
-        #expect(t.requests.allSatisfy { $0.command == .inspect && $0.password == nil })
+        #expect(t.requests.allSatisfy { [.inspect, .sshGreeting].contains($0.command) && $0.password == nil })
         #expect(!t.output.joined().contains(key))
         #expect(t.vm.account == nil)
         t.vm.account = Account(remoteLogin: true, autoLogin: false, keys: ["saved"])
@@ -330,12 +336,12 @@ struct CLITests {
         var cli = CLI()
         var guest = sample()
         guest.account = Account(remoteLogin: true, autoLogin: false, keys: ["public"])
-        cli.transport = { _, _ in
-            if !duringPrompt { guest.instanceID = UUID() }
+        cli.transport = { request, _ in
+            if request.command == .sshGreeting {
+                if !duringPrompt { guest.instanceID = UUID() }
+                return Response(greeting: GreetingResponse(hostAlias: guest.hostAlias, address: guest.ip, issue: nil))
+            }
             return Response(machines: [Status(machine: guest, state: "running")])
-        }
-        cli.sshReady = { _, _ in
-            #expect(duringPrompt)
         }
         cli.readPassword = { _ in
             #expect(duringPrompt)

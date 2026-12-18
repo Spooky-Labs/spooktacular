@@ -54,7 +54,10 @@ private final class Host {
     let runtime: Runtime
     let manager: Manager
 
-    init(_ machines: [Machine] = [sample()]) throws {
+    init(_ machines: [Machine] = [sample()],
+         readGreeting: @escaping (String, ContinuousClock.Instant) async throws -> Void = { _, _ in
+             throw Failure("Unexpected greeting check")
+         }) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("spook-tests-\(UUID())")
         self.root = root
         for vm in machines {
@@ -68,7 +71,7 @@ private final class Host {
         self.runtime = runtime
         manager = try Manager(root: root, makeGuest: { _, vm in
             vm.name == "dev" ? runtime : Runtime()
-        }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] })
+        }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] }, readGreeting: readGreeting)
         endpoint = Endpoint(manager)
         listener.delegate = endpoint
         listener.resume()
@@ -102,6 +105,78 @@ private final class Host {
 @MainActor
 @Suite("spookd public XPC interface")
 struct DaemonTests {
+    @Test func greetingIsRestrictedToTheRunningGuest() async throws {
+        let vm = sample()
+        var calls = 0
+        let host = try Host { ip, deadline in
+            calls += 1
+            #expect(ip == vm.ip)
+            #expect(deadline > .now && deadline <= .now + .seconds(10))
+        }
+        let request = CLI().greetingRequest(vm, milliseconds: 10_000)
+        await #expect(throws: Failure.self) { try await host.call(request) }
+        try await host.call(Request(command: .run, name: vm.name))
+        for budget in [0, -1, 10_001] {
+            let invalid = CLI().greetingRequest(vm, milliseconds: budget)
+            await #expect(throws: Failure.self) { try await host.call(invalid) }
+        }
+        var replaced = vm
+        replaced.instanceID = UUID()
+        let stale = CLI().greetingRequest(replaced, milliseconds: 100)
+        await #expect(throws: Failure.self) { try await host.call(stale) }
+        #expect(calls == 0)
+        let reply = try await host.call(request)
+        #expect(try CLI().greetingIssue(reply, machine: vm) == nil)
+        try await host.call(Request(command: .pause, name: vm.name))
+        await #expect(throws: Failure.self) { try await host.call(request) }
+        #expect(calls == 1)
+        let events = try await host.call(Request(command: .events))
+        #expect(events.events?.contains { $0.action == "sshGreeting" } == false)
+    }
+
+    @Test func greetingRejectsPreviousBootWithoutBlockingLifecycle() async throws {
+        let gate = AsyncStream.makeStream(of: Void.self)
+        let entered = AsyncStream.makeStream(of: Void.self)
+        let host = try Host { _, _ in
+            entered.continuation.finish()
+            for await _ in gate.stream {}
+        }
+        defer { gate.continuation.finish() }
+        try await host.call(Request(command: .run, name: "dev"))
+        let pending = Task {
+            defer { entered.continuation.finish() }
+            return try await host.call(CLI().greetingRequest(sample(), milliseconds: 5_000))
+        }
+        for await _ in entered.stream {}
+        try await host.call(Request(command: .stop, name: "dev", force: true))
+        try await host.call(Request(command: .run, name: "dev"))
+        gate.continuation.finish()
+        await #expect(throws: Failure.self) { try await pending.value }
+    }
+
+    @Test func greetingChecksRemoteLoginAtServiceBoundary() async throws {
+        var vm = sample()
+        vm.account = Account(remoteLogin: false, autoLogin: false, keys: [])
+        let host = try Host([vm]) { _, _ in Issue.record("Probed a guest with Remote Login disabled") }
+        try await host.call(Request(command: .run, name: vm.name))
+        let request = CLI().greetingRequest(vm, milliseconds: 1_000)
+        await #expect(throws: Failure.self) { try await host.call(request) }
+    }
+
+    @Test func greetingReturnsLastTransientFailureWithinBudget() async throws {
+        let host = try Host { _, _ in throw SSHProbeIssue.refused }
+        try await host.call(Request(command: .run, name: "dev"))
+        let result = try await host.call(CLI().greetingRequest(sample(), milliseconds: 100))
+        #expect(result.greeting?.issue == .refused)
+    }
+
+    @Test func greetingCarriesExplicitServiceDenialAcrossXPC() async throws {
+        let host = try Host { _, _ in throw SSHProbeIssue.denied }
+        try await host.call(Request(command: .run, name: "dev"))
+        let result = try await host.call(CLI().greetingRequest(sample(), milliseconds: 5_000))
+        #expect(result.greeting?.issue == .denied)
+    }
+
     @Test func identifierBoundaries() {
         #expect(validIdentifier("a"))
         #expect(validIdentifier("guest-01_x"))

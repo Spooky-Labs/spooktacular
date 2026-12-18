@@ -78,7 +78,7 @@ spook doctor --guest qa-mac --json
 spook wait qa-mac --https github.com --timeout 120
 ```
 
-Expect separate successful SSH greeting and batch login checks, then an HTTPS response. The second probe checks the root path and accepts 2xx or 3xx. Test the recipe’s full endpoints separately.
+Check that the CLI and service are from the same build. Expect separate successful SSH greeting and batch login checks, then an HTTPS response. The second probe checks the root path and accepts 2xx or 3xx. Test the recipe’s full endpoints separately.
 
 For comparison, run these commands independently in the same job, even if a readiness check fails. Use a guest whose SSH host key you have already verified. Capture each exit code and the HTTP status separately.
 
@@ -87,11 +87,13 @@ spook exec qa-mac --no-input --timeout 15 -- true
 spook exec qa-mac --no-input --timeout 25 -- curl -q --head --silent --output /dev/null --proto '=https' --max-time 15 --connect-timeout 8 --write-out '%{http_code}\n' https://github.com/
 ```
 
-The first command tests authenticated OpenSSH access. The second tests a single HTTPS request inside the guest. Expect exit 0 for both and a 2xx or 3xx HTTP status. A successful curl exit alone can include HTTP errors. If these pass while the greeting fails, record the discrepancy. Both readiness commands check the SSH greeting with Network.framework before invoking OpenSSH. A failed greeting skips the subsequent login or HTTPS check.
+The first command tests authenticated OpenSSH access. The second tests a single HTTPS request inside the guest. Expect exit 0 for both and a 2xx or 3xx HTTP status. A successful curl exit alone can include HTTP errors. Record the result for each stage even when another fails.
+
+In the development build, plain `spook wait qa-mac` asks the daemon for the greeting. Doctor checks the greeting through the daemon and tests the operator’s login independently for the same running VM. The HTTPS command uses verified OpenSSH directly. In v0.5.2 both commands require a successful greeting from the CLI before attempting login.
 
 1. Repeat all four commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
 2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
-3. If macOS reports a Local Network denial, expect the CLI to name that permission promptly. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
+3. If Network.framework explicitly reports a Local Network denial to the service, expect the greeting diagnostic to identify the permission. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
 4. In a disposable guest, exercise a temporary DNS or outbound HTTPS interruption during recipe preflight. Restore access before the last attempt. Check that setup runs once and the checksum is verified. Repeat with a persistent block and expect a bounded failure before the runner directory exists. Leave host networking and security policy untouched.
 
 ## Cancel a disposable install

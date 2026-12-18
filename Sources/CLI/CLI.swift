@@ -27,11 +27,6 @@ struct CLI {
     var createAccount: (Machine, String, String, String) throws -> Void = GuestShell.system.addAccount
     /// The operation that streams a local setup script into a guest.
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
-    /// A bounded probe for an SSH identification line.
-    var sshReady: (String, DispatchTime) throws -> Void = probeSSH
-
-    /// Asynchronous greeting check used by diagnostics.
-    var asyncGreeting: (String, ContinuousClock.Instant) async throws -> Void = probeSSHAsync
     /// An authenticated read-only SSH operation for guest diagnostics and readiness.
     var guestProbe: (Machine, String, ContinuousClock.Instant) async throws -> RemoteResult = { machine, command, deadline in
         try await Remote.ssh(machine, command: command, timeout: nil, output: .probe(deadline))

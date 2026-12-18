@@ -10,7 +10,7 @@ The manager reserves a VM name before changing its files or runtime. A ``/SpookC
 
 ### Load and operate the library
 
-- ``init(root:operatorID:makeGuest:fetchImage:routes:resolveMount:checkSpace:maintenance:)``
+- ``init(root:operatorID:makeGuest:fetchImage:routes:resolveMount:checkSpace:readGreeting:maintenance:)``
 - ``handle(_:image:)``
 
 ### Handle guest termination

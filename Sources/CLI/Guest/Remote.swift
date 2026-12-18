@@ -65,6 +65,9 @@ enum Remote {
                         output: .string(limit: 4096), error: .string(limit: 16 * 1024))
                     status = result.terminationStatus
                     if case .exited(255) = status {
+                        if let delay = GuestReadiness.connectionDelay(result.standardError, machine: machine) {
+                            throw delay
+                        }
                         throw GuestReadiness.sshFailure(result.standardError)
                     }
                     text = result.standardOutput

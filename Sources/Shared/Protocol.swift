@@ -64,6 +64,8 @@ struct Request: Codable {
         case ps
         /// Fetch one machine and its runtime state.
         case inspect
+        /// Sample the running guest's SSH greeting without logging in.
+        case sshGreeting
         /// Request guest shutdown, or cut power only with explicit force.
         case stop
         /// Suspend execution while retaining the machine's memory.
@@ -153,6 +155,8 @@ struct Request: Codable {
     var share: String?
     /// Explicit host mount for per-VM storage operations.
     var storageMount: String?
+    /// Expected guest identity and timeout for a single SSH greeting.
+    var greeting: GreetingRequest?
 
     /// Accepts one absolute mount point, never a device path or relative component.
     static func validMount(_ path: String) -> Bool {
@@ -192,4 +196,6 @@ struct Response: Codable {
     var virtualizationEntitled: Bool?
     /// Whether the running service has the vmnet entitlement.
     var vmnetEntitled: Bool?
+    /// Result of a bounded SSH greeting check, absent on unrelated replies.
+    var greeting: GreetingResponse?
 }

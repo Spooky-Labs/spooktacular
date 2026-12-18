@@ -25,6 +25,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
     private let fetchImage: (URL) async throws -> URL
     private let routes: () throws -> [Network.Route]
+    private let readGreeting: (String, ContinuousClock.Instant) async throws -> Void
     private let maintenance: () -> Bool
     private var busy = Set<String>()
     private var errors = [String: String]()
@@ -43,6 +44,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///   - routes: A provider of IPv4 destinations to avoid when allocating subnets.
     ///   - resolveMount: Resolves an independently mounted APFS filesystem.
     ///   - checkSpace: Free bytes on each installation volume.
+    ///   - readGreeting: Read a bounded SSH identification line from a reserved guest address.
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL, operatorID: uid_t = geteuid(),
@@ -51,12 +53,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
          routes: @escaping () throws -> [Network.Route] = Network.routes,
          resolveMount: @escaping @Sendable (String) throws -> LibraryLocation = GuestStorage.mounted,
          checkSpace: @escaping @Sendable (URL) throws -> UInt64 = LibraryStorage.available,
+         readGreeting: @escaping (String, ContinuousClock.Instant) async throws -> Void = probeSSHAsync,
          maintenance: @escaping () -> Bool = { false }) throws {
         self.checkSpace = checkSpace
         self.reader = GuestVolumeReader(resolveMount: resolveMount)
         self.makeGuest = makeGuest
         self.fetchImage = fetchImage
         self.routes = routes
+        self.readGreeting = readGreeting
         self.maintenance = maintenance
         self.home = root
         self.operatorID = operatorID
@@ -230,7 +234,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         switch request.command {
         case .events: return Response(events: activity.events)
         case .progress: return Response(progress: activity.progress(request.operation))
-        case .info, .ps, .inspect, .storageCheck, .templateList, .snapshotList, .images, .diskUsage:
+        case .info, .ps, .inspect, .sshGreeting, .storageCheck, .templateList, .snapshotList, .images, .diskUsage:
             return try await dispatch(request, image: image)
         default:
             if request.dryRun == true {
@@ -323,10 +327,45 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             return Response(message: "Removed template \(name).")
         }
         guard let record = records[name] else { throw Failure("Unknown machine '\(name)'.") }
+        if request.command == .sshGreeting { return try await greeting(request, machine: record) }
         if request.command == .inspect { return Response(machines: await inventory([record])) }
         return try await withReservation(name) {
             try await operate(request, machine: record)
         }
+    }
+
+    // Read-only. Never reserve the VM while waiting for the guest, so stop and pause can proceed.
+    private func greeting(_ request: Request, machine: Machine) async throws -> Response {
+        guard let options = request.greeting, (1...10_000).contains(options.milliseconds),
+              options.hostAlias == machine.hostAlias, Network.validSubnet(machine.subnet) else {
+            throw Failure("Invalid SSH readiness request or changed VM identity. Check spook inspect \(machine.name).")
+        }
+        guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
+        // A pending probe must not keep a stopped VM or its vmnet attachment alive.
+        guard let bootID = live[machine.name]?.bootID else { throw Failure("Start the guest first.") }
+        func validate() throws {
+            guard let session = live[machine.name], session.bootID == bootID, session.state == "running" else {
+                throw Failure("The guest stopped or changed while waiting for SSH.")
+            }
+        }
+        let deadline = ContinuousClock.now + .milliseconds(options.milliseconds)
+        var issue: SSHProbeIssue? = .connection
+        while ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            try validate()
+            do {
+                try await readGreeting(machine.ip, deadline)
+                issue = nil
+                break
+            } catch let failure as SSHProbeIssue {
+                issue = failure
+                if failure == .denied { break }
+                try await Task.sleep(until: min(deadline, .now + .seconds(2)), clock: .continuous)
+            }
+        }
+        try Task.checkCancellation()
+        try validate()
+        return Response(greeting: GreetingResponse(hostAlias: machine.hostAlias, address: machine.ip, issue: issue))
     }
 
     // This reservation spans every suspension, including failed or cancelled storage checks.
