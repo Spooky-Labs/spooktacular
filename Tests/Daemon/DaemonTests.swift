@@ -13,8 +13,11 @@ private final class Runtime: GuestRuntime {
     var setup: VZMacGuestProvisioningOptions?
     var stopRequested = false
     var failBoot = false
+    var duringBoot: (@MainActor (Runtime) async throws -> Void)?
+    var duringStop: (@MainActor (Runtime) -> Void)?
 
     func boot(delegate: VZVirtualMachineDelegate, setup: VZMacGuestProvisioningOptions?) async throws {
+        try await duringBoot?(self)
         if failBoot { throw Failure("Boot failure") }
         self.setup = setup
         state = .running
@@ -23,7 +26,10 @@ private final class Runtime: GuestRuntime {
     func requestStop() throws { stopRequested = true }
     func pause() async throws { state = .paused }
     func resume() async throws { state = .running }
-    func stop() async throws { state = .stopped }
+    func stop() async throws {
+        state = .stopped
+        duringStop?(self)
+    }
 }
 
 // Only the test listener accepts this unsigned test process. The production
@@ -399,6 +405,50 @@ struct DaemonTests {
         #expect(attempts == ["192.168.65"])
         #expect(try await manager.handle(Request(command: .ps), image: nil).machines.map(\.machine.name) == ["dev"])
         #expect(!FileManager.default.fileExists(atPath: host.root.appendingPathComponent("machines/job").path))
+    }
+
+    @Test func bootReservesNameAndDiskUntilFailure() async throws {
+        let h = try Host([sample(), sample("other")])
+        try await h.call(Request(command: .volumeCreate, name: "work", disk: gib))
+        let run = Request(command: .runAttached, name: "dev", volumes: ["work"])
+        let other = Request(command: .runAttached, name: "other", volumes: ["work"])
+        h.runtime.failBoot = true
+        h.runtime.duringBoot = { [unowned h] _ in
+            let status = try await h.status()
+            #expect(status.state == "starting" && status.startedAt == nil)
+            #expect(try await h.call(Request(command: .volumeList)).disks?.first?.machine == "dev")
+            await #expect(throws: Failure.self) { try await h.call(Request(command: .rm, name: "dev", force: true)) }
+            await #expect(throws: Failure.self) { try await h.call(other) }
+        }
+        await #expect(throws: Failure.self) { try await h.call(run) }
+        #expect(try await h.status().state == "stopped")
+        try await h.call(other)
+        #expect(try await h.call(Request(command: .volumeList)).disks?.first?.machine == "other")
+    }
+
+    @Test func stopCallbackDuringBootCannotPublishSuccess() async throws {
+        let h = try Host([sample(firstBoot: true)])
+        h.runtime.duringBoot = { [unowned h] runtime in h.manager.guestStopped(runtime) }
+        let run = Request(command: .run, name: "dev", password: UUID().uuidString)
+        await #expect(throws: Failure.self) { try await h.call(run) }
+        let status = try await h.status()
+        #expect(status.state == "stopped" && status.startedAt == nil && status.machine.firstBoot)
+        h.runtime.duringBoot = nil
+        try await h.call(run)
+        #expect(try await h.status().startedAt != nil)
+    }
+
+    @Test func forcedStopAndDelegateCleanUpOnlyOnce() async throws {
+        var guest = sample()
+        guest.ephemeral = true
+        let h = try Host([guest])
+        h.runtime.duringStop = { [unowned h] runtime in h.manager.guestStopped(runtime) }
+        try await h.call(Request(command: .run, name: "dev"))
+        try await h.call(Request(command: .stop, name: "dev", force: true))
+        h.manager.guestStopped(h.runtime)
+        #expect(try await h.call(Request(command: .ps)).machines.isEmpty)
+        let events = try await h.call(Request(command: .events)).events ?? []
+        #expect(events.filter { $0.action == "runtime" && $0.outcome == "stopped" }.count == 1)
     }
 
     @Test func lifecycle() async throws {

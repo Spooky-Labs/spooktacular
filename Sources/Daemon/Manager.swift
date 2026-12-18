@@ -14,20 +14,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private var location: LibraryLocation?
     private var root: URL { location?.url ?? home }
     private let activity: Activity
-    private var starts = [String: Date]()
     private var volumes: URL { root.appendingPathComponent("volumes") }
-    private var attached = [String: [String]]()
-    private func releaseRuntime(_ name: String) {
-        attached[name] = nil
-        live[name] = nil
-    }
     private let operatorID: uid_t
     private var images: URL { root.appendingPathComponent("images") }
     private var machines: URL { root.appendingPathComponent("machines") }
     private var templates: URL { root.appendingPathComponent("templates") }
     private var snapshots: URL { root.appendingPathComponent("snapshots") }
     private var records = [String: Machine]()
-    private var live = [String: any GuestRuntime]()
+    private var live = [String: GuestSession]()
     private let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
     private let fetchImage: (URL) async throws -> URL
     private let routes: () throws -> [Network.Route]
@@ -128,25 +122,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     private func status(_ machine: Machine, refreshed: Machine?) -> Status {
         let name = machine.name
-        let state = live[name].map { vm in
-            switch vm.state {
-            case .running: return "running"
-            case .paused: return "paused"
-            case .pausing: return "pausing"
-            case .resuming: return "resuming"
-            case .starting: return "starting"
-            case .stopping: return "stopping"
-            // A live VM can reach .stopped before the delegate delivers the outcome.
-            case .stopped: return starts[name] == nil ? "starting" : "stopping"
-            case .error: return "error"
-            default: return "transitioning"
-            }
-        } ?? "stopped"
+        let session = live[name]
         let placement = placements[name]
         let unavailable = placement != nil && refreshed == nil
-        return Status(machine: refreshed ?? machine, state: unavailable && live[name] == nil ? "unavailable" : state,
+        return Status(machine: refreshed ?? machine, state: session?.state ?? (unavailable ? "unavailable" : "stopped"),
                       lastError: unavailable ? "Check the registered storage volume for \(name)." : errors[name],
-                      startedAt: live[name] == nil ? nil : starts[name], storageMount: placement?.mount.url.path,
+                      startedAt: session?.startedAt, storageMount: placement?.mount.url.path,
                       storageUUID: placement?.mount.volume)
     }
 
@@ -411,73 +392,79 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             guard live[name] == nil else { throw Failure("Stop the machine before inspecting its disk.") }
             return Response(disks: try Disks.inspect(folder(name), count: record.layers ?? 0))
         case .run, .runAttached:
-            guard live[name] == nil else { throw Failure("\(name) is already active.") }
-            try checkCapacity(record.guest)
-            try checkResources(record.cpus, record.memory)
-            let names = request.volumes ?? []
-            guard Set(names).count == names.count else { throw Failure("Repeated data volume.") }
-            let disks = try names.map { try availableVolume($0) }
-            let share = try request.share.map(installationDirectory)
-            let vm = try makeGuest(Hardware(folder: folder(name), dataDisks: disks, share: share), record)
-            attached[name] = names
-            live[name] = vm
-            errors[name] = nil
-            do {
-                if record.firstBoot {
-                    guard let password = request.password, !password.isEmpty else {
-                        throw Failure("First boot requires a guest password.")
-                    }
-                    let setup = VZMacGuestProvisioningOptions()
-                    setup.username = record.user
-                    setup.fullName = record.account?.fullName ?? record.user
-                    setup.password = password
-                    setup.enablesRemoteLogin = record.account?.remoteLogin ?? true
-                    setup.logsInAutomatically = record.account?.autoLogin ?? false
-                    try await vm.boot(delegate: self, setup: setup)
-                    record.firstBoot = false
-                    try save(record, to: folder(name))
-                    records[name] = record
-                } else {
-                    try await vm.boot(delegate: self, setup: nil)
-                }
-            } catch {
-                if vm.state == .stopped || vm.state == .error { releaseRuntime(name) }
-                throw error
-            }
-            starts[name] = Date()
-            let hint = record.account?.remoteLogin == false ? " Remote Login disabled." : " SSH may take a few minutes."
-            return Response(message: "Started \(name) (\(record.ip))." + hint)
+            return try await start(request, record: record)
         case .rm:
             guard live[name] == nil, request.force else { throw Failure("Stop the machine and confirm removal first.") }
             try removeMachine(name)
             return Response(message: "Removed \(name).")
         case .pause, .resume, .stop:
-            guard let vm = live[name] else { throw Failure("\(name) is stopped.") }
-            if request.command == .pause {
-                guard vm.canPause else { throw Failure("Cannot pause \(name) in its current state.") }
-                try await vm.pause()
-                return Response(message: "Paused \(name).")
-            }
-            if request.command == .resume {
-                guard vm.canResume else { throw Failure("Cannot resume \(name) in its current state.") }
-                try await vm.resume()
-                return Response(message: "Resumed \(name).")
-            }
-            if request.force {
-                guard vm.canStop else { throw Failure("Cannot power off \(name) in its current state.") }
-                try await vm.stop()
-                try stopped(name)
-                return Response(message: record.ephemeral == true ? "Removed \(name)." : "Stopped \(name).")
-            }
-            guard vm.canRequestStop else {
-                if vm.state == .paused { throw Failure("Resume \(name) before requesting shutdown.") }
-                throw Failure("Cannot request shutdown of \(name) in its current state.")
-            }
-            try vm.requestStop()
-            let hint = record.guest == .macos ? " macOS may ask for confirmation in the guest." : ""
-            return Response(message: "Requested shutdown of \(name)." + hint)
+            return try await control(request, record: record)
         default: throw Failure("Unsupported command.")
         }
+    }
+
+    // MARK: - Runtime lifecycle
+
+    private func start(_ request: Request, record: Machine) async throws -> Response {
+        let name = record.name
+        guard live[name] == nil else { throw Failure("\(name) is already active.") }
+        try checkCapacity(record.guest)
+        try checkResources(record.cpus, record.memory)
+        let names = request.volumes ?? []
+        guard Set(names).count == names.count else { throw Failure("Repeated data volume.") }
+        let disks = try names.map { try availableVolume($0) }
+        let share = try request.share.map(installationDirectory)
+        let vm = try makeGuest(Hardware(folder: folder(name), dataDisks: disks, share: share), record)
+        // Reserve capacity and volumes together before boot can suspend.
+        let session = GuestSession(runtime: vm, volumes: names)
+        live[name] = session
+        errors[name] = nil
+        do {
+            try await session.boot(record, password: request.password, delegate: self)
+            // A delegate callback can finish the VM while boot is suspended.
+            guard live[name] === session else { throw Failure("\(name) stopped during startup.") }
+            if record.firstBoot {
+                var provisioned = record
+                provisioned.firstBoot = false
+                try save(provisioned, to: folder(name))
+                records[name] = provisioned
+            }
+        } catch {
+            if live[name] === session, vm.state == .stopped || vm.state == .error { live[name] = nil }
+            throw error
+        }
+        session.startedAt = Date()
+        let hint = record.account?.remoteLogin == false ? " Remote Login disabled." : " SSH may take a few minutes."
+        return Response(message: "Started \(name) (\(record.ip))." + hint)
+    }
+
+    private func control(_ request: Request, record: Machine) async throws -> Response {
+        let name = record.name
+        guard let session = live[name] else { throw Failure("\(name) is stopped.") }
+        let vm = session.runtime
+        if request.command == .pause {
+            guard vm.canPause else { throw Failure("Cannot pause \(name) in its current state.") }
+            try await vm.pause()
+            return Response(message: "Paused \(name).")
+        }
+        if request.command == .resume {
+            guard vm.canResume else { throw Failure("Cannot resume \(name) in its current state.") }
+            try await vm.resume()
+            return Response(message: "Resumed \(name).")
+        }
+        if request.force {
+            guard vm.canStop else { throw Failure("Cannot power off \(name) in its current state.") }
+            try await vm.stop()
+            if live[name] === session { try stopped(name) }
+            return Response(message: record.ephemeral == true ? "Removed \(name)." : "Stopped \(name).")
+        }
+        guard vm.canRequestStop else {
+            if vm.state == .paused { throw Failure("Resume \(name) before requesting shutdown.") }
+            throw Failure("Cannot request shutdown of \(name) in its current state.")
+        }
+        try vm.requestStop()
+        let hint = record.guest == .macos ? " macOS may ask for confirmation in the guest." : ""
+        return Response(message: "Requested shutdown of \(name)." + hint)
     }
 
     // MARK: - Virtual machine delegate
@@ -491,18 +478,17 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///
     /// A stale callback from a replaced runtime is ignored.
     func guestStopped(_ runtime: any GuestRuntime) {
-        if let name = live.first(where: { $0.value === runtime })?.key {
+        if let name = live.first(where: { $0.value.runtime === runtime })?.key {
             do { try stopped(name) } catch { errors[name] = error.localizedDescription }
         }
     }
 
     /// Records an abnormal stop and releases the runtime while preserving the machine for diagnosis.
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
-        if let name = live.first(where: { $0.value === virtualMachine })?.key {
+        if let name = live.first(where: { $0.value.runtime === virtualMachine })?.key {
             activity.record(name, "runtime", "failed")
-            starts[name] = nil
             errors[name] = error.localizedDescription
-            releaseRuntime(name)
+            live[name] = nil
         }
     }
 }
@@ -535,8 +521,7 @@ extension Manager {
 
     private func stopped(_ name: String) throws {
         if live[name] != nil { activity.record(name, "runtime", "stopped") }
-        starts[name] = nil
-        releaseRuntime(name)
+        live[name] = nil
         if records[name]?.ephemeral == true { try removeMachine(name) }
     }
 
@@ -756,7 +741,7 @@ extension Manager {
     }
 
     private func holder(_ name: String) -> String? {
-        attached.first { $0.value.contains(name) }?.key
+        live.first { $0.value.volumes.contains(name) }?.key
     }
 
     private func availableVolume(_ name: String) throws -> URL {
