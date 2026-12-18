@@ -91,7 +91,7 @@
     {
       key: 'storage',
       name: 'Start from a clean template',
-      detail: 'Capture a template before first boot. Discard each job’s changes on shutdown.',
+      detail: 'Capture a template before first boot. Use an ephemeral clone for each job.',
       art: 'branch',
     },
     {
@@ -147,7 +147,7 @@
           <h1>Documentation<span class="text-signal">.</span></h1>
           <p class="lead">
             One Apple Silicon Mac can run two macOS guests. Keep a development VM open while a
-            second Mac runs your test suite on a clean install.
+            second guest runs your test suite on a clean install.
           </p>
           <div class="mt-6 flex flex-wrap gap-2">
             <Button href={url(guide + 'installation')}>
@@ -161,9 +161,9 @@
       <section class="start">
         <h2>Start your first VM</h2>
         <p>
-          On a Mac running macOS 27 or later, open a local shell or SSH into the host. The first <code>
-            spook create
-          </code> downloads a macOS restore image from Apple.
+          On an Apple Silicon Mac running macOS 27 or later, open Terminal or SSH into the host.
+          Choose an unused VM name. <code>spook create</code> downloads a compatible restore image
+          from Apple if needed.
         </p>
         <div class="listing" data-language="shell">
           <pre><code
@@ -172,8 +172,8 @@
         </div>
         <p>
           Homebrew may ask for your Mac login password. Choose a separate guest password at first boot.
-          Once the guest boots, close the terminal. Open
-          another and run <code>spook ps</code>. Your VM is still running.
+          The wait ends when SSH responds. Run <code>spook ps</code> in another host shell to check
+          the VM. You can close the original terminal.
         </p>
         <a href={url(guide + 'gettingstarted')}>Connect to the guest <ArrowRight size={16} /></a>
       </section>

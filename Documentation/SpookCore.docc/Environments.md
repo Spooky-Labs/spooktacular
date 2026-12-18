@@ -4,16 +4,18 @@ Install GitHub Actions Runner in a macOS VM named `build`. The host prepares the
 
 ## Overview
 
+> Important: Only apply recipes you trust. Installers can modify the guest and read its credentials. Restrict self-hosted runners to trusted workloads.
+
 ### Build the recipe on the host
 
-From the repository root, combine the macOS base recipe with the GitHub runner steps. `runner.json` contains the instructions. You can inspect it before any command runs in the guest.
+For a downloaded release recipe, verify its checksum, skip the build step and substitute its filename for `runner.json` in the remaining commands. For a source checkout, start at the repository root and combine the macOS base recipe with the GitHub runner steps. `runner.json` contains the instructions. You can inspect it before any command runs in the guest.
 
     spook environment build Environments/github-runner.json --output runner.json
     spook environment inspect runner.json
 
 ### Install on a fresh VM
 
-Choose an unused VM name and an existing SSH public key. `environment run` creates the VM and sends the recipe steps over SSH. Each step runs in a separate shell.
+Choose an unused VM name and a public key whose private key is available to OpenSSH. On a trusted network, set the guest administrator password when prompted. See <doc:GuestAccess> for first contact and unattended setup. `environment run` creates the VM and sends the recipe steps over SSH. Each step runs in a separate shell.
 
     spook environment run runner.json --name build --ssh-key ~/.ssh/id_ed25519.pub
 
@@ -23,14 +25,20 @@ If `build` is already running, has SSH access and has no runner installed, you c
 
     spook environment apply build runner.json
 
-Both commands verify the download’s SHA-256 checksum and check the installed runner version. Register the runner with GitHub separately before sending it jobs. Keep registration tokens out of the recipe.
+### Connect the runner to GitHub
 
-> Important: Only apply recipes you trust. Installers can modify the guest and read its credentials.
+With this recipe, both paths check HTTPS from the guest, verify the archive’s SHA-256 checksum and print the installed runner version. A successful check leaves the VM running. It does not install Xcode, register a runner or start a job.
+
+Connect with `spook ssh build` and change to `~/actions-runner`. Follow [GitHub’s registration and startup instructions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) from the configuration step. Check that the runner is online in GitHub before dispatching a trusted workflow. Keep registration tokens out of recipes and templates.
+
+For a single job, review [GitHub’s just-in-time runners](https://docs.github.com/en/actions/reference/security/secure-use#using-just-in-time-runners). VM cleanup and runner deregistration are separate operations.
 
 ### Keep data across VM resets
+
+For a persistent `build` VM, finish any jobs, record the guest’s `diskutil list` output, shut it down as described in <doc:Lifecycle> and check for `stopped` with `spook ps -a`. Stopping an ephemeral guest deletes it. Run these commands on the host with an unused volume name.
 
     spook volume create workspace --size 16G
     spook run build --volume workspace
     spook volume list
 
-Identify and format the new blank disk in the guest. Attach it on each boot. VM snapshots never capture an independent data volume. Make separate backups before changing guest software.
+In the guest, identify the new disk by comparing `diskutil list` before and after attachment. Format only a verified blank disk, once. Include `--volume workspace` on each `spook run` that needs it. VM snapshots never capture an independent data volume. Make separate backups before changing guest software.

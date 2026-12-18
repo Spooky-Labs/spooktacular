@@ -4,7 +4,7 @@ Start `dev` from a shell, then close the terminal. The background service on you
 
 ## Overview
 
-@Image(source: "Control.png", alt: "The spook client sends a signed XPC request to spookd. The daemon uses Virtualization for guest control. OpenSSH connects from the host directly to the guest over vmnet.")
+@Image(source: "Control.png", alt: "The spook client sends a request over an XPC connection that checks the signing identities of both processes. The daemon uses Virtualization for guest control. OpenSSH connects from the host directly to the guest over vmnet.")
 
 The startup request stays on the host. A later `spook ssh dev` opens a separate connection directly to the guest.
 
@@ -28,7 +28,7 @@ For `spook stats --guest`, ``CLI/sendAsync(_:)`` suspends while the daemon retur
 
 With the [default vmnet configuration](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_create(_:_:)), the system chooses a private /24. The host can read the subnet after creating the network. Spooktacular needs the guest’s address earlier to [reserve it for the guest’s MAC address](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_add_dhcp_reservation(_:_:_:)) and keep `spook ip` stable across starts.
 
-When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes through Darwin’s `sysctl` API. The allocator skips overlapping destinations, including VPN routes, and subnets assigned to stopped guests. For example, on `192.168.64.0/24`, the service gives vmnet the host gateway `192.168.64.1` and reserves `192.168.64.10` for the guest. If vmnet refuses the network, check the reported prefix, the vmnet entitlement and competing networks.
+When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes through Darwin’s `sysctl` API. The allocator skips overlapping destinations, including specific VPN routes, and subnets assigned to stopped guests. It ignores the default route and `/1` split defaults. For example, on `192.168.64.0/24`, the service gives vmnet the host gateway `192.168.64.1` and reserves `192.168.64.10` for the guest. If vmnet refuses the network, check the reported prefix, the vmnet entitlement and competing networks.
 
 > Important: Separate network reservations are not a firewall. Verify the host routing and filtering policy before running mutually untrusted guests.
 

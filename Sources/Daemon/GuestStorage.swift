@@ -15,7 +15,7 @@ struct GuestStorage: Codable {
     var directory: URL { mount.url.appendingPathComponent("Spooktacular", isDirectory: true) }
     /// Active disk chain, platform files and machine configuration.
     var folder: URL { directory.appendingPathComponent("machine", isDirectory: true) }
-    /// Same-volume APFS snapshots of stopped machine directories.
+    /// Local snapshots stored as copies of stopped machine directories on the dedicated volume.
     var history: URL { directory.appendingPathComponent("snapshots", isDirectory: true) }
 
     /// Resolves an actual mount. A leftover directory under /Volumes must never
@@ -35,7 +35,8 @@ struct GuestStorage: Codable {
         return LibraryLocation(url: url, volume: uuid)
     }
 
-    /// Creates only the private working directory. Never create a mount point.
+    /// Checks the private working directory and creates it if missing, leaving the mount point alone.
+    /// A preview returns the proposed path without opening it when the directory is not visible.
     static func prepare(_ mount: LibraryLocation, preview: Bool) throws -> URL {
         let dir = mount.url.appendingPathComponent("Spooktacular", isDirectory: true)
         let fm = FileManager.default

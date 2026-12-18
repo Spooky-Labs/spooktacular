@@ -1,7 +1,7 @@
 # Test independent VM storage on EC2 Mac
 
 > [!IMPORTANT]
-> This is a validation procedure. The v0.5.0 headless EC2 Mac test stopped at the first directory access check on both extra mounts. The root EBS library worked. Read [Deploy on AWS](../Documentation/SpookCore.docc/AWS.md) before selecting a layout.
+> This is a validation procedure. The v0.5.0 headless EC2 Mac test stopped at the first directory access check on both extra mounts. The root EBS library worked. A later run after a privacy grant and graphical login exercised guests on both extra volumes. It did not isolate which change mattered or demonstrate recovery. Read [Deploy on AWS](../Documentation/SpookCore.docc/AWS.md) before selecting a layout.
 
 Install Spooktacular v0.5.0 or later. Use the same version of the CLI and service. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
 
@@ -10,7 +10,7 @@ Install Spooktacular v0.5.0 or later. Use the same version of the CLI and servic
 Use an Apple silicon EC2 Mac running macOS 27 or later. Leave the primary library, registry, cached IPSW and templates on the root disk. Allow enough space there for the download. Each additional volume holds one persistent VM under `Spooktacular/machine`, including its boot image, overlays, configuration, machine identifier, hardware model and auxiliary storage. Local snapshots live beside it under `Spooktacular/snapshots`.
 
 1. [Attach two encrypted EBS volumes](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html) to the Mac instance in its Availability Zone. For this test, start with two empty 100 GiB gp3 volumes for the default 64 GiB guest disks. Allow additional space for snapshot writes and full copies. Verify [DeleteOnTermination](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html) is false for persistent data. Retained EBS volumes and snapshots incur charges.
-2. Attach one at a time. Compare the AWS attachment inventory, `diskutil list` before and after, and `diskutil info` for each identified device. The root disk is also external. Disk numbers can change. Stop if you cannot verify which device belongs to which EBS ID.
+2. Attach one at a time. Compare the AWS attachment inventory, `diskutil list` before and after, and `diskutil info` for each identified device. The root disk is also external. Disk numbers can change. On hosts exposing the NVMe serial, use `ioreg -r -c IONVMeController -l` to compare the serial with the EBS ID (the serial may omit the hyphen). Confirm the device mapping again after each reboot. Stop if you cannot verify which device belongs to which EBS ID.
 3. Only for verified blank volumes, use Disk Utility to format each as GUID Partition Map with one APFS volume. Name them `SpookA` and `SpookB`. **Never format a restored disk.** Confirm both paths are actual mount points. Record each EBS ID, APFS volume UUID, mount point, KMS key, host type and VM name outside the host. A restored disk can carry the original filesystem UUID.
 4. Enable ownership and prepare the empty directory as the account that runs `spookd`. These examples assume the default installation with the current operator as service user. If a different account runs the service, use that account as owner. Confirm each mount and UUID before creating its directory.
 
@@ -42,7 +42,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-This checks directory access from the daemon, not write access. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
+The daemon checks a directory it can see. If it cannot see the directory, the preview may succeed without opening it. Only a real operation tests writing. `create --dry-run` runs on the client and `doctor` does not test these destinations. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
 
 ## Test without changing privacy settings
 
@@ -60,7 +60,7 @@ Record success, failure or untested for each operation. If macOS denies access, 
 
 ## Run both guests
 
-Install sequentially. Use an existing SSH key pair on a trusted test network. Record the two `storageUUID` values and each `machine.instanceID` from inspect. Compare the UUIDs with the host inventory. They must be distinct.
+Start with fresh, prepared volumes and install sequentially. Use an existing SSH key pair on a trusted test network. The examples prompt for each new guest password. For unattended first boot, pipe each secret from your provider to its `spook run` command and add `--password-stdin --no-input`. Record the two `storageUUID` values and each `machine.instanceID` from inspect. Compare the UUIDs with the host inventory. They must be distinct.
 
 ```sh
 spook image pull
@@ -76,7 +76,7 @@ spook exec qa-a --shell 'uuidgen > "$HOME/storage-marker" && shasum -a 256 "$HOM
 spook exec qa-b --shell 'uuidgen > "$HOME/storage-marker" && shasum -a 256 "$HOME/storage-marker"'
 ```
 
-Save both hashes outside the guests. In another terminal, keep checking B while working on A.
+Save both hashes and the output of `spook exec qa-a -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` outside the guests. In another terminal, keep checking B while working on A.
 
 ```sh
 while spook exec qa-b --shell 'shasum -a 256 "$HOME/storage-marker"'; do sleep 5; done
@@ -84,7 +84,7 @@ while spook exec qa-b --shell 'shasum -a 256 "$HOME/storage-marker"'; do sleep 5
 
 ## Prove isolation and recover A
 
-1. Drain A and run `spook stop qa-a --ssh`. Supply its guest administrator password when prompted. Wait for `spook ps -a` to show **stopped**. Abort if shutdown fails. Never force power off for a backup.
+1. Drain A and run `spook stop qa-a --ssh`. Supply its guest administrator password when prompted. In automation, pipe that secret to `spook stop qa-a --ssh --password-stdin --no-input`. Wait for `spook ps -a` to show **stopped**. Abort if shutdown fails. Never force power off for a backup.
 2. Run `spook snapshot create qa-a checkpoint` and `spook disk inspect qa-a`. Unmount A with `diskutil unmount /Volumes/SpookA`. Stop on a busy-volume error. Keep the registration for this outage test.
 3. Confirm `spook ps -a` shows A as unavailable and B running. `spook run qa-a` must fail without creating any directory. Confirm B's hash stays constant. Repeat with B offline later. A host reboot with one disk absent is a separate test with both VMs stopped.
 4. With A unmounted, create a [single-volume EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html) using the verified EBS ID. Wait for completion, record its ID and confirm KMS access. Run `spook storage detach qa-a --yes` to remove the local registration. [Detach the original volume in AWS](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-detaching-volume.html) and retain it offline for rollback.
@@ -100,7 +100,9 @@ spook run qa-a --wait
 spook exec qa-a --shell 'shasum -a 256 "$HOME/storage-marker"'
 ```
 
-Also test an unrelated mounted APFS volume at the registered path while the expected volume is offline. The UUID mismatch must block startup. Repeat recovery on a compatible replacement host with a fresh registry. Record boot times and throughput with one guest and both guests active.
+After a clean shutdown and unmount, also test an unrelated mounted APFS volume at the registered path while the expected volume is offline. The UUID mismatch must block startup. Repeat recovery on a compatible replacement host with a fresh registry. Record boot times and throughput with one guest and both guests active.
+
+When finished, stop both guests cleanly. Reconcile attachments through the infrastructure stack that manages them. Review retained originals, restored volumes and snapshots for charges. Remove only disposable resources after confirming recovery and retention requirements.
 
 ## Move an existing VM instead
 

@@ -47,7 +47,30 @@ Start here to find the option types for a particular command. See <doc:Commands>
 - ``Account``
 - ``Add``
 
-### Manage storage
+### Build and apply environments
+
+- ``Environment``
+- ``EnvBuild``
+- ``EnvInspect``
+- ``EnvApply``
+- ``EnvRun``
+- ``EnvPush``
+- ``EnvPull``
+
+### Place and inspect disks
+
+- ``Storage``
+- ``StorageAttach``
+- ``StorageDetach``
+- ``StorageMove``
+- ``Volume``
+- ``VolumeCreate``
+- ``VolumeList``
+- ``VolumeRemove``
+- ``Disk``
+- ``DiskInspect``
+
+### Manage cached images and space
 
 - ``Image``
 - ``Pull``

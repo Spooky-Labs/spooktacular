@@ -6,7 +6,7 @@ Run two independent macOS guests on one EC2 Mac, choose where their disks live, 
 
 Start with the default library on the Mac’s root EBS volume. This is the shortest path to a working headless host. You can keep a development VM on one Xcode version and rebuild a second VM for CI.
 
-> Important: In the v0.5.0 EC2 test on an M2 Pro with macOS 27.2.1, the default library worked with System Integrity Protection enabled. The service could not open the prepared directories on two additional APFS volumes. Separate-volume recovery and benchmarks remain unverified. The test does not establish a general Full Disk Access requirement for EBS.
+> Important: In the v0.5.0 EC2 test on an M2 Pro with macOS 27.2.1, the default library worked with System Integrity Protection enabled. In the initial headless test, the service could not open two additional APFS volumes. A later test ran a guest on each volume after both a Full Disk Access grant and a graphical login. That test changed two conditions. It establishes neither as a general requirement and does not verify snapshot recovery.
 
 ### Prepare one host
 
@@ -85,7 +85,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-A successful preview does not prove write access. If the directory is missing, the preview can return before testing it. In v0.5.0, `create --dry-run` only previews the client request and `doctor` checks free space on the library volume. Neither tests access to a new destination. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
+A successful preview does not prove directory access. If the service cannot see the directory, the preview can return without opening it. In v0.5.0, `create --dry-run` only previews the client request and `doctor` checks free space on the library volume. Neither tests access to a new destination. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
 
 ### Diagnose TCC and Full Disk Access on macOS
 
@@ -99,17 +99,19 @@ sudo log show --last 5m --style compact --predicate 'process == "tccd" AND (even
 
 **No change to privacy settings.** If the intended operation succeeds, leave permissions alone. If the mount is denied and policy changes are out of scope, keep the default library on root EBS. Missing or redacted log entries are inconclusive. The reported `SystemPolicyAllFiles` denial identifies a check macOS made. It does not prove that broad access is the only solution.
 
-**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). This leaves open whether macOS treats an attached EBS device that way or lets the service list, reopen and restore a complete VM directory. The [test without privacy changes](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
+**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). On the tested Mac, `diskutil` reported external, fixed media and TCC logged `SystemPolicyAllFiles`. An external device need not be removable. Do not assume this exception applies to EBS. The [test without privacy changes](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
 
 **Interactive administration.** If your policy permits a grant, use [AWS’s SSH-tunneled Screen Sharing procedure](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html). In System Settings, open Privacy & Security. Inspect Files & Folders for the responsible signed app and a relevant volume control if one is available. A GUI session alone does not authorize a launch daemon. Reserve Full Disk Access for an explicitly approved, verified need. It covers substantially more than the VM folders.
 
 **Managed hosts.** On an enrolled Mac, ask the device administrator to match the responsible signed code and its code requirement. [Apple’s privacy policy services](https://developer.apple.com/documentation/devicemanagement/privacypreferencespolicycontrol/services-data.dictionary) distinguish `SystemPolicyRemovableVolumes` and `SystemPolicyAllFiles`. Test the narrower policy only if the OS classifies the volume accordingly. Neither policy has been validated for this EC2 configuration. Both change effective permissions.
 
-After any approved change, repeat the same daemon operation and a disposable guest boot, then retest after a planned reboot. Keep SIP enabled. Never edit the TCC database, relax directory permissions or run the service as root to resolve this error.
+**Check headless startup separately.** On one test host, after the operator account acquired a password and secure token, even a root-library VM failed before graphical login with `SecKeyCreateRandomKey` error `-25308` (`errSecInteractionNotAllowed`). Boot succeeded after login. This is a separate symptom from a volume access denial. Record the console user with `stat -f %Su /dev/console` and repeat a root-library boot over SSH before and after an authorized login. See [Apple’s keychain guidance](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
+
+After any approved change, repeat the same daemon operation and a disposable guest boot, then retest after a planned reboot before anyone signs in graphically. Keep SIP enabled. Never edit the TCC database, relax directory permissions or run the service as root to resolve this error.
 
 ### Boot and verify a guest
 
-For the default library, use an unused VM name and a public key whose private half is available to OpenSSH on the host. Provision on a trusted network. If you already created a guest on dedicated storage, skip `create` and use its name below.
+For the default library, use an unused VM name and a public key whose private half is available to OpenSSH on the host. Provision on a trusted network. If you already created a guest on dedicated storage, skip `create` and use its name below. Supply `run --ssh-key` only on first boot. For a later boot use `spook run dev --wait` and follow <doc:GuestAccess> if you need to authorize a key.
 
 ```shell
 spook create dev

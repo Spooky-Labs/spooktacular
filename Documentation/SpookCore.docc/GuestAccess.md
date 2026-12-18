@@ -18,11 +18,11 @@ Start with a trusted host-to-guest network. Make the matching private key availa
 
 ```shell
 spook create ci --ssh-key ~/.ssh/id_ed25519.pub
-security find-generic-password -s spook-ci -w | spook run ci --password-stdin --wait
-spook exec ci -- sw_vers
+security find-generic-password -s spook-ci -w | spook run ci --password-stdin --wait --no-input
+spook exec ci --no-input -- sw_vers
 ```
 
-If you already created the VM without a key, supply --ssh-key on the first run. Only keys supplied at creation are saved for provisioning retries.
+If you already created the VM without a key, supply `--ssh-key` on the first run. Only keys supplied at creation are saved for provisioning retries.
 
 On macOS 27, the Virtualization framework creates the initial account and enables Remote Login. The CLI then uses OpenSSH to install the public key. OpenSSH invokes `spook` through `SSH_ASKPASS` for that single login. A private pipe carries the password. The remote key installation command receives no password on standard input. Provisioning accepts the first server key for the VM alias and refuses a changed key. First contact depends on trust in the network. For stronger assurance verify the server fingerprint through a trusted independent channel before provisioning.
 
@@ -48,22 +48,23 @@ An already provisioned template copies accounts, credentials and SSH server keys
 
 For a Mac template captured after first boot, create a new clone with the current daemon. The clone inherits the source account and login keys. The operator must already trust the source under its Spooktacular alias in ~/.ssh/known_hosts. Use an existing login key available to the system SSH client or its agent. Before connecting under the new alias, run the following commands with a secret provider for the inherited guest administrator password.
 
-    spook create job --from prepared
-    spook run job --wait
-    security find-generic-password -s spook-ci -w | spook provision job --rotate-host-keys --password-stdin
-    spook exec job -- sw_vers
+    spook create rotated --from prepared
+    spook run rotated --wait
+    security find-generic-password -s spook-ci -w | spook provision rotated --rotate-host-keys --password-stdin --no-input
+    spook exec rotated --no-input -- sw_vers
 
-The provisioning command verifies the source alias with strict host checking, checks the clone’s network adapter address, generates new stock host keys inside the guest and appends its new Ed25519 public key under the clone’s alias. It refuses to overwrite a known alias. It requires a template with a source instance UUID and a clone created with v0.4.1 or later. If a rotation is interrupted, verify the identity independently or recreate the disposable clone.
+The rotation command verifies the source alias with strict host checking, checks the clone’s network adapter address, generates new stock host keys inside the guest and appends its new Ed25519 public key under the clone’s alias. It refuses to overwrite a known alias. It requires a template with a source instance UUID and a clone created with v0.4.1 or later. If a rotation is interrupted, verify the identity independently or recreate the disposable clone.
 
 > Warning: The source and sibling clones can impersonate each other until rotation. Use this only on a trusted network with trusted images and siblings. Prefer a template captured before first boot. Rotation leaves accounts, authorized keys and other copied credentials intact.
 
-### Recover an existing password-only guest
+### Recover a password-only guest or a timed-out first boot
 
-With version 0.3.0 or later, supply the current password and the desired public key. This leaves the saved creation settings intact.
+If first boot times out, check `spook ps -a` before retrying. For a running VM, wait for the greeting, then supply the current guest password and the desired public key. This leaves the saved creation settings intact. `run --password-stdin` only applies to the first macOS boot.
 
 ```shell
-security find-generic-password -s spook-ci -w | spook provision ci --ssh-key ~/.ssh/id_ed25519.pub --password-stdin
-spook exec ci -- sw_vers
+spook wait ci --timeout 1200
+security find-generic-password -s spook-ci -w | spook provision ci --ssh-key ~/.ssh/id_ed25519.pub --password-stdin --timeout 1200 --no-input
+spook exec ci --no-input -- sw_vers
 ```
 
 If the key was saved during creation, omit `--ssh-key` to retry that saved set. On an older release, connect interactively with `spook ssh ci`, verify the fingerprint, and authorize your public key in the guest.

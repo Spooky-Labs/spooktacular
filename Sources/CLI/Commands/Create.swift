@@ -4,7 +4,7 @@ import Noora
 extension CLI {
     /// Resolves creation settings, validates OS-specific inputs, and hands any open image to the daemon.
     ///
-    /// A dry run validates the request without installing a guest.
+    /// A dry run validates client arguments without asking the daemon to open the destination or install a guest.
     func create(_ options: Spook.Create) throws {
         var o = options
         let defaults = try settings.defaults(profile: o.profile)

@@ -43,6 +43,11 @@ function renderNode(d, route, base, known, sequence) {
     toc.push({ text, anchor })
     return `<h2 id="${esc(anchor)}"><a href="#${esc(anchor)}">${esc(text)}</a></h2>`
   }
+  function media(id) {
+    if (!id) return ''
+    const name = /^(Control|Access|Shutdown)\.png$/.exec(id)?.[1]
+    return name ? sequence(name, ref(id).alt) : blocks([{ type: 'image', identifier: id }])
+  }
   function blocks(items) {
     return list(items, (item) => {
       const inner = () => blocks(item.inlineContent)
@@ -89,10 +94,8 @@ function renderNode(d, route, base, known, sequence) {
           // Keep the static artwork in the Xcode archive. On the site each
           // diagram uses the shared Mac mini drawing and DocC's alt text.
           const [itemImage] = item.inlineContent
-          if (item.inlineContent.length === 1 && itemImage.type === 'image') {
-            const name = /^(Control|Access|Shutdown)\.png$/.exec(itemImage.identifier)?.[1]
-            if (name) return sequence(name, ref(itemImage.identifier).alt)
-          }
+          if (item.inlineContent.length === 1 && itemImage.type === 'image')
+            return media(itemImage.identifier)
           return '<p>' + inner() + '</p>'
         }
         case 'heading':
@@ -167,7 +170,11 @@ function renderNode(d, route, base, known, sequence) {
       case 'mentions':
         return topics(s)
       case 'hero':
-        return blocks(s.content)
+        return (
+          blocks(s.content) +
+          media(s.image) +
+          (s.action ? '<p>' + blocks([s.action]) + '</p>' : '')
+        )
       case 'volume':
         return (
           blocks(s.content) +
@@ -176,6 +183,7 @@ function renderNode(d, route, base, known, sequence) {
             (c) =>
               heading(c.name) +
               blocks(c.content) +
+              media(c.image) +
               list(c.tutorials, (id) => '<p>' + link(id) + '</p>'),
           )
         )
@@ -184,7 +192,7 @@ function renderNode(d, route, base, known, sequence) {
           s.tasks,
           (t) =>
             heading(t.title, t.anchor) +
-            list(t.contentSection, (i) => blocks(i.content)) +
+            list(t.contentSection, (i) => blocks(i.content) + media(i.media)) +
             list(
               t.stepsSection,
               (i) =>
