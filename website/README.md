@@ -52,6 +52,12 @@ npx playwright test --browser webkit
 
 These checks exercise the static build with fixture GitHub responses, keyboard and touch input, a test clipboard, replay controls, versioned installer links, and local DocC navigation. They do not install Spooktacular or launch a VM.
 
+## Press kit
+
+The [press page](https://spooktacular.io/press/) and its downloads use the original ghost and outlined Geist SemiBold lettering in `scripts/brand/`. The square mark belongs to Spooktacular. Keep the company ghost unboxed. Edit the descriptions and colors in `src/lib/press.mjs`.
+
+After a local production build at the root path, use `npm run press` with Playwright Chromium, Poppler, FFmpeg with libx264 and zip installed. The script captures the local homepage without external requests, exports the hero at 30 fps, prints the brand guide and bundles the assets. Run `npm run previews` to refresh the social cards, then `npm run build` to include all the new files. Review the exports in `static/press-kit/` and commit them alongside their sources. Regular builds use the checked-in files.
+
 ## Hosting
 
 Serve the contents of `website/build/` at the web root, including `.nojekyll`, `CNAME`, and `docs/`. Use directory indexes. Deep links map to generated HTML files. To preview under a prefix, set `BASE_PATH=/spooktacular` consistently for build, preview, and tests.

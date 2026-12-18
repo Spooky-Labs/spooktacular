@@ -4,6 +4,7 @@
   import { ModeWatcher } from 'mode-watcher'
   import Navigation from '$lib/Navigation.svelte'
   import Footer from '$lib/Footer.svelte'
+  import Press from './lib/Press.svelte'
   import License from '$lib/License.svelte'
   import Home from '$lib/Home.svelte'
   import Features from '$lib/Features.svelte'
@@ -92,6 +93,8 @@
     <Features {lab} />
   {:else if page === 'downloads'}
     <Downloads {release} />
+  {:else if page === 'press'}
+    <Press />
   {:else if page === 'license'}
     <License />
   {:else}

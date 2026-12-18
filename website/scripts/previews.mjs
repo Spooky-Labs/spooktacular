@@ -6,6 +6,7 @@ import { scene } from '../.ssr/render.js'
 
 const data = async (file) => (await readFile(file)).toString('base64')
 const ghost = 'data:image/png;base64,' + (await data('static/ghost.png'))
+const icon = 'data:image/svg+xml;base64,' + (await data('static/press-kit/spooktacular-horizontal-white.svg'))
 const font = await data(
   'node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
 )
@@ -24,11 +25,11 @@ try {
     body{--background:#080808;--foreground:#fafafa;--signal:#59ffd7;margin:0;background:var(--background);color:var(--foreground);font:600 36px Geist}
     header,footer{display:flex;align-items:center;position:absolute;left:68px}
     header{top:58px;gap:14px;letter-spacing:-1.7px}
-    img{width:49px;image-rendering:pixelated}
+    img{height:46px}
     footer{bottom:62px;font:26px monospace;color:var(--signal)}
     h1{position:absolute;left:68px;top:49%;transform:translateY(-50%);margin:0;font-size:76px;line-height:1.05;white-space:pre;letter-spacing:-.058em}
     main{position:absolute;left:618px;right:22px;top:50%;transform:translateY(-50%)}
-  </style><header><img src="${ghost}" alt="">Spooktacular</header><h1></h1><main></main><footer>spooktacular.io</footer></html>`)
+  </style><header><img src="${icon}" alt="Spooktacular"></header><h1></h1><main></main><footer>spooktacular.io</footer></html>`)
   for (const [id, [heading, art]] of Object.entries(cards)) {
     await page.evaluate(
       async ([heading, svg]) => {
