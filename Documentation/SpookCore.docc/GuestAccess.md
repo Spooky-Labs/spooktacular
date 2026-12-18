@@ -37,11 +37,9 @@ If the host reports a Local Network denial, check System Settings > Privacy & Se
 
 Starting with v0.5.5, choose the command that matches the current state of the VM.
 
-| State | Command |
-| --- | --- |
-| Already running | `spook wait ci --authenticated --timeout 120` |
-| Stopped | `spook run ci --wait-authenticated --timeout 120` |
-| Running and due for a reboot | `spook restart ci --wait-authenticated --timeout 120` |
+- **Already running** — `spook wait ci --authenticated --timeout 120`
+- **Stopped** — `spook run ci --wait-authenticated --timeout 120`
+- **Due for a reboot** — `spook restart ci --wait-authenticated --timeout 120`
 
 The job needs a trusted host key for the VM alias and a working noninteractive SSH credential. The CLI uses the operator’s OpenSSH client to run `true` over a fresh connection. It skips the separate greeting check and confirms the same VM boot is still running after login. It retries recognized startup connection errors within the deadline. An untrusted key or failed authentication stops the check. Verify the fingerprint before updating trust.
 
