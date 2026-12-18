@@ -52,6 +52,9 @@ extension Spook {
         /// Parser settings and help for the `doctor` command.
         static let configuration = CommandConfiguration(
             commandName: "doctor", abstract: "Diagnose the host, service, entitlements and storage.")
+        /// Optionally check whether spookd can read an existing dedicated directory.
+        @Option(help: "Check service read access to an existing Spooktacular folder on this APFS mount.")
+        var storage: String?
     }
 
     /// Manage VM directories on dedicated APFS volumes.

@@ -44,7 +44,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 ### Check the host and inventory
 
 - ``hostInfo()``
-- ``doctor()``
+- ``doctor(storage:)``
 - ``listMachines(network:all:)``
 - ``renderMachines(_:network:all:)``
 - ``configList()``

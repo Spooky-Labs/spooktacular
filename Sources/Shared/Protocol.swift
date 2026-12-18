@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.5.0"
+let spookVersion = "0.5.1"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -100,6 +100,8 @@ struct Request: Codable {
         case progress
         /// Select or preview the machine library location.
         case storage
+        /// Check an existing dedicated folder from the service without writing.
+        case storageCheck
         /// Read a stopped machine's verified boot chain.
         case diskInspect
         /// Allocate an independent sparse disk.

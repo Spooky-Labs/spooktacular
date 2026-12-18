@@ -142,6 +142,6 @@ extension CLI {
             guard now < deadline else { break }
             Thread.sleep(forTimeInterval: min(2, Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9))
         }
-        throw Failure("The guest did not send an SSH greeting within \(Int(timeout)) seconds. Retry with spook wait or spook provision.")
+        throw Failure("No SSH greeting at reserved address \(machine.ip) within \(Int(timeout)) seconds. Check Remote Login and the DHCP lease for \(machine.mac). Retry with spook wait \(machine.name).")
     }
 }

@@ -131,11 +131,11 @@ Apple’s Virtualization framework delivers the request to the guest. Run `spook
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.5.0 recipe | Guest | Next step |
+| Download a v0.5.1 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.0/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.0/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.0/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 <p align="center">
   <img src="docs/assets/recipe.svg" width="600" alt="The host combines two JSON recipes. The build VM installs and checks the runner over SSH. Registration happens separately." />
@@ -143,7 +143,7 @@ An **environment** is a JSON recipe with installation steps and checks. Spooktac
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.0/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -336,7 +336,7 @@ To test independent backups, attach two additional EBS volumes to the **host**. 
   <img src="docs/assets/guest-storage.svg" width="440" alt="Two macOS guests with separate boot disks. SpookA stays online while the operator replaces SpookB." />
 </p>
 
-After checking the mounts and permissions, test with two disposable names on v0.5.0 or later. Stop at the first error.
+On v0.5.1 or later, run `spook doctor --storage /Volumes/SpookA` and repeat for the second mount. This checks whether the daemon can read each prepared directory. Test writes with two disposable guests. Stop at the first error.
 
 ```sh
 spook create dev --storage /Volumes/SpookA
@@ -412,7 +412,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📋 Releases
 
-[v0.5.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.0) adds independent APFS storage for persistent VMs. See [all releases](https://github.com/Spooky-Labs/spooktacular/releases) for the changelog, signed downloads and build attestations. The [roadmap](ROADMAP.md) tracks upcoming work.
+[v0.5.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.1) adds dedicated storage diagnostics and stricter move previews. See [all releases](https://github.com/Spooky-Labs/spooktacular/releases) for the changelog, signed downloads and build attestations. The [roadmap](ROADMAP.md) tracks upcoming work.
 
 ## 📄 License
 
