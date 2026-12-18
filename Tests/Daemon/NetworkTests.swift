@@ -4,6 +4,17 @@ import Testing
 
 @Suite("Guest network selection")
 struct NetworkTests {
+    @Test(arguments: ["192.168", "172.30", "10.231"], [64, 254])
+    func acceptsPoolBoundaries(_ pool: String, _ octet: Int) {
+        #expect(Network.validSubnet("\(pool).\(octet)"))
+    }
+
+    @Test(arguments: ["192.168.63", "192.168.255", "10.0.64", "10.231.064", "10.231.+64",
+                      "10.231..64", "10.231.64.", "10.231.", "10.231.64.1", ""])
+    func rejectsNoncanonicalSubnets(_ subnet: String) {
+        #expect(!Network.validSubnet(subnet))
+    }
+
     // Darwin omits zero octets from masks and pads each sockaddr to a four-byte boundary.
     private func message(_ address: [UInt8], mask: [UInt8]? = nil, cached: Bool = false) -> Data {
         var header = rt_msghdr()

@@ -55,8 +55,8 @@ extension Spook {
         /// Optionally check whether spookd can read an existing dedicated directory.
         @Option(help: "Check service read access to an existing Spooktacular folder on this APFS mount.")
         var storage: String?
-        /// Check the guest through the invoking process and its SSH credentials.
-        @Option(help: "Check a running VM's SSH greeting, host trust and batch login.", completion: .machines)
+        /// Check guest readiness from the service and batch login from the invoking process.
+        @Option(help: "Check the guest SSH greeting via spookd and batch login via OpenSSH.", completion: .machines)
         var guest: String?
     }
 
@@ -264,13 +264,13 @@ extension Spook {
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }
 
-    /// Wait for the guest SSH server to send its greeting.
+    /// Wait for an SSH greeting or check HTTPS from the guest.
     struct Wait: ParsableCommand {
         /// Parser settings and help for the `wait` command.
         static let configuration = CommandConfiguration(
-            commandName: "wait", abstract: "Wait for the guest SSH server to send its greeting.")
+            commandName: "wait", abstract: "Wait for an SSH greeting or check HTTPS from the guest.")
         /// Optional HTTPS destination checked from the guest.
-        @Option(help: "Also check HTTPS from the guest to a DNS hostname using trusted batch SSH.")
+        @Option(help: "Use verified batch SSH to check HTTPS from the guest to a DNS hostname.")
         var https: String?
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String

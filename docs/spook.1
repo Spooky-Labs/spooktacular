@@ -125,9 +125,10 @@ A missing or inaccessible directory fails the check.
 A successful check does not establish write access or bootability.
 With
 .Fl -guest ,
-check the running guest's SSH greeting, then run
+ask spookd to check the running guest's SSH greeting and separately run
 .Cm true
 through batch SSH with strict host key checking.
+For the same running guest, the login check can succeed even if the greeting check fails.
 Use the same operator and launch context as the workload.
 No password prompt is available.
 A failed check exits 3.
@@ -352,13 +353,14 @@ Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
 .It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -https Ar host
-Wait for the SSH server to send its identification line on port 22.
+By default, spookd waits for the SSH server to send its identification line on port 22.
 An open TCP port alone is insufficient during boot.
 By default a successful probe does not verify authentication.
 With
 .Fl -https ,
 supply a DNS hostname without a scheme, path, port or credentials.
-After the greeting, use trusted batch SSH to issue a guest HTTPS HEAD request for the root path.
+The operator's OpenSSH client runs an HTTPS HEAD request inside the guest for the root path.
+This requires a trusted host key and batch login and skips the separate greeting probe.
 HTTP 2xx and 3xx pass without following redirects.
 Retry transient failures with backoff within the wait budget.
 Check the full download URL separately.

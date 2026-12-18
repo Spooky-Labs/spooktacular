@@ -6,6 +6,17 @@ import vmnet
 ///
 /// Separate DHCP reservations give the host predictable addresses. They do not enforce a firewall policy between guests.
 enum Network {
+    private static let pools = ["192.168", "172.30", "10.231"]
+    private static let subnetIndices = 64...254
+
+    /// Accept only canonical prefixes that the allocator can issue.
+    static func validSubnet(_ subnet: String) -> Bool {
+        guard let dot = subnet.lastIndex(of: "."), pools.contains(String(subnet[..<dot])) else { return false }
+        let suffix = subnet[subnet.index(after: dot)...]
+        guard let index = Int(suffix) else { return false }
+        return subnetIndices.contains(index) && String(index) == suffix
+    }
+
     // Swift imports vmnet's CF_RETURNS_RETAINED handles as OpaquePointer,
     // so ARC doesn't balance the create calls for us.
     private static func release(_ handle: OpaquePointer) {
@@ -113,8 +124,8 @@ enum Network {
     /// - Throws: An error if route inspection fails or the address pools are exhausted.
     static func allocate(excluding taken: Set<String>, destinations: [Route]? = nil) throws -> String {
         let used = try destinations ?? routes()
-        for pool in ["192.168", "172.30", "10.231"] {
-            for index in 64...254 {
+        for pool in pools {
+            for index in subnetIndices {
                 let candidate = "\(pool).\(index)"
                 if !taken.contains(candidate) && !used.contains(where: { $0.intersects(candidate) }) {
                     return candidate

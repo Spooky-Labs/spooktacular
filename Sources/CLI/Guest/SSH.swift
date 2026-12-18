@@ -1,6 +1,4 @@
 import Foundation
-import Network
-import Synchronization
 
 /// Hands an interactive session or command to the system SSH client.
 ///
@@ -10,11 +8,11 @@ import Synchronization
 ///   - status: A current observation of a running VM.
 ///   - command: Literal remote arguments, or an empty array for a shell.
 ///   - shutdown: Whether to retain the CLI and request a terminal for guest shutdown.
-func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
+func ssh(_ status: Status, command: [String], shutdown: Bool) throws {
     guard status.state == "running" else { throw Failure("Start the machine first.") }
     let machine = status.machine
     // OpenSSH joins the remote arguments with spaces before invoking the shell.
-    let remote = command.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    let remote = command.map(Remote.quote)
     var arguments = ["/usr/bin/ssh", "-o", "HostKeyAlias=\(machine.hostAlias)"]
     if shutdown { arguments.append("-t") }
     arguments += ["\(machine.user)@\(machine.ip)"] + remote
@@ -43,160 +41,6 @@ func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
     throw Failure("Cannot start OpenSSH: \(String(cString: strerror(errno)))")
 }
 
-// A launch-on-demand SSH server can accept TCP long before it starts sshd.
-// Read its identification line without authenticating or changing known_hosts.
-/// A bounded parser for an SSH server's identification line.
-struct SSHGreeting {
-    private var bytes = Data()
-    /// Whether a supported greeting was received.
-    private(set) var ready = false
-
-    // Return true once we have a definitive answer. Allow pre-banner lines
-    // and fragmented reads, but don't wait indefinitely for an unrelated service.
-    /// Feeds a fragment into the parser.
-    ///
-    /// - Returns: True when parsing is finished, including invalid input. Check ``ready`` to determine success.
-    mutating func consume(_ data: Data) -> Bool {
-        bytes.append(data)
-        guard bytes.count <= 8192 else { return true }
-        for line in bytes.split(separator: 10, omittingEmptySubsequences: false).dropLast() {
-            guard line.starts(with: "SSH-".utf8) else { continue }
-            let id = line.last == 13 ? line.dropLast() : line[...]
-            ready = id.count <= 253 && ["SSH-2.0-", "SSH-1.99-"].contains { prefix in
-                id.starts(with: prefix.utf8) && id.count > prefix.utf8.count
-            }
-            return true
-        }
-        return false
-    }
-}
-
-/// The last observed stage of the SSH greeting probe.
-enum SSHProbeIssue: Error, Equatable {
-    /// Network.framework explicitly reported a local network policy denial.
-    case denied
-    /// The destination refused port 22.
-    case refused
-    /// No usable route to the guest was reported.
-    case unreachable
-    /// The TCP connection did not become ready.
-    case connection
-    /// TCP opened but no valid SSH identification line arrived.
-    case greeting
-
-    /// Classify only an explicit policy signal as a privacy denial.
-    static func classify(_ error: NWError, reason: NWPath.UnsatisfiedReason?) -> Self {
-        if reason == .localNetworkDenied { return .denied }
-        switch error {
-        case .posix(.ECONNREFUSED): return .refused
-        case .posix(.ENETUNREACH), .posix(.EHOSTUNREACH), .posix(.ENETDOWN): return .unreachable
-        default: return .connection
-        }
-    }
-
-    /// Advice specific to the failed stage without logging guest data.
-    var explanation: String {
-        switch self {
-        case .denied:
-            return "macOS denied local network access. Check Privacy & Security > Local Network on the host and retry from the same launch context."
-        case .refused: return "TCP port 22 refused the connection."
-        case .unreachable: return "No route to the guest."
-        case .connection: return "TCP port 22 did not connect."
-        case .greeting: return "TCP connected without a valid SSH greeting."
-        }
-    }
-}
-
-private final class SSHProbe: Sendable {
-    let connection: NWConnection
-    let finished = DispatchSemaphore(value: 0)
-    let events = AsyncStream.makeStream(of: Result<Bool, SSHProbeIssue>.self, bufferingPolicy: .bufferingNewest(1))
-    let greeting = Mutex(SSHGreeting())
-    let state = Mutex<(connected: Bool, result: Result<Bool, SSHProbeIssue>?)>((false, nil))
-
-    init(_ ip: String) {
-        connection = NWConnection(host: .init(ip), port: 22, using: .tcp)
-    }
-
-    func finish(_ result: Result<Bool, SSHProbeIssue>) {
-        let accepted = state.withLock {
-            guard $0.result == nil else { return false }
-            $0.result = result
-            return true
-        }
-        guard accepted else { return }
-        finished.signal()
-        events.continuation.yield(result)
-        events.continuation.finish()
-    }
-
-    func read() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] data, _, done, error in
-            guard let self else { return }
-            if let data, greeting.withLock({ $0.consume(data) }) {
-                finish(greeting.withLock { $0.ready } ? .success(true) : .failure(.greeting))
-            } else if done || error != nil {
-                finish(.failure(.greeting))
-            } else {
-                read()
-            }
-        }
-    }
-
-    func start() {
-        connection.stateUpdateHandler = { [weak self] next in
-            guard let self else { return }
-            switch next {
-            case .ready:
-                state.withLock { $0.connected = true }
-                read()
-            case .failed(let error), .waiting(let error):
-                let issue = SSHProbeIssue.classify(error, reason: connection.currentPath?.unsatisfiedReason)
-                finish(.failure(issue == .connection && state.withLock { $0.connected } ? .greeting : issue))
-            default: break
-            }
-        }
-        connection.start(queue: .global())
-    }
-
-    func checkAsync(until deadline: ContinuousClock.Instant) async throws -> Bool {
-        let timer = Task {
-            try await Task.sleep(until: deadline, clock: .continuous)
-            finish(.failure(state.withLock { $0.connected ? .greeting : .connection }))
-        }
-        defer {
-            timer.cancel()
-            connection.cancel()
-        }
-        try Task.checkCancellation()
-        start()
-        for await result in events.stream {
-            try Task.checkCancellation()
-            return try result.get()
-        }
-        throw CancellationError()
-    }
-
-    func check(until deadline: DispatchTime) throws -> Bool {
-        start()
-        defer { connection.cancel() }
-        _ = finished.wait(timeout: deadline)
-        return try state.withLock { $0.result ?? .failure($0.connected ? .greeting : .connection) }.get()
-    }
-}
-
-/// Checks for an SSH greeting on port 22 by an absolute deadline without attempting login.
-func probeSSH(_ ip: String, until deadline: DispatchTime) throws -> Bool {
-    let probe = SSHProbe(ip)
-    return try withExtendedLifetime(probe) { try probe.check(until: deadline) }
-}
-
-/// Probe without blocking a cooperative executor thread during diagnostics.
-func probeSSHAsync(_ ip: String, until deadline: ContinuousClock.Instant) async throws -> Bool {
-    let probe = SSHProbe(ip)
-    return try await probe.checkAsync(until: deadline)
-}
-
 extension CLI {
     /// Verifies that the named guest is still running at the expected address with the same SSH identity.
     func checkSSHGuest(_ machine: Machine) throws {
@@ -211,6 +55,23 @@ extension CLI {
         }
     }
 
+    /// Request a single probe without passing any SSH credentials or destination.
+    func greetingRequest(_ machine: Machine, milliseconds: Int) -> Request {
+        Request(command: .sshGreeting, name: machine.name,
+                greeting: GreetingRequest(hostAlias: machine.hostAlias, milliseconds: milliseconds))
+    }
+
+    /// Require the same running guest even if the daemon successfully read a banner.
+    func greetingIssue(_ response: Response, machine: Machine) throws -> SSHProbeIssue? {
+        guard let current = response.greeting else {
+            throw Failure("Missing guest readiness response. Update the CLI and daemon together.")
+        }
+        guard current.hostAlias == machine.hostAlias, current.address == machine.ip else {
+            throw Failure("The VM identity or address changed while waiting for SSH. Check spook inspect \(machine.name).")
+        }
+        return current.issue
+    }
+
     /// Waits for a running VM to send an SSH greeting.
     ///
     /// - Parameters:
@@ -223,17 +84,14 @@ extension CLI {
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         let deadline = DispatchTime.now() + timeout
         var last = SSHProbeIssue.connection
-        while DispatchTime.now() < deadline {
-            try checkSSHGuest(machine)
-            do {
-                if try sshReady(machine.ip, min(deadline, .now() + 10)) { return }
-            } catch let issue as SSHProbeIssue {
-                if issue == .denied { throw Failure("\(machine.ip) — \(issue.explanation)") }
-                last = issue
-            }
-            let now = DispatchTime.now()
-            guard now < deadline else { break }
-            Thread.sleep(forTimeInterval: min(2, Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9))
+        while true {
+            let remaining = DispatchTime.now()
+            guard remaining < deadline else { break }
+            let milliseconds = max(1, min(10_000, Int((deadline.uptimeNanoseconds - remaining.uptimeNanoseconds) / 1_000_000)))
+            let response = try send(greetingRequest(machine, milliseconds: milliseconds))
+            guard let issue = try greetingIssue(response, machine: machine) else { return }
+            if issue == .denied { throw Failure(issue.explanation) }
+            last = issue
         }
         throw Failure("No SSH greeting at reserved address \(machine.ip) within \(Int(timeout)) seconds. \(last.explanation) Check Remote Login and the DHCP lease for \(machine.mac). Retry with spook wait \(machine.name).")
     }

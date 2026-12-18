@@ -71,7 +71,9 @@ func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConn
     defer { connection.invalidate() }
     submit(data, image: image, over: connection, finish: pending.finish)
     let slow: [Request.Command] = [.create, .createPlaced, .storageMove, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
-    let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + 60)
+    // Allow delivery of the final probe result without falling back to a minute-long service timeout.
+    let budget = request.command == .sshGreeting ? Double(request.greeting?.milliseconds ?? 0) / 1000 + 1 : 60
+    let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + budget)
     return try decodeResponse(pending.receive(until: deadline))
 }
 
@@ -134,18 +136,13 @@ final class AsyncReply: Sendable {
 }
 
 /// Suspends an asynchronous command while the signed daemon processes its request.
-func sendAsyncRequest(_ request: Request) async throws -> Response {
-    try await exchangeAsync(request, over: serviceConnection())
-}
-
-/// Bound an inventory lookup to the remaining guest readiness budget.
-func readinessRequest(_ request: Request, deadline: ContinuousClock.Instant) async throws -> Response {
+func sendAsyncRequest(_ request: Request, deadline: ContinuousClock.Instant) async throws -> Response {
     try await exchangeAsync(request, over: serviceConnection(), deadline: deadline)
 }
 
 /// Owns one activated connection. A local timeout cannot establish whether a daemon mutation ran.
 func exchangeAsync(_ request: Request, image: FileHandle? = nil, over connection: NSXPCConnection,
-                   deadline: ContinuousClock.Instant = .now + .seconds(60)) async throws -> Response {
+                   deadline: ContinuousClock.Instant) async throws -> Response {
     let data = try JSONEncoder().encode(request)
     let reply = AsyncReply()
     activate(connection, finish: reply.finish)

@@ -62,12 +62,16 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 ### Configure a virtual machine
 
 - ``GuestRuntime``
+- ``GuestSession``
 - ``Hardware``
 - ``Network``
 - ``Images``
 - ``Disks``
 - ``LibraryLocation``
 - ``LibraryStorage``
+- ``MachineFiles``
+- ``GuestStorage``
+- ``GuestVolumeReader``
 
 ### Access and observe a guest
 

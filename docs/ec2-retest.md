@@ -1,4 +1,4 @@
-# Spooktacular 0.5.2 retest on EC2 Mac
+# Spooktacular 0.5.3 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.2. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.3. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -78,11 +78,22 @@ spook doctor --guest qa-mac --json
 spook wait qa-mac --https github.com --timeout 120
 ```
 
-Expect separate successful SSH greeting and batch login checks, then an HTTPS response. The second probe checks the root path and accepts 2xx or 3xx. Test the recipe’s full endpoints separately.
+Check that the CLI and service are from the same build. Expect separate successful SSH greeting and batch login checks, then an HTTPS response. The second probe checks the root path and accepts 2xx or 3xx. Test the recipe’s full endpoints separately.
 
-1. Repeat both commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
+For comparison, run these commands independently in the same job, even if a readiness check fails. Use a guest whose SSH host key you have already verified. Capture each exit code and the HTTP status separately.
+
+```sh
+spook exec qa-mac --no-input --timeout 15 -- true
+spook exec qa-mac --no-input --timeout 25 -- curl -q --head --silent --output /dev/null --proto '=https' --max-time 15 --connect-timeout 8 --write-out '%{http_code}\n' https://github.com/
+```
+
+The first command tests authenticated OpenSSH access. The second tests a single HTTPS request inside the guest. Expect exit 0 for both and a 2xx or 3xx HTTP status. A successful curl exit alone can include HTTP errors. Record the result for each stage even when another fails.
+
+Starting in v0.5.3, plain `spook wait qa-mac` asks the daemon for the greeting. Doctor checks the greeting through the daemon and tests the operator’s login independently for the same running VM. The HTTPS command uses verified OpenSSH directly. In v0.5.2 both commands require a successful greeting from the CLI before attempting login.
+
+1. Repeat all four commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
 2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
-3. If macOS reports a Local Network denial, expect the CLI to name that permission promptly. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
+3. If Network.framework explicitly reports a Local Network denial to the service, expect the greeting diagnostic to identify the permission. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
 4. In a disposable guest, exercise a temporary DNS or outbound HTTPS interruption during recipe preflight. Restore access before the last attempt. Check that setup runs once and the checksum is verified. Repeat with a persistent block and expect a bounded failure before the runner directory exists. Leave host networking and security policy untouched.
 
 ## Cancel a disposable install
@@ -93,13 +104,16 @@ For the space safeguard, use only an isolated test volume with a quota and suffi
 
 ## Prepared and fresh clones
 
-Run the next block only with a trusted source and trusted siblings. A prepared clone initially shares its source's server keys and account. Rotate before opening any SSH session under the new alias.
+Start with `qa-mac` stopped. Use a trusted network, source and siblings. Keep the source alias in `~/.ssh/known_hosts` and the matching login key available to OpenSSH.
+
+- **Prepared template** — `qa-copy` inherits the account, authorized login keys and SSH server keys. Run `spook provision qa-copy --rotate-host-keys` before the first login under the clone’s alias. Omit `--ssh-key`. The CLI rejects combining it with `--rotate-host-keys`. Rotation uses the inherited login and the guest administrator password.
+- **Fresh template** — `qa-clean` was captured before first boot. Supply `--ssh-key` when creating `qa-fresh` and set the guest password at first boot. Skip rotation.
 
 ```sh
 spook template create qa-prepared --from qa-mac
 spook create qa-copy --from qa-prepared --ephemeral
 spook run qa-copy --wait
-guest_secret | spook provision qa-copy --rotate-host-keys --password-stdin
+guest_secret | spook provision qa-copy --rotate-host-keys --password-stdin --no-input
 spook exec qa-copy --no-input -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 guest_secret | spook stop qa-copy --ssh --password-stdin
 spook create qa-fresh --from qa-clean --ephemeral --ssh-key ~/.ssh/id_ed25519.pub
@@ -119,7 +133,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.2). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.3](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.3). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

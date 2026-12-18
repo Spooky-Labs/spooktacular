@@ -1,15 +1,8 @@
 import Darwin
 import Foundation
+import Synchronization
 import SystemConfiguration
 import Virtualization
-
-private actor TickCounter {
-    private var value = 0
-    func next() -> Int {
-        defer { value += 1 }
-        return value
-    }
-}
 
 /// The host resource and service information returned by the info command.
 struct HostReport: Encodable {
@@ -77,13 +70,6 @@ struct Check: Encodable {
 }
 
 extension CLI {
-    /// Checks host support, the signed service, entitlements, storage, and SSH availability.
-    ///
-    /// - Throws: A failure with exit code 3 if any reported check fails.
-    func doctor(storage: String? = nil) throws {
-        try reportChecks(hostChecks(storage: storage))
-    }
-
     /// Collect the local checks before starting any optional asynchronous guest work.
     func hostChecks(storage: String?) throws -> [Check] {
         if let storage { try validateMountPath(storage) }
@@ -135,16 +121,14 @@ extension CLI {
         guard seconds.isFinite, (0.25...3600).contains(seconds) else { throw Failure("Interval must be 0.25–3600 seconds.", code: 2) }
     }
 
-    // Pull the next sample only after the consumer finishes rendering the last one.
-    /// Produces an immediate tick and subsequent samples paced by the consumer until cancellation.
-    func ticks(every seconds: Double) -> AsyncStream<Int> {
-        let counter = TickCounter()
+    /// Produce one immediate tick, then wait between samples only after the consumer finishes rendering.
+    func ticks(every seconds: Double) -> AsyncStream<Void> {
+        let first = Atomic(true)
         return AsyncStream(unfolding: {
-            let count = await counter.next()
-            if count > 0 {
+            if !first.exchange(false, ordering: .relaxed) {
                 do { try await Task.sleep(for: .seconds(seconds)) } catch { return nil }
             }
-            return Task.isCancelled ? nil : count
+            return Task.isCancelled ? nil : ()
         })
     }
 

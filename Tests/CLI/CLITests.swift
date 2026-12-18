@@ -15,12 +15,18 @@ private final class Terminal {
     var image: Data?
 
     func run(_ arguments: [String]) throws {
-        var cli = CLI()
+        var cli = testCLI()
         cli.colors = colors
         cli.output = { self.output.append($0) }
         cli.transport = { request, handle in
             self.requests.append(request)
             self.image = try handle?.readToEnd()
+            if request.command == .sshGreeting {
+                #expect(request.greeting?.hostAlias == self.vm.hostAlias)
+                #expect(request.password == nil && request.source == nil && handle == nil)
+                self.events.append("probe \(self.vm.ip)")
+                return Response(greeting: GreetingResponse(hostAlias: self.vm.hostAlias, address: self.vm.ip, issue: nil))
+            }
             if request.command == .run { self.state = "running" }
             if request.command == .stop { self.state = "stopped" }
             var rows = [Status(machine: self.vm, state: self.state)]
@@ -35,7 +41,6 @@ private final class Terminal {
             self.events.append("ssh \(status.machine.user) " + command.joined(separator: "|"))
             if shutdown { self.state = "stopped" }
         }
-        cli.sshReady = { ip, _ in self.events.append("probe \(ip)"); return true }
         cli.setupScript = { file, _ in
             self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
         }
@@ -116,7 +121,7 @@ struct CLITests {
     }
 
     @Test func serviceStatusHighlightsOnlyStatusFields() throws {
-        var cli = CLI()
+        var cli = testCLI()
         let report = """
         Service          spookd \(spookVersion) online
         Virtualization   entitled
@@ -161,6 +166,7 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("wait dev", "sshGreeting"),
         ("install cancel dev", "installCancel"),
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
@@ -183,7 +189,8 @@ struct CLITests {
         ("config set storage.path /Volumes/test", "storage")
     ]
 
-    @Test func everyRequestHasACLIEntryPoint() {
+    // Events use the asynchronous journal path. Progress is a background poll.
+    @Test func dispatchTableCoversSynchronousCommands() {
         #expect(Set(Self.commands.map { $0.1 }).union(["events", "progress"]) == Set(Request.Command.allCases.map(\.rawValue)))
     }
 
@@ -197,6 +204,10 @@ struct CLITests {
         }
         let request = try #require(t.requests.last)
         #expect(request.command.rawValue == expected)
+        #expect(t.requests.filter { $0.command == request.command }.count == 1)
+        if [.image, .create, .createPlaced].contains(request.command) {
+            #expect(request.operation != nil)
+        }
         if command.contains("dev") { #expect(request.name == "dev") }
         if command.contains("gold") { #expect(request.source == "gold") }
         if command.contains("--storage") { #expect(request.storageMount == "/Volumes/One") }
@@ -239,22 +250,31 @@ struct CLITests {
         #expect(t.requests.last?.ephemeral == true)
     }
 
-    @Test func storageConfirmationAndPreview() throws {
-        for args in [["create", "dev", "--storage", "/dev/disk2"],
-                     ["create", "dev", "--storage", "/Volumes/A", "--ephemeral"],
-                     ["storage", "move", "dev", "--storage", "/Volumes/A"],
-                     ["storage", "detach", "dev"]] {
-            let terminal = Terminal()
-            #expect(throws: Failure.self) { try terminal.run(args) }
-            #expect(terminal.requests.isEmpty)
-        }
-        for action in ["attach", "move", "detach"] {
-            let terminal = Terminal()
-            let options = action == "detach" ? [] : ["--storage", "/Volumes/A"]
-            try terminal.run(["--dry-run", "storage", action, "dev"] + options)
-            #expect(terminal.requests.last?.dryRun == true)
-            #expect(terminal.requests.last?.force == false)
-        }
+    @Test(.tags(.storage), arguments: [
+        ["create", "dev", "--storage", "/dev/disk2"],
+        ["create", "dev", "--storage", "/Volumes/A", "--ephemeral"],
+        ["storage", "move", "dev", "--storage", "/Volumes/A"],
+        ["storage", "detach", "dev"]
+    ])
+    func rejectsUnsafeStorageChangeBeforeDispatch(_ args: [String]) {
+        let terminal = Terminal()
+        #expect(throws: Failure.self) { try terminal.run(args) }
+        #expect(terminal.requests.isEmpty)
+    }
+
+    @Test(.tags(.storage), arguments: [("attach", Request.Command.storageAttach),
+                                       ("move", .storageMove), ("detach", .storageDetach)])
+    func storagePreview(_ action: String, _ expected: Request.Command) throws {
+        let terminal = Terminal()
+        let options = action == "detach" ? [] : ["--storage", "/Volumes/A"]
+        try terminal.run(["--dry-run", "storage", action, "dev"] + options)
+        try #require(terminal.requests.count == 1)
+        let request = terminal.requests[0]
+        #expect(request.command == expected)
+        #expect(request.name == "dev")
+        #expect(request.storageMount == options.last)
+        #expect(request.dryRun == true)
+        #expect(!request.force)
     }
 
     @Test(arguments: ["--image", "--ipsw"])
@@ -301,7 +321,7 @@ struct CLITests {
         try t.run(["provision", "dev", "--ssh-key", pub.path, "--password-stdin", "--no-input"])
         #expect(t.installedKeys == [key])
         #expect(t.input.isEmpty)
-        #expect(t.requests.allSatisfy { $0.command == .inspect && $0.password == nil })
+        #expect(t.requests.allSatisfy { [.inspect, .sshGreeting].contains($0.command) && $0.password == nil })
         #expect(!t.output.joined().contains(key))
         #expect(t.vm.account == nil)
         t.vm.account = Account(remoteLogin: true, autoLogin: false, keys: ["saved"])
@@ -327,16 +347,15 @@ struct CLITests {
 
     @Test(arguments: [false, true])
     func provisioningStopsIfGuestWasReplaced(duringPrompt: Bool) throws {
-        var cli = CLI()
+        var cli = testCLI()
         var guest = sample()
         guest.account = Account(remoteLogin: true, autoLogin: false, keys: ["public"])
-        cli.transport = { _, _ in
-            if !duringPrompt { guest.instanceID = UUID() }
+        cli.transport = { request, _ in
+            if request.command == .sshGreeting {
+                if !duringPrompt { guest.instanceID = UUID() }
+                return Response(greeting: GreetingResponse(hostAlias: guest.hostAlias, address: guest.ip, issue: nil))
+            }
             return Response(machines: [Status(machine: guest, state: "running")])
-        }
-        cli.sshReady = { _, _ in
-            #expect(duringPrompt)
-            return true
         }
         cli.readPassword = { _ in
             #expect(duringPrompt)
@@ -347,14 +366,14 @@ struct CLITests {
         #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
     }
 
-    @Test func storagePreviewAndDoctor() throws {
+    @Test(.tags(.storage)) func storagePreviewAndDoctor() throws {
         let terminal = Terminal()
         try terminal.run(["--dry-run", "create", "dev", "--storage", "/Volumes/One"])
         #expect(terminal.requests.isEmpty)
         #expect(terminal.output.joined().contains("Storage access unverified"))
         #expect(throws: Failure.self) { try terminal.run(["doctor", "--storage", "/"]) }
         #expect(terminal.requests.isEmpty)
-        var cli = CLI()
+        var cli = testCLI()
         var text = ""
         cli.output = { text = $0 }
         cli.transport = { request, _ in
@@ -373,7 +392,7 @@ struct CLITests {
     @Test func timeoutNamesTheReservation() throws {
         let vm = sample()
         do {
-            try CLI().waitForSSH(vm, timeout: 0)
+            try testCLI().waitForSSH(vm, timeout: 0)
             Issue.record("Expected deadline")
         } catch let e as Failure {
             #expect(e.localizedDescription.contains(vm.ip))
@@ -396,9 +415,21 @@ struct CLITests {
         try t.run(["exec","dev","--",script])
         #expect(t.events == ["ssh builder /bin/sh|-c|\(script)", "ssh builder \(script)"])
         #expect(throws: Failure.self) { try t.run(["exec","dev","--shell","id","--","date"]) }
-        var cli = CLI()
-        try cli.run(["exec","--all","--shell",script,"--timeout","5","--json"])
-        #expect(cli.pending != nil)
+    }
+
+    @Test func batchShellRequiresRunningGuests() async throws {
+        try await confirmation("Batch execution reads inventory once") { fetched in
+            var cli = testCLI()
+            cli.asyncTransport = { request, _ in
+                #expect(request.command == .ps)
+                fetched()
+                return Response()
+            }
+            let error = try await #require(throws: Failure.self) {
+                try await cli.perform(["exec", "--all", "--shell", "id", "--timeout", "5", "--json"])
+            }
+            #expect(error.localizedDescription == "No running guests.")
+        }
     }
 
     @Test(arguments: ["stop", "restart"])
@@ -435,17 +466,16 @@ struct CLITests {
         #expect(t.input.isEmpty)
     }
 
-    @Test func negativeSizeHasUsefulDiagnostic() {
-        do {
-            try Terminal().run(["create","dev","--disk","-5G"])
-            Issue.record("Negative size accepted")
-        } catch {
-            #expect(error.localizedDescription.contains("--disk requires a positive value"))
+    @Test func negativeSizeHasUsefulDiagnostic() throws {
+        let error = try #require(throws: Failure.self) {
+            try Terminal().run(["create", "dev", "--disk", "-5G"])
         }
+        #expect(error.code == 2)
+        #expect(error.localizedDescription.contains("--disk requires a positive value"))
     }
 
     @Test func nativeShutdownTimeoutDoesNotEscalate() throws {
-        var cli = CLI()
+        var cli = testCLI()
         cli.asJSON = true
         var requests = [Request]()
         cli.transport = { request, _ in
@@ -479,6 +509,8 @@ struct CLITests {
     }
 
     @Test(arguments: ["unknown", "help extra", "version extra", "service start", "network", "image delete",
+        "ps --interval nan", "top --interval 0", "create --interactive --no-input", "image rm x",
+        "exec --all dev -- uname", "rm dev --no-input", "run --dry-run dev",
         "run", "wait dev --timeout 0", "run dev --timeout 86401", "stop dev --force --ssh",
         "restart dev --ssh --force", "rm dev --unknown", "snapshot restore dev s", "snapshot rm dev s",
         "template rm x", "template create gold", "exec dev --", "account add dev --user bob",
@@ -498,6 +530,7 @@ struct CLITests {
         #expect(throws: Failure.self) { try t.run(["run", "dev", "--password-stdin"]) }
         t.vm.account = Account(remoteLogin: false, autoLogin: false, keys: [])
         #expect(throws: Failure.self) { try t.run(["run", "dev", "--wait"]) }
-        #expect(t.requests.allSatisfy { $0.command == .inspect })
+        #expect(t.requests.map(\.command) == [.inspect, .inspect, .inspect])
+        #expect(t.events.isEmpty)
     }
 }

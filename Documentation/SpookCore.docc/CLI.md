@@ -12,8 +12,8 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``perform(_:)``
 - ``send(_:image:)``
 - ``inspect(_:)``
-- ``sendAsync(_:)``
-- ``inspectAsync(_:)``
+- ``sendAsync(_:deadline:)``
+- ``inspectAsync(_:deadline:)``
 
 ### Manage machines
 
@@ -44,7 +44,8 @@ To follow one invocation across both processes, see <doc:Architecture>.
 ### Check the host and inventory
 
 - ``hostInfo()``
-- ``doctor(storage:)``
+- ``hostChecks(storage:)``
+- ``reportChecks(_:)``
 - ``listMachines(network:all:)``
 - ``renderMachines(_:network:all:)``
 - ``configList()``

@@ -18,7 +18,7 @@ The CLI opens the launchd Mach service and requires the daemon's signing identit
 
 ``Service/perform(_:image:reply:)`` decodes the message and hands it to ``Manager/handle(_:image:)`` on the main actor. The CLI can exit after a successful start because the daemon retains the running VM.
 
-For `spook stats --guest`, ``CLI/sendAsync(_:)`` suspends while the daemon returns a snapshot. Cancellation ends the local wait and invalidates that connection. Always check state before retrying an interrupted mutation.
+For `spook stats --guest`, ``CLI/sendAsync(_:deadline:)`` suspends while the daemon returns a snapshot. Cancellation ends the local wait and invalidates that connection. Always check state before retrying an interrupted mutation.
 
 ``GuestReading/collect(_:includeUsage:probe:)`` reads up to two running guests concurrently over OpenSSH. Only the parent updates the result array, preserving the order of the snapshot. A probe failure affects one row. A cancelled sample produces no partial report.
 
@@ -34,7 +34,9 @@ When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes thr
 
 ### 4. Observe the guest
 
-A successful launch allows the CLI to start probing for a greeting. SSH connections originate on the host and use the guest's reserved address. They bypass the XPC service. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
+For a plain `spook wait dev` or `run --wait`, the CLI asks `spookd` to read the SSH greeting. The service uses port 22 at the running VM’s reserved address. It rejects a result if that boot ended during the check. Each request allows up to ten seconds of probing. The CLI can request another check within its wait budget.
+
+The operator’s OpenSSH client handles host trust, authentication and remote commands. The greeting request carries no login credentials. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
 
 ### 5. Verify a change
 

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-@Suite("CLI workflows")
+@Suite("CLI workflows", .timeLimit(.minutes(1)))
 struct WorkflowTests {
     private static func paths(in command: ParsableCommand.Type = Spook.self) -> [String] {
         command.configuration.subcommands.flatMap { child -> [String] in
@@ -14,7 +14,7 @@ struct WorkflowTests {
 
     @Test(arguments: paths())
     func contextualHelp(_ path: String) throws {
-        var cli = CLI()
+        var cli = testCLI()
         var text = ""
         cli.output = { text = $0 }
         cli.transport = { _,_ in Issue.record("Help contacted daemon"); throw Failure("offline") }
@@ -22,13 +22,14 @@ struct WorkflowTests {
         try cli.run(["help"] + words)
         #expect(text.contains("USAGE: spook " + path))
         let first = text
+        text = ""
         try cli.run(words + ["--help"])
         #expect(first == text)
     }
 
     @Test(arguments: ["zsh","bash","fish"])
     func completion(_ shell: String) throws {
-        var cli = CLI()
+        var cli = testCLI()
         var script = ""
         cli.output = { script = $0 }
         try cli.run(["--generate-completion-script",shell])
@@ -46,7 +47,7 @@ struct WorkflowTests {
         #expect(try settings.defaults(profile: "ci")["memory"] == "8G")
         settings.environment = ["SPOOK_MEMORY":"12G"]
         #expect(try settings.defaults(profile: "ci")["memory"] == "12G")
-        var cli = CLI()
+        var cli = testCLI()
         cli.settings = settings
         var memory: UInt64?
         cli.transport = { r,_ in memory = r.memory; return Response() }
@@ -59,59 +60,111 @@ struct WorkflowTests {
         #expect(try settings.profileNames().isEmpty)
     }
 
-    @Test func offlineValidation() throws {
-        var cli = CLI()
-        cli.transport = { _,_ in Issue.record("Unexpected service mutation"); throw Failure("offline") }
-        cli.output = { _ in }
-        for words in ["create dev", "rm dev", "snapshot restore dev label", "stop dev", "image rm example"] {
-            try cli.run(["--dry-run"] + words.components(separatedBy:" "))
-        }
-        for words in ["ps --interval nan", "top --interval 0", "create --interactive --no-input", "image rm x", "exec --all dev -- uname", "exec dev --", "rm dev --no-input", "run --dry-run dev"] {
-            #expect(throws: Failure.self) { try cli.run(words.components(separatedBy:" ")) }
-        }
-        do { try cli.run(["creat","dev"]); Issue.record("Typo accepted") }
-        catch { #expect(error.localizedDescription.contains("Did you mean 'create'")) }
+    @Test(arguments: [
+        ("create dev", "dev"), ("rm dev", "dev"), ("snapshot restore dev label", "label"),
+        ("stop dev", "dev"), ("image rm example", "example")
+    ])
+    func offlinePreview(_ command: String, _ target: String) throws {
+        var cli = testCLI()
+        var output = [String]()
+        cli.output = { output.append($0) }
+        try cli.run(["--dry-run"] + command.components(separatedBy: " "))
+        let preview = try #require(output.last)
+        #expect(preview.hasPrefix("Would "))
+        #expect(preview.contains(target))
+    }
+
+    @Test func suggestsCorrectCommand() throws {
+        var cli = testCLI()
+        let typo = try #require(throws: Failure.self) { try cli.run(["creat", "dev"]) }
+        #expect(typo.localizedDescription.contains("Did you mean 'create'"))
     }
 
     @Test func dashboardWidthsAndFallback() throws {
-        var cli = CLI()
+        var cli = testCLI()
         cli.colors.stdoutTTY = false
         let rows = [Status(machine: sample(), state: "running"), Status(machine: sample("job"), state: "paused")]
         for width in [8, 24, 80, 160] {
             let frame = cli.dashboardRows(rows, selected: 1, width: width, height: 12, notice: "")
+            #expect(!frame.isEmpty)
             #expect(frame.allSatisfy { $0.count < width })
         }
         #expect(cli.dashboardRows([], selected: 0, width: 80, height: 12, notice: "").joined().contains("No VMs"))
         #expect(cli.dashboardRows(rows, selected: 0, width: 80, height: 12, notice: "").first?.contains("2/2") == true)
     }
 
-    @Test func machineReadableStreams() async throws {
-        var cli = CLI()
-        cli.colors.stdoutTTY = false
+    @Test(arguments: ["logs dev --since 1h", "events --once", "stats", "top", "ps", "info"])
+    func machineReadableStreams(_ command: String) async throws {
+        var cli = testCLI()
         var lines = [String]()
         cli.output = { lines.append($0) }
-        let event = VMEvent(machine:"dev", action:"run", outcome:"completed")
-        let response = Response(machines: [Status(machine: sample(), state: "running")], events: [event])
-        cli.transport = { _,_ in response }
-        cli.asyncTransport = { _ in response }
-        for words in ["logs dev --since 1h", "events --once", "stats", "top", "ps", "info"] {
-            try await cli.perform(["--json"] + words.components(separatedBy:" "))
+        let event = VMEvent(machine: "dev", action: "run", outcome: "completed")
+        let response = Response(message: "fixture service", machines: [Status(machine: sample(), state: "running")], events: [event])
+        cli.transport = { _, _ in response }
+        cli.asyncTransport = { _, _ in response }
+        try await cli.perform(["--json"] + command.components(separatedBy: " "))
+
+        try #require(lines.count == 1)
+        let line = lines[0]
+        #expect(!line.contains("\n") && !line.contains("\u{1b}"))
+        let data = Data(line.utf8)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        switch command {
+        case "top", "ps":
+            let rows = try decoder.decode([Status].self, from: data)
+            #expect(rows.map(\.machine.name) == ["dev"])
+            #expect(rows.map(\.state) == ["running"])
+        case "stats":
+            let stats = try decoder.decode(Sample.self, from: data)
+            #expect(stats.guests.map(\.name) == ["dev"])
+            #expect(stats.guests.first?.virtualCPUs == 2)
+            #expect(stats.guests.first?.assignedBytes == 4 * gib)
+        case "info":
+            let host = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(host["service"] as? String == "fixture service")
+        default:
+            let logged = try decoder.decode(VMEvent.self, from: data)
+            #expect(logged.id == event.id)
         }
-        #expect(lines.count == 6)
-        for line in lines {
-            #expect(!line.contains("\n") && !line.contains("\u{1b}"))
-            _ = try JSONSerialization.jsonObject(with: Data(line.utf8))
-        }
+    }
+
+    @Test func journalDuration() throws {
         #expect(throws: Failure.self) { try CLI.duration("0d") }
         #expect(try CLI.duration("2h") == 7200)
     }
 
-    @Test func progressAndCounters() throws {
-        let sample = JobProgress(stage:"Downloading", completed: 1024, total: 2048, bytesPerSecond:1024)
+    @Test func progressWithAndWithoutTotal() {
+        let sample = JobProgress(stage: "Downloading", completed: 1024, total: 2048, bytesPerSecond: 1024)
         #expect(ProgressRenderer.describe(sample, elapsed: 1).contains("50%"))
         #expect(!ProgressRenderer.describe(nil, elapsed: 5).contains("%"))
-        #expect(try Usage(line: "19.6 2048 8192 128 321").receivedBytes == 128)
-        #expect(throws: Failure.self) { try Usage(line: "broken") }
+    }
+
+    @Test(arguments: [0.0, 19.6, 100.0])
+    func parsesResourceCounters(_ cpu: Double) throws {
+        let usage = try Usage(line: "\(cpu) 2048 8192 128 321\n")
+        #expect(usage.cpuPercent == cpu)
+        #expect(usage.memoryUsedBytes == 2048)
+        #expect(usage.diskUsedBytes == 8192)
+        #expect(usage.receivedBytes == 128)
+        #expect(usage.sentBytes == 321)
+    }
+
+    @Test(arguments: [
+        "nan 1 2 3 4", "inf 1 2 3 4", "-1 1 2 3 4", "100.1 1 2 3 4",
+        "0 1 2 -1 4", "0 1 2 3 18446744073709551616", "0 1 2 3", "0 1 2 3 4 5"
+    ])
+    func rejectsInvalidCounters(_ line: String) {
+        #expect(throws: Failure.self) { try Usage(line: line) }
+    }
+
+    @Test func cancelledRefreshSkipsFirstSample() async {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            for await _ in testCLI().ticks(every: 120) { return false }
+            return true
+        }
+        #expect(await task.value)
     }
 
     @Test func cancelsRefresh() async throws {
@@ -122,7 +175,7 @@ struct WorkflowTests {
         let task = Task {
             var completed = 0
             defer { signal.finish() }
-            for await _ in CLI().ticks(every: 120) {
+            for await _ in testCLI().ticks(every: 120) {
                 completed += 1
                 signal.yield(())
             }
@@ -136,7 +189,7 @@ struct WorkflowTests {
     }
 
     @Test func diagnosticStreamsAndSafety() async throws {
-        var cli = CLI()
+        var cli = testCLI()
         var lines = [String]()
         var diagnostic = [String]()
         cli.output = { lines.append($0) }
@@ -172,7 +225,7 @@ struct WorkflowTests {
     }
 
     @Test func doctorReportsOffline() throws {
-        var cli = CLI()
+        var cli = testCLI()
         var text = ""
         cli.output = { text = $0 }
         cli.transport = { _,_ in throw Failure("not installed") }
@@ -183,12 +236,12 @@ struct WorkflowTests {
         #expect(checks.contains { $0["name"] as? String == "Signed XPC" && $0["ok"] as? Bool == false })
     }
 
-    @Test func copyAndBatchSelection() async throws {
-        var cli = CLI()
+    @Test func copyPreviewAndEndpointValidation() async throws {
+        var cli = testCLI()
         var output = [String]()
         var requests = [Request]()
         cli.output = { output.append($0) }
-        cli.asyncTransport = { request in
+        cli.asyncTransport = { request, _ in
             requests.append(request)
             guard request.command == .inspect else { return Response() }
             return Response(machines: [Status(machine: sample(request.name), state: "running")])
@@ -198,25 +251,21 @@ struct WorkflowTests {
         #expect(requests.map(\.name) == ["dev", "dev"])
         #expect(output.first?.contains("Would copy") == true)
         #expect(output.last?.contains("\"message\"") == true)
-        for args in [["cp","a","b"], ["cp","dev:/a","ci:/b"], ["exec","--all","--","true"]] {
-            do {
-                try await cli.perform(args)
-                Issue.record("Unexpected success")
-            } catch let error as Failure {
-                #expect(error.code == (args.first == "cp" ? 2 : 1))
-            }
+        for args in [["cp", "a", "b"], ["cp", "dev:/a", "ci:/b"]] {
+            let failure = try await #require(throws: Failure.self) { try await cli.perform(args) }
+            #expect(failure.code == 2)
         }
-        #expect(requests.last?.command == .ps)
+        #expect(requests.map(\.command) == [.inspect, .inspect])
     }
 
     @Test func journalFollowDeduplicatesEntries() async throws {
-        var cli = CLI()
+        var cli = testCLI()
         var output = [String]()
         let event = VMEvent(machine: "dev", action: "run", outcome: "completed")
         let next = VMEvent(machine: "dev", action: "runtime", outcome: "stopped")
         var calls = 0
         cli.output = { output.append($0) }
-        cli.asyncTransport = { request in
+        cli.asyncTransport = { request, _ in
             #expect(request.command == .events)
             calls += 1
             switch calls {
@@ -225,15 +274,16 @@ struct WorkflowTests {
             default: throw CancellationError()
             }
         }
-        do {
+        await #expect(throws: CancellationError.self) {
             try await cli.perform(["logs", "dev", "--follow", "--json"])
-            Issue.record("Follower exited before cancellation")
-        } catch is CancellationError {}
-        #expect(output.count == 2)
-        #expect(output.last?.contains("stopped") == true)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let events = try output.map { try decoder.decode(VMEvent.self, from: Data($0.utf8)) }
+        #expect(events.map(\.id) == [event.id, next.id])
     }
 
-    @Test func sshReadiness() {
+    @Test(.tags(.guestSSH)) func sshReadiness() {
         var greeting = SSHGreeting()
         let empty = greeting.consume(Data())
         #expect(!empty)

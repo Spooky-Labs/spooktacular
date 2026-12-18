@@ -72,12 +72,15 @@ extension CLI {
     func install(_ request: Request, image: FileHandle? = nil) throws {
         if dryRun { return try result("Would fetch the latest compatible restore image.") }
         var job = request
-        job.operation = UUID()
-        let renderer = ProgressRenderer(cli: self)
-        renderer.start(job.operation!)
-        defer { renderer.stop() }
-        let reply = try send(job, image: image)
-        renderer.stop()
+        let id = UUID()
+        job.operation = id
+        let reply: Response
+        do {
+            let renderer = ProgressRenderer(cli: self)
+            renderer.start(id)
+            defer { renderer.stop() }
+            reply = try send(job, image: image)
+        }
         if job.command == .image && !asJSON { output(reply.message) }
         else { try result(reply.message) }
     }

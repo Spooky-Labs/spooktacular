@@ -12,6 +12,26 @@ enum GuestReadiness {
         }
     }
 
+    /// A transport failure before authentication. Only a read-only readiness command may retry it.
+    struct Connecting: Error {
+        /// A fixed diagnostic, never the SSH client's untrusted stderr.
+        let reason: String
+    }
+
+    /// Match only OpenSSH connection errors for the intended guest, never an arbitrary exit 255.
+    static func connectionDelay(_ stderr: String, machine: Machine) -> Connecting? {
+        let line = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = "ssh: connect to host \(machine.ip) port 22: "
+        switch line {
+        case prefix + "Connection refused": return Connecting(reason: "SSH port 22 refused the connection")
+        case prefix + "Operation timed out", prefix + "Connection timed out", "Connection timed out during banner exchange":
+            return Connecting(reason: "SSH connection timed out")
+        case prefix + "No route to host", prefix + "Network is unreachable":
+            return Connecting(reason: "no route to the SSH server")
+        default: return nil
+        }
+    }
+
     /// Never print untrusted SSH diagnostics or offer to disable verification.
     static func sshFailure(_ stderr: String) -> Failure {
         if stderr.contains("Host key verification failed") || stderr.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
@@ -46,45 +66,53 @@ enum GuestReadiness {
 }
 
 extension CLI {
-    /// Resolve the guest, require its greeting and retain its identity for batch SSH.
+    /// Revalidate the guest without extending the original readiness deadline.
+    private func checkSSHGuest(_ machine: Machine, deadline: ContinuousClock.Instant) async throws {
+        try checkSSHGuest(machine, current: await inspectAsync(machine.name, deadline: deadline))
+    }
+
+    /// Resolve the running guest without opening a second network connection from the CLI.
     func sshTarget(_ name: String, deadline: ContinuousClock.Instant) async throws -> Machine {
-        let initial = try await readinessStatus(name, deadline: deadline)
+        let initial = try await inspectAsync(name, deadline: deadline)
         let machine = initial.machine
         try checkSSHGuest(machine, current: initial)
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
-        var last = SSHProbeIssue.connection
-        while ContinuousClock.now < deadline {
-            do {
-                if try await asyncGreeting(machine.ip, min(deadline, .now + .seconds(10))) { return machine }
-            } catch let issue as SSHProbeIssue {
-                if issue == .denied { throw Failure("\(machine.ip) — \(issue.explanation)") }
-                last = issue
-            }
-            try await Task.sleep(until: min(deadline, .now + .seconds(2)), clock: .continuous)
-            if ContinuousClock.now < deadline {
-                try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
-            }
-        }
-        throw Failure("No SSH greeting at reserved address \(machine.ip). \(last.explanation) Check Remote Login and the DHCP lease for \(machine.mac).", code: 124)
+        return machine
     }
 
-    /// Append a greeting check and, only if it passes, an authenticated no-op.
+    /// Report service readiness and the operator's login independently for the same running guest.
     func diagnoseGuest(_ name: String, hostChecks: [Check]) async throws {
         var checks = hostChecks
-        var stage = "Guest SSH greeting"
+        let greeting = "Guest SSH greeting"
+        let login = "Guest batch SSH login"
+        let machine: Machine
         do {
-            let machine = try await sshTarget(name, deadline: .now + .seconds(10))
-            checks.append(Check(name: stage, ok: true, remedy: ""))
-            stage = "Guest batch SSH login"
-            let deadline = ContinuousClock.now + .seconds(15)
-            try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
-            let result = try await guestProbe(machine, "true", deadline)
-            guard result.exitCode == 0 else { throw GuestReadiness.sshFailure("") }
-            try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
-            checks.append(Check(name: stage, ok: true, remedy: ""))
+            machine = try await sshTarget(name, deadline: .now + .seconds(10))
         } catch {
             try Task.checkCancellation()
-            checks.append(Check(name: stage, ok: false, remedy: error.localizedDescription))
+            checks.append(Check(name: greeting, ok: false, remedy: error.localizedDescription))
+            return try reportChecks(checks)
+        }
+        do {
+            let request = greetingRequest(machine, milliseconds: 10_000)
+            let response = try await sendAsync(request, deadline: .now + .seconds(11))
+            let issue = try greetingIssue(response, machine: machine)
+            checks.append(Check(name: greeting, ok: issue == nil, remedy: issue?.explanation ?? ""))
+        } catch {
+            try Task.checkCancellation()
+            checks.append(Check(name: greeting, ok: false, remedy: error.localizedDescription))
+        }
+        do {
+            let deadline = ContinuousClock.now + .seconds(15)
+            try await checkSSHGuest(machine, deadline: deadline)
+            let result = try await guestProbe(machine, "true", deadline)
+            guard result.exitCode == 0 else { throw GuestReadiness.sshFailure("") }
+            try await checkSSHGuest(machine, deadline: deadline)
+            checks.append(Check(name: login, ok: true, remedy: ""))
+        } catch {
+            try Task.checkCancellation()
+            let message = (error as? GuestReadiness.Connecting)?.reason ?? error.localizedDescription
+            checks.append(Check(name: login, ok: false, remedy: message))
         }
         try reportChecks(checks)
     }
@@ -92,28 +120,31 @@ extension CLI {
     /// Retry only a side-effect-free HEAD request within the remaining SSH wait budget.
     func waitForHTTPS(_ machine: Machine, host: String, deadline: ContinuousClock.Instant) async throws {
         var delay = 1
-        var last = "no time left after SSH readiness"
+        var last = "no time left to start SSH"
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
-            try checkSSHGuest(machine, current: await readinessStatus(machine.name, deadline: deadline))
+            try await checkSSHGuest(machine, deadline: deadline)
             guard ContinuousClock.now < deadline else { break }
             let seconds = max(1, min(15, Int(ContinuousClock.now.duration(to: deadline).components.seconds)))
             let command = Remote.shell(["curl", "-q", "--head", "--silent", "--output", "/dev/null",
                                         "--proto", "=https", "--max-time", String(seconds),
                                         "--connect-timeout", "8", "--write-out", "%{http_code}", "https://\(host)/"])
-            let response: RemoteResult
+            let retry: String?
             do {
-                response = try await guestProbe(machine, command, min(deadline, .now + .seconds(25)))
+                let response = try await guestProbe(machine, command, min(deadline, .now + .seconds(25)))
+                try Task.checkCancellation()
+                retry = try GuestReadiness.retryReason(response)
+            } catch let pending as GuestReadiness.Connecting {
+                retry = pending.reason
             } catch let error as Failure where error.code == 124 {
                 throw Failure("Guest HTTPS probe for \(host) timed out during batch SSH or the request. Check spook doctor --guest \(machine.name).", code: 124)
             }
-            try Task.checkCancellation()
-            if let reason = try GuestReadiness.retryReason(response) {
+            if let reason = retry {
                 last = reason
                 try await Task.sleep(until: min(deadline, .now.advanced(by: .seconds(delay))), clock: .continuous)
                 delay = min(8, delay * 2)
             } else {
-                try checkSSHGuest(machine, current: await readinessStatus(machine.name, deadline: deadline))
+                try await checkSSHGuest(machine, deadline: deadline)
                 try result("Guest HTTPS responded at \(host) over verified SSH.")
                 return
             }

@@ -48,7 +48,7 @@ Open a linked file on GitHub and copy its URL when the form requests evidence. U
 ### Security
 
 - `crypto_published`, `crypto_call`. The [registry client](../Sources/CLI/Environments/Registry.swift) uses CryptoKit SHA-256 and Cosign. [Guest access](../Sources/CLI/Guest/SSH.swift) uses OpenSSH. [Guest provisioning](../Sources/CLI/Guest/Provisioning.swift) delegates SSH key generation to ssh-keygen.
-- `crypto_password_storage`, `crypto_random`. Review [credential handling](../Sources/CLI/Guest/Credentials.swift), [guest setup](../Sources/Daemon/Manager.swift) and [stored VM fields](../Sources/Shared/Machine.swift). Guest accounts belong to the guest OS. The seeded generator in the parser tests only produces synthetic inputs.
+- `crypto_password_storage`, `crypto_random`. Review [credential handling](../Sources/CLI/Guest/Credentials.swift), [guest setup](../Sources/Daemon/Virtualization/GuestSession.swift) and [stored VM fields](../Sources/Shared/Machine.swift). Guest accounts belong to the guest OS. The seeded generator in the parser tests only produces synthetic inputs.
 - `delivery_mitm`, `delivery_unsigned`. [Installation](homebrew.md) uses HTTPS, checksums and Developer ID verification. [Build provenance](../SECURITY.md#verify-a-download) binds CI artifacts to a workflow and tag. [OCI verification](../Environments/README.md#signed-oci-artifacts) checks signed manifest digests.
 
 ### Analysis
