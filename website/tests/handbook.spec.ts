@@ -83,7 +83,7 @@ test('search goes directly to a command and loads no DocC runtime', async ({ pag
   expect(requests.filter((s) => /\/docs\/(data|js|css)\//.test(s))).toEqual([])
 })
 
-test('static articles preserve DocC prose, declarations and runnable examples', () => {
+test('static articles preserve DocC prose, declarations and runnable examples', async ({ page }) => {
   const source = '../build/WebsiteDocumentation/site/data/'
   const files = globSync('**/*.json', { cwd: source })
   expect(files.length).toBeGreaterThan(700)
@@ -91,14 +91,11 @@ test('static articles preserve DocC prose, declarations and runnable examples', 
   for (const file of files) {
     const node = JSON.parse(readFileSync(source + file, 'utf8'))
     const path = 'build/docs/' + file.slice(0, -5) + '/index.html'
-    const article = readFileSync(path, 'utf8').match(/<article\b[^>]*>([\s\S]*?)<\/article>/)?.[1]
-    if (!article) throw Error('Missing article in ' + path)
-    const prose = article
-      .replace(/<[^>]*>/g, '')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&amp;', '&')
+    const prose = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      return doc.querySelector('main article')?.textContent ?? ''
+    }, readFileSync(path, 'utf8'))
+    if (!prose) throw Error('Missing article in ' + path)
     function check(value: string) {
       if (!prose.includes(value)) errors.push(file + ' missing ' + value.slice(0, 100))
     }
