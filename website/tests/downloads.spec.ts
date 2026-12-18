@@ -104,7 +104,7 @@ test('the installation guide leads to first boot and back to Downloads', async (
     'Start your first VM',
     'Upgrade an existing installation',
   ])
-    await expect(page.getByRole('heading', { name: title, level: 3 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: title, exact: true, level: 2 })).toBeVisible()
   await expect(page.locator('body')).toContainText('service-control configure')
   await page
     .getByRole('navigation', { name: 'Footer', exact: true })

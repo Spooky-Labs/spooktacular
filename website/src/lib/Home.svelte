@@ -1,39 +1,32 @@
 <script lang="ts">
-  import {
-    ArrowRight,
-    ArrowUpRight,
-    SquareTerminal,
-    ChevronRight,
-    Layers3,
-    History,
-    EthernetPort,
-  } from '@lucide/svelte'
+  import Scene from './Scene.svelte'
+  import { ArrowRight, ArrowUpRight, SquareTerminal, ChevronRight } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
   import { Separator } from '$lib/components/ui/separator'
   import Topology from './Topology.svelte'
   import Replay from './Replay.svelte'
   import Install from './Install.svelte'
   import type { Simulation } from './simulation.svelte'
-  import { features, downloads, type Release } from './links'
+  import { features, downloads, guides, type Release } from './links'
   let { lab, release }: { lab: Simulation; release: Release } = $props()
   const examples = [
     {
-      icon: Layers3,
-      title: 'Start every CI job clean',
+      figure: 'branch',
+      title: 'Clone a Mac for each build',
       description:
         'Give each build a fresh copy of macOS. Keep the template and discard the VM when the job finishes.',
       url: features + '#clean-builds',
     },
     {
-      icon: History,
-      title: 'Undo a toolchain upgrade',
+      figure: 'stack',
+      title: 'Roll back an Xcode upgrade',
       description:
         'Take a snapshot before installing a new Xcode. Restore the same Mac if your tests break.',
       url: features + '#rollback',
     },
     {
-      icon: EthernetPort,
-      title: 'Reconnect after an SSH drop',
+      figure: 'network',
+      title: 'Reconnect by name',
       description:
         'Leave a guest running on a remote Mac. Find it by name when you reconnect from another shell.',
       url: features + '#remote',
@@ -50,8 +43,8 @@
     </a>
     <h1>Run macOS VMs<br />from your shell<span class="text-signal">.</span></h1>
     <p>
-      Use one Mac for a CI runner and a clean test VM. Spooktacular keeps both running after you
-      close Terminal or disconnect over SSH.
+      Run CI on one virtual Mac and try the next Xcode on the other. Both VMs keep running when you
+      close Terminal or disconnect from an EC2 Mac.
     </p>
     <div class="actions mt-8 flex flex-wrap gap-2.5">
       <Button href="#install" size="lg" class="h-11 gap-2.5 px-5! text-[15px]">
@@ -85,7 +78,7 @@
   {#each examples as feature}
     <article>
       <a href={feature.url} class="group block">
-        <feature.icon class="size-[23px] text-signal" strokeWidth={1.6} aria-hidden="true" />
+        <Scene name={feature.figure} />
         <h2 class="mt-5 flex items-center gap-1.5 text-lg font-semibold tracking-tight">
           {feature.title}<ArrowUpRight
             class="size-4 shrink-0 text-muted-foreground group-hover:text-signal"
@@ -98,6 +91,26 @@
       </a>
     </article>
   {/each}
+</section>
+<Separator />
+<section class="shell grid gap-7 py-14 md:grid-cols-2 md:items-center lg:gap-20 lg:py-20">
+  <Scene
+    name="disks"
+    class="mx-auto"
+    label="Each guest writes to its own disk, SpookA or SpookB."
+  />
+  <div>
+    <p class="eyebrow">Storage on EC2 Mac</p>
+    <h2 class="section-title">Restore one VM while the other keeps building.</h2>
+    <p class="section-lead mt-4">
+      Mount a separate EBS volume for each guest. Spooktacular keeps the boot disk, snapshots and
+      virtual Mac identity together. You can stop one guest for a backup without taking the host
+      offline.
+    </p>
+    <a class="sub-link mt-6" href={guides + 'independentstorage/'}>
+      See the disk layout and recovery steps <ArrowRight aria-hidden="true" />
+    </a>
+  </div>
 </section>
 <Separator />
 <Install {release} />

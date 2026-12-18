@@ -1,6 +1,6 @@
 # Spooktacular website
 
-The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The static build includes the Swift-DocC export, the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders DocC guides, tutorials and Swift symbols to HTML at build time. The static build includes the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
 
 ## Preview
 
@@ -15,12 +15,24 @@ npm run preview -- --host 127.0.0.1 --port 4178
 
 Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live editing. Swift comments and the [DocC catalog](../Documentation/) supply the documentation. Run the build again after editing them. The generated site, Swift documentation output, and local preview files are ignored by Git.
 
+## Documentation and artwork
+
+`scripts/handbook.mjs` turns DocC render nodes into linked HTML. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The full DocC archive remains available for Xcode.
+
+`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` uses the simulated guest state. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `docs/assets/`. They include the ghost, styles and motion preferences and need no external resources.
+
 ## Interaction model
 
 - The header reads the public star count and latest stable release from the GitHub REST API. It revalidates on page load and when a visitor returns to a visible tab after a minute. It respects rate limits and keeps the last known star count during outages. The build also checks the release for an uploaded Apple Silicon package and its matching checksum. The download button, release notes and checksum use one version. If the live lookup fails the build snapshot stays available. Offline builds reuse the last validated release. A clean checkout falls back to the verified GitHub metadata in `scripts/verified-release.json`. Refresh that file after checking the package signature and checksum for a new release.
 - The homepage diagram and the CLI on Features share the state of the two sample guests through session storage. Paused guests still occupy a macOS slot. Try `help` to list demo commands. Use Reset to start over. The site never saves typed commands or sends them to a server.
 - The homepage walkthrough is a replayable simulation. It lists guests, checks their OS versions and runs a sample Swift test command. With reduced motion enabled the controls advance one step at a time. The static page includes the full transcript.
 - The [shadcn-svelte theme toggle](https://www.shadcn-svelte.com/docs/dark-mode/svelte#add-a-mode-toggle) follows the device preference until the first click. The browser remembers an explicit light or dark choice across pages.
+
+## Link previews and indexing
+
+The page metadata, sitemap and crawler directives use `https://spooktacular.io/` as the public origin. The tutorial chapter alias points to its course. Swift symbols use their enclosing type in page titles.
+
+After changing the artwork or preview headlines in `src/lib/social.mjs`, run `npm run build`, `npx playwright install chromium`, `npm run previews` and `npm run build` again. Commit the new PNGs in `static/og/`. The generator uses local fonts and diagrams and runs offline. The published HTML contains the metadata before any scripts run.
 
 ## Verify
 

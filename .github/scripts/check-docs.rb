@@ -36,6 +36,15 @@ Dir["*.md", "docs/openssf.md", "docs/silver.md", "docs/swift-concurrency.md"].ea
   File.read(file).scan(/\]\(([^)\s]+)\)/).flatten.each { |url| check_link(file, url) }
 end
 
+# Keep the task index in sync with the CLI-generated reference.
+readme = File.read("README.md")
+commands = File.readlines("docs/commands.md", chomp: true).grep(/^## spook /)
+commands.each do |heading|
+  anchor = heading.delete_prefix("## ").tr(" ", "-")
+  abort "README command index missing #{heading}" unless readme.include?("](docs/commands.md##{anchor})")
+end
+readme.scan(/<img src="(docs\/assets\/[^"]+)"/).flatten.each { |path| check_link("README.md", path) }
+
 Dir["docs/**/*.css"].each do |file|
   File.read(file).scan(/url\(["']?([^"')]+)["']?\)/).flatten.each { |url| check_link(file, url) }
 end

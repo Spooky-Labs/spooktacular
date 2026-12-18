@@ -42,7 +42,7 @@ The [builder](../fastlane/documentation.rb) excludes compiler-generated initiali
 | Contributors | Keep Quick Help and the linked Swift reference. Use the control-path diagram and XPC walkthrough to explain where to change behavior. |
 | Learning | Start with the read-only [preflight tutorial](SpookCore.docc/FirstSession.tutorial). Its steps compare shell examples and include a quiz. They do not execute anything on a reader’s machine. |
 | Team distribution | Share the indexed archive for Xcode. The existing verification workflow runs the same Fastlane lane on pull requests, main builds, and version tags. |
-| Future website | Mount the static export at one stable documentation path. Keep the marketing site independent. Choose the final path, version retention, and release links before enabling deployment. |
+| Website | [spooktacular.io/docs](https://spooktacular.io/docs/) renders the catalog, tutorial and Swift symbols as HTML from DocC render nodes. [Preview the website](../website/README.md) to check links, search, themes and motion. |
 | Later | Consider short captioned recordings if a visual task warrants them. Revisit language switching if Spooktacular ships a second source-language API. The Swift XPC protocol uses Objective-C interoperability internally. |
 
 The checkout may contain unreleased commands. Build versioned documentation from the matching tag before advertising it as the reference for a released binary.

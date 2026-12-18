@@ -218,7 +218,10 @@ test('the docs menu, environment schema and llms.txt serve their static content'
     expect(new URL(href).pathname).toContain('/docs/')
     const result = await request.get(href)
     expect(result.status(), href).toBe(200)
-    expect(await result.text(), href).not.toContain('id="main"')
+    const html=await result.text()
+    expect(html,href).toContain('id="main"')
+    expect(html,href).toContain('<article')
+    expect(html,href).not.toContain('id="app-mount"')
   }
   const schema = await request.get('schemas/environment-v1.schema.json')
   expect(await schema.json()).toHaveProperty('$schema')

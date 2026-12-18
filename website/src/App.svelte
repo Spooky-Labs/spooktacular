@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Meta from './lib/Meta.svelte'
   import { onMount } from 'svelte'
   import { ModeWatcher } from 'mode-watcher'
   import Navigation from '$lib/Navigation.svelte'
@@ -15,7 +16,6 @@
 
   let { page }: { page: SitePage } = $props()
   const details = $derived(pages[page])
-  const canonical = $derived('https://spooktacular.io/' + details.path)
   const lab = new Simulation()
   let release = $state<Release>(metadata.snapshot)
 
@@ -78,14 +78,7 @@
   })
 </script>
 
-<svelte:head>
-  <title>{details.title}</title>
-  <meta name="description" content={details.description} />
-  <meta property="og:title" content={details.title} />
-  <meta property="og:description" content={details.description} />
-  <meta property="og:url" content={canonical} />
-  <link rel="canonical" href={canonical} />
-</svelte:head>
+<Meta {...details} />
 <ModeWatcher />
 <a class="sr-only focus:not-sr-only" href="#main">Skip to content</a>
 <Navigation {page} {stars} version={release?.version} />

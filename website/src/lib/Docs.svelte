@@ -1,0 +1,230 @@
+<script lang="ts">
+  import Meta from './Meta.svelte'
+  import Scene from './Scene.svelte'
+  import Workflow from './Workflow.svelte'
+  import Study from './Study.svelte'
+  import {
+    ArrowRight,
+    ArrowLeft,
+    BookOpen,
+    Terminal,
+    HardDrive,
+    Network,
+    Layers,
+    Power,
+    Box,
+    Braces,
+    KeyRound,
+    Download,
+    Play,
+    Search,
+    GraduationCap,
+    ChevronRight,
+  } from '@lucide/svelte'
+  import { Button } from './components/ui/button'
+  import { Input } from './components/ui/input'
+  import { docs, repository } from './links'
+  import Footer from './Footer.svelte'
+  type Page = {
+    route: string
+    canonical: string
+    pageTitle: string
+    title: string
+    description: string
+    parent: string
+    kind: string
+    html: string
+    lead: string
+    toc: { text: string; anchor: string }[]
+  }
+  let { doc, version }: { doc: Page; version: string } = $props()
+  const guide = 'documentation/spooktacular/'
+  const root = 'documentation/spookcore'
+  const tutorial = 'tutorials/spooktacular'
+  const groups = [
+    {
+      title: 'Getting started',
+      items: [
+        { name: 'Overview', icon: BookOpen, path: '', art: 'host' },
+        { name: 'Installation', icon: Download, path: guide + 'installation', art: 'install' },
+        { name: 'First virtual Mac', icon: Play, path: guide + 'gettingstarted', art: 'first' },
+        { name: 'Preflight tutorial', icon: GraduationCap, path: tutorial, art: 'preflight' },
+      ],
+    },
+    {
+      title: 'Operations',
+      items: [
+        { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: '' },
+        { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
+        { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
+        {
+          name: 'Independent disks',
+          icon: HardDrive,
+          path: guide + 'independentstorage',
+          art: 'disks',
+        },
+        { name: 'Environments', icon: Box, path: guide + 'environments', art: '' },
+      ],
+    },
+    {
+      title: 'Reference',
+      items: [
+        { name: 'Commands', icon: Terminal, path: guide + 'commands', art: '' },
+        { name: 'Architecture', icon: Network, path: guide + 'architecture', art: '' },
+        { name: 'Swift API', icon: Braces, path: root, art: '' },
+      ],
+    },
+  ]
+  const items = groups.flatMap((g) => g.items)
+  const selected = $derived(
+    items.findIndex((i) => doc.route === i.path || doc.route.startsWith(i.path + '/')),
+  )
+  const current = $derived(items[selected])
+  const url = (path: string) => docs + (path ? path + '/' : '')
+  const overview = $derived(doc.route === '')
+  const api = $derived(doc.route.startsWith(root))
+  const routes = [
+    {
+      key: 'storage',
+      name: 'Start from a clean template',
+      detail: 'Capture a template before first boot. Discard each job’s changes on shutdown.',
+      art: 'branch',
+    },
+    {
+      key: 'independentstorage',
+      name: 'Recover one guest at a time',
+      detail:
+        'Put each guest on its own APFS disk and leave the second VM running during recovery.',
+      art: 'disks',
+    },
+    {
+      key: 'architecture',
+      name: 'Follow a command',
+      detail: 'See where signed XPC ends and where a direct SSH connection begins.',
+      art: 'network',
+    },
+  ]
+</script>
+
+<Meta path={doc.canonical} title={doc.pageTitle} description={doc.description} />
+<main id="main" class="book shell">
+  <aside class="rail">
+    <div class="finder" hidden>
+      <Search size={15} aria-hidden="true" />
+      <Input
+        class="pl-9"
+        type="search"
+        id="doc-search"
+        placeholder="Search docs"
+        aria-label="Search docs"
+        autocomplete="off"
+      />
+      <div hidden id="matches" aria-live="polite"></div>
+    </div>
+    {#snippet nav()}
+      <nav aria-label="Handbook">
+        {#each groups as group}
+          <h2>{group.title}</h2>
+          {#each group.items as item}
+            <a href={url(item.path)} aria-current={item === current ? 'page' : undefined}>
+              <item.icon size={15} aria-hidden="true" />{item.name}
+            </a>
+          {/each}
+        {/each}
+      </nav>
+    {/snippet}
+    <div class="wide-nav">{@render nav()}</div>
+    <details class="small-nav"><summary>Browse docs</summary>{@render nav()}</details>
+  </aside>
+  <article class:overview class:api>
+    {#if overview}
+      <div class="intro-doc">
+        <div>
+          <div class="eyebrow">Spooktacular · {version}</div>
+          <h1>Documentation<span class="text-signal">.</span></h1>
+          <p class="lead">
+            One Apple Silicon Mac can run two macOS guests. Keep a development VM open while a
+            second Mac runs your test suite on a clean install.
+          </p>
+          <div class="mt-6 flex flex-wrap gap-2">
+            <Button href={url(guide + 'installation')}>
+              Install Spooktacular <ArrowRight data-icon="inline-end" />
+            </Button>
+            <Button href={url(guide + 'commands')} variant="outline">Commands</Button>
+          </div>
+        </div>
+        <Scene name="host" label="Two macOS guests running on one physical Mac mini." />
+      </div>
+      <section class="start">
+        <h2>Start your first VM</h2>
+        <p>
+          On a Mac running macOS 27 or later, open a local shell or SSH into the host. The first <code>
+            spook create
+          </code> downloads a macOS restore image from Apple.
+        </p>
+        <div class="listing" data-language="shell">
+          <pre><code
+              >{'brew install --cask spooky-labs/tap/spooktacular\nspook doctor\nspook create dev\nspook run dev --wait'}</code
+            ></pre>
+        </div>
+        <p>
+          Choose the guest password when prompted. Once the guest boots, close the terminal. Open
+          another and run <code>spook ps</code>. Your VM is still running.
+        </p>
+        <a href={url(guide + 'gettingstarted')}>Connect to the guest <ArrowRight size={16} /></a>
+      </section>
+      <section class="routes">
+        {#each routes as route}
+          <a href={url(guide + route.key)}>
+            <Scene name={route.art} />
+            <h2>{route.name} <ChevronRight size={16} /></h2>
+            <p>{route.detail}</p>
+          </a>
+        {/each}
+      </section>
+    {:else}
+      <div class="crumbs">
+        <a href={docs}>Docs</a><ChevronRight size={13} />
+        {#if api && doc.parent}{@html doc.parent}{:else}{current?.name ?? doc.kind}{/if}
+      </div>
+      <div class="chapter-head" class:illustrated={current?.art}>
+        <div>
+          <h1>{api && doc.route === root ? 'Swift API' : doc.title}</h1>
+          {#if doc.lead}<p class="lead">{@html doc.lead}</p>{/if}
+        </div>
+        {#if current?.art}<Study name={current.art} title={current.name} />{/if}
+      </div>
+      {#if doc.toc.length}
+        <details class="local-mobile"><summary>On this page</summary>{@render contents()}</details>
+      {/if}
+      {#if doc.route === guide + 'environments'}<Workflow name="recipe" />{/if}
+      <div class="prose-doc">{@html doc.html}</div>
+      <nav aria-label="Adjacent chapters" class="adjacent">
+        {#if selected > 0}<a href={url(items[selected - 1].path)}>
+            <ArrowLeft size={15} />{items[selected - 1].name}
+          </a>{/if}
+        {#if selected >= 0 && items[selected + 1]}<a href={url(items[selected + 1].path)}>
+            {items[selected + 1].name}<ArrowRight size={15} />
+          </a>{/if}
+      </nav>
+    {/if}
+  </article>
+  {#snippet contents()}
+    {#each doc.toc as item}<a href={'#' + item.anchor}>{item.text}</a>{/each}
+  {/snippet}
+  {#if !overview}
+    <aside class="page-nav">
+      <nav aria-label="On this page">
+        {#if doc.toc.length}<h2>On this page</h2>
+          {@render contents()}{/if}
+        <a
+          class="source"
+          href={repository + '/tree/main/' + (api ? 'Sources' : 'Documentation/SpookCore.docc')}
+        >
+          View source ↗
+        </a>
+      </nav>
+    </aside>
+  {/if}
+</main>
+<Footer />

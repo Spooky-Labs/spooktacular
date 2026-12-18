@@ -1,6 +1,6 @@
 # Stop and restart a guest safely
 
-Choose a lifecycle command based on what should happen to guest memory, disk writes, and the active VM slot.
+A guest can receive a shutdown request and keep running. Check for `stopped` before taking a snapshot or moving the disk.
 
 ## Overview
 
