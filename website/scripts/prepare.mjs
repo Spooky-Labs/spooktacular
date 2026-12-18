@@ -1,3 +1,4 @@
+import { published, releases } from '../src/lib/project.mjs'
 import { api, installer } from '../src/lib/release.mjs'
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -46,6 +47,13 @@ await writeFile('static/.nojekyll', '')
 await mkdir('src/lib/generated', { recursive: true })
 
 await cp('../LICENSE', 'src/lib/generated/LICENSE.txt')
+
+// The HTML and the hydrated view start from the same GitHub revision.
+await cp('../ROADMAP.md', 'src/lib/generated/roadmap.md')
+const history = process.env.SITE_METADATA_DIR
+  ? published(JSON.parse(await readFile(join(process.env.SITE_METADATA_DIR, 'releases.json'), 'utf8')))
+  : await releases(AbortSignal.timeout(8000)).catch(() => [])
+await writeFile('src/lib/generated/releases.json', JSON.stringify(history) + '\n')
 
 async function github(path) {
   if (process.env.SITE_METADATA_DIR) {

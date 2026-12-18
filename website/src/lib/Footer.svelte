@@ -1,7 +1,7 @@
 <script lang="ts">
   import { home, features, downloads, docs, guides, installation, repository } from './links'
   import { copyright, title } from './license'
-  import { license } from './links'
+  import { license, roadmap, changelog } from './links'
   const groups = [
     {
       name: 'Spooktacular',
@@ -9,7 +9,8 @@
         ['Features', features],
         ['Try the CLI', features + '#demo'],
         ['Downloads', downloads],
-        ['Release notes', repository + '/releases'],
+        ['Roadmap', roadmap],
+        ['Changelog', changelog],
       ],
     },
     {

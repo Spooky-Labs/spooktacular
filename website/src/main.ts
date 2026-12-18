@@ -19,7 +19,11 @@ if (header) {
   location.replace(import.meta.env.BASE_URL + pages.features.path + location.hash)
 } else {
   const { default: App } = await import('./App.svelte')
-  const options = { target, props: { page } }
+  const Project =
+    page === 'roadmap' || page === 'changelog'
+      ? (await import('./lib/Project.svelte')).default
+      : undefined
+  const options = { target, props: { page, Project } }
   if (target.childElementCount) hydrate(App, options)
   else mount(App, options)
 }

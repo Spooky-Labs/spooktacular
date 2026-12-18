@@ -11,6 +11,16 @@ export const pages = {
     description:
       'Build on a clean virtual Mac, roll back a toolchain upgrade and reconnect to a remote guest. Try the spook CLI in your browser.',
   },
+  roadmap: {
+    path: 'roadmap/',
+    title: 'Roadmap — Spooktacular',
+    description: 'Follow Spooktacular development priorities and progress on macOS VM storage, CI, networking and EC2 Mac operations.',
+  },
+  changelog: {
+    path: 'changelog/',
+    title: 'Changelog — Spooktacular',
+    description: 'Read Spooktacular release notes, upgrade instructions and changes to the spook CLI from GitHub Releases.',
+  },
   license: {
     path: 'license/',
     title: 'MIT License — Spooktacular',

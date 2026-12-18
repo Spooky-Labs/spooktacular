@@ -1,6 +1,12 @@
 # Spooktacular website
 
-The homepage, Features, Downloads and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders DocC guides, tutorials and Swift symbols to HTML at build time. The static build includes the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+The homepage, Features, Downloads, Roadmap, Changelog and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders DocC guides, tutorials and Swift symbols to HTML at build time. The static build includes the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+
+## Project updates
+
+Edit [ROADMAP.md](../ROADMAP.md) on `main` to update [Roadmap](https://spooktacular.io/roadmap/). Publish or edit [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases) to update [Changelog](https://spooktacular.io/changelog/). Published pre-releases are labeled. Drafts stay private.
+
+Each page refreshes its content directly from the public GitHub API when opened. The static HTML includes the repository content available at build time for search engines, readers without JavaScript and GitHub outages. The site renders Markdown as text and elements and ignores embedded HTML. There’s no separate website copy to maintain.
 
 ## Preview
 

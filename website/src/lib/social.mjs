@@ -6,6 +6,8 @@ export const cards = {
   home: ['macOS VMs on\nApple Silicon', 'host'],
   features: ['A clean Mac\nfor every build', 'branch'],
   downloads: ['Install\nSpooktacular', 'install'],
+  roadmap: ['Roadmap', 'branch'],
+  changelog: ['Changelog', 'stack'],
   license: ['MIT License', 'host'],
   docs: ['Documentation', 'host'],
   installation: ['Installation\nguide', 'install'],
