@@ -19,6 +19,7 @@ Spooktacular runs on a local Mac or a dedicated EC2 Mac. Each host supports **tw
 | Reproduce a build on a clean machine | [Clone a template](#workflows) and discard the guest on shutdown |
 | Install a runner or an agent | [Apply a recipe](#environments) for GitHub Actions, GitLab or OpenClaw |
 | Deploy on an EC2 Mac | [Compare EBS layouts and check service access](https://spooktacular.io/docs/documentation/spooktacular/aws/) |
+| Benchmark on AWS | [Compare host and VM performance on the same EBS volume](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/) |
 | Review the trust boundaries | [Trace a command](#architecture) and [verify a release](SECURITY.md#verify-a-download) |
 
 <a id="install"></a>

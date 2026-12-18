@@ -21,6 +21,7 @@
         ['First virtual Mac', guides + 'gettingstarted/'],
         ['Command reference', guides + 'commands/'],
         ['Deploy on AWS', guides + 'aws/'],
+        ['Benchmarking', guides + 'benchmarking/'],
         ['All docs', docs],
       ],
     },

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Cloud,
+  Gauge,
   Download,
   Braces,
   Terminal,
@@ -48,6 +49,12 @@ export const links = [
     url: guides + 'aws/',
     note: 'EC2 Mac, EBS and storage permissions',
     icon: Cloud,
+  },
+  {
+    title: 'Benchmarking',
+    url: guides + 'benchmarking/',
+    note: 'Compare CPU and EBS on EC2 Mac',
+    icon: Gauge,
   },
   {
     title: 'SSH and CI',

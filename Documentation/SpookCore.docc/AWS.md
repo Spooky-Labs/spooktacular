@@ -135,6 +135,6 @@ For unattended shutdown, follow <doc:Lifecycle> to supply the guest administrato
 
 Use the [EC2 recovery test](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#prove-isolation-and-recover-a) on disposable guests. Stop A cleanly and unmount its dedicated filesystem before [taking an EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html). Keep B running and check its marker hash throughout. Restore A with the original disk offline. Verify its identity, SSH fingerprint, marker hash and local snapshots. A restored filesystem may retain its original UUID. Check the EBS ID separately.
 
-Repeat after a reboot and on the intended host model before rolling out to a fleet. Track installed versions, mount identities, available capacity and guest readiness per host. Benchmark the same workload on the host, one guest and two guests only after storage and recovery pass.
+Repeat after a reboot and on the intended host model before rolling out to a fleet. Track installed versions, mount identities, available capacity and guest readiness per host. After storage and recovery pass, follow <doc:Benchmarking> to compare the host and guest on the same EBS volume.
 
 When retiring the test, preserve required data and check volume retention settings before terminating the instance. Release the Dedicated Host when eligible. Review retained EBS volumes, snapshots, public addresses and NAT gateways for ongoing charges.

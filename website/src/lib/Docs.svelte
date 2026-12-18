@@ -8,6 +8,7 @@
     ArrowLeft,
     BookOpen,
     Cloud,
+    Gauge,
     Terminal,
     HardDrive,
     Network,
@@ -56,6 +57,7 @@
       title: 'Operations',
       items: [
         { name: 'Deploy on AWS', icon: Cloud, path: guide + 'aws', art: 'host' },
+        { name: 'Benchmarking', icon: Gauge, path: guide + 'benchmarking', art: 'benchmark' },
         { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: '' },
         { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
         { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
