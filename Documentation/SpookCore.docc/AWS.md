@@ -134,7 +134,7 @@ Repeat with a second name such as `build`. Two macOS guests can be active, inclu
 
 ### Check automation after disconnecting
 
-Run `spook doctor --guest dev --json` and `spook wait dev --https github.com --timeout 120` with v0.5.2 or later from the actual job. Repeat after the initiating SSH connection closes and after a planned reboot, once the guest is running again. An agent may depend on an SSH agent socket or credentials that disappeared with the session. Compare the greeting and login checks separately before changing network settings. In the development build, the daemon checks the greeting and the job performs the login. In v0.5.2 a failed CLI greeting check skips login.
+Run `spook doctor --guest dev --json` and `spook wait dev --https github.com --timeout 120` with v0.5.2 or later from the actual job. Repeat after the initiating SSH connection closes and after a planned reboot, once the guest is running again. An agent may depend on an SSH agent socket or credentials that disappeared with the session. Compare the greeting and login checks separately before changing network settings. Starting in v0.5.3, the daemon checks the greeting and the job performs the login. In v0.5.2 a failed CLI greeting check skips login.
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
 

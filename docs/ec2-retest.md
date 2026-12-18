@@ -1,4 +1,4 @@
-# Spooktacular 0.5.2 retest on EC2 Mac
+# Spooktacular 0.5.3 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.2. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.3. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -89,7 +89,7 @@ spook exec qa-mac --no-input --timeout 25 -- curl -q --head --silent --output /d
 
 The first command tests authenticated OpenSSH access. The second tests a single HTTPS request inside the guest. Expect exit 0 for both and a 2xx or 3xx HTTP status. A successful curl exit alone can include HTTP errors. Record the result for each stage even when another fails.
 
-In the development build, plain `spook wait qa-mac` asks the daemon for the greeting. Doctor checks the greeting through the daemon and tests the operator’s login independently for the same running VM. The HTTPS command uses verified OpenSSH directly. In v0.5.2 both commands require a successful greeting from the CLI before attempting login.
+Starting in v0.5.3, plain `spook wait qa-mac` asks the daemon for the greeting. Doctor checks the greeting through the daemon and tests the operator’s login independently for the same running VM. The HTTPS command uses verified OpenSSH directly. In v0.5.2 both commands require a successful greeting from the CLI before attempting login.
 
 1. Repeat all four commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
 2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
@@ -133,7 +133,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.2). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.3](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.3). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

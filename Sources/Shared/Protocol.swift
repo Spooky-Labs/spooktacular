@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.5.2"
+let spookVersion = "0.5.3"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///

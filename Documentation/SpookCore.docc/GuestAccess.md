@@ -21,7 +21,7 @@ spook doctor --guest ci --json
 spook wait ci --https github.com --timeout 120
 ```
 
-In the development build, `doctor --guest` reports two checks for the same running VM. The service reads the SSH greeting on port 22. The operator’s OpenSSH client runs `true` with strict host key checking, even if the service missed the greeting. Any failed check makes doctor exit 3. A successful greeting alone cannot confirm that the job has access to a key.
+Starting in v0.5.3, `doctor --guest` reports two checks for the same running VM. The service reads the SSH greeting on port 22. The operator’s OpenSSH client runs `true` with strict host key checking, even if the service missed the greeting. Any failed check makes doctor exit 3. A successful greeting alone cannot confirm that the job has access to a key.
 
 `wait --https` uses verified batch SSH directly to send an HTTPS HEAD request from the guest. Supply a DNS name without a scheme, path or port. HTTP 2xx or 3xx at the root passes. The probe does not follow redirects or test the full download path. The deadline covers SSH and HTTPS retries. An expired HTTPS wait returns 124. Plain `wait` requires only the greeting.
 
