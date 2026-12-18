@@ -43,7 +43,7 @@
       <div class="flex flex-col items-start">
         <a
           href="https://spookylabs.ai/"
-          class="@container block w-full max-w-[264px]"
+          class="@container block w-full max-w-44"
           aria-label="Spooky Labs Inc."
         >
           <Brand company />

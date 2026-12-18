@@ -65,7 +65,7 @@
     aria-label="Main"
   >
     <a
-      class="@container mr-auto min-w-0 w-[278px] max-[440px]:pr-2 lg:max-w-[25%] xl:max-w-none"
+      class="@container mr-auto min-w-0 w-48 max-[440px]:pr-2 py-2"
       href={import.meta.env.BASE_URL}
       aria-label={page === 'docs' ? 'Spooktacular home' : undefined}
     >

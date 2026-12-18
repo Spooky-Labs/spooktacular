@@ -24,9 +24,9 @@ export function guide(fonts, art) {
   <p>Measure from the edge of the symbol. Leave at least one quarter of its height clear on every side, including when it sits beside a headline.</p>
   <div class="measure"><div>${art['spooktacular-mark-black']}</div><div>${art['spooky-labs-mark-black']}</div></div>
   <h2>Size and alignment</h2>
-  <p>Use a 32 px symbol or larger in navigation. Reserve smaller sizes for browser tabs. Give horizontal lockups at least 160 px of width and stacked lockups at least 128 px. Switch to the symbol if the words would be hard to read.</p>
+  <p>Aim for a 20 px symbol in navigation. Keep the ghost legible at small sizes. Give horizontal lockups at least 150 px of width and stacked lockups at least 128 px. Switch to the symbol if the words would be hard to read.</p>
   <h2>Keep the pixel grid intact</h2>
-  <p>Scale the artwork uniformly. Match the visible height of the name and symbol. Keep the original spacing and corners. Avoid rotation, gradients, drop shadows and extra outlines. Keep photos and busy textures outside the clear space.</p>
+  <p>Scale the artwork uniformly. Align the symbol with the capital letters in the name. Keep the original spacing and corners. Avoid rotation, gradients, drop shadows and extra outlines. Keep photos and busy textures outside the clear space.</p>
   <h2>Choose the right file</h2>
   <p>Use SVG on the web, transparent PNG in slides and EPS for print. The vector wordmarks include letter outlines so no font installation is required.</p>`,
     ],

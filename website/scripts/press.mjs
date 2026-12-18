@@ -64,7 +64,7 @@ try {
   const art = {}
   for (const id of Object.keys(brands)) {
     const { width: w, paths } = await master(id)
-    // Match the actual ink height, including ascenders and descenders.
+    // Stacked marks match the full ink height.
     // The company ghost has one empty row on each side of its 32px grid.
     await page.setContent(svg(w, 88, paths))
     const box = await page.locator('svg').evaluate((el) => {
@@ -74,7 +74,12 @@ try {
     const inset = id === 'spooktacular' ? 0 : 4
     const scale = (128 - 2 * inset) / box.height
     const length = Math.ceil(box.width * scale)
-    const start = id === 'spooktacular' ? 160 : 140
+    // Match Brand.svelte at the masters' 80px type size. Center on the
+    // capitals above the 64px baseline. The descenders hang below the mark.
+    const tile = id === 'spooktacular' ? 0.76 : 0.81
+    const gap = id === 'spooktacular' ? 0.24 : 0.1
+    const side = tile * 80
+    const start = (tile + gap) * 80
     for (const color of ['black', 'white']) {
       const white = color === 'white'
       const face = mark(id === 'spooktacular')
@@ -83,7 +88,11 @@ try {
       const type = `<g fill="${color}">${paths}</g>`
       const letters = group(-box.x * scale, inset - box.y * scale, type, scale)
       const forms = {
-        horizontal: [length + start, 128, face + group(start, 0, letters)],
+        horizontal: [
+          Math.ceil(w + start),
+          88,
+          group(0, 36.4 - side / 2, face, side / 128) + group(start, 0, type),
+        ],
         stacked: [length, 296, group((length - 128) / 2, 0, face) + group(0, 168, letters)],
         mark: [128, 128, face],
         wordmark: [w, 88, type],

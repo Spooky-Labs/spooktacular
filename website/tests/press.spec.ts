@@ -68,7 +68,9 @@ test('the product tile follows theme changes and fits a narrow header', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
-test('the visible type and symbol share the same height in each lockup', async ({ page }) => {
+test('horizontal marks align with capital letters and stacked marks retain their proportions', async ({
+  page,
+}) => {
   for (const id of ['spooktacular', 'spooky-labs']) {
     for (const layout of ['horizontal', 'stacked']) {
       const source = readFileSync(`build/press-kit/${id}-${layout}-black.svg`, 'utf8')
@@ -78,9 +80,14 @@ test('the visible type and symbol share the same height in each lockup', async (
         const text = svg.lastElementChild!.getBoundingClientRect()
         return { symbol: symbol.height, text: text.height, offset: Math.abs(symbol.top - text.top) }
       })
-      expect(sizes.symbol).toBeGreaterThan(100)
-      expect(sizes.text).toBeCloseTo(sizes.symbol, 1)
-      if (layout === 'horizontal') expect(sizes.offset).toBeLessThan(0.1)
+      if (layout === 'horizontal') {
+        expect(sizes.symbol).toBeCloseTo(61, 0)
+        expect(sizes.text).toBeGreaterThan(sizes.symbol)
+        expect(sizes.offset).toBeLessThan(1)
+      } else {
+        expect(sizes.symbol).toBeGreaterThan(100)
+        expect(sizes.text).toBeCloseTo(sizes.symbol, 1)
+      }
     }
   }
 })

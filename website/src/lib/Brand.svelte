@@ -21,26 +21,26 @@
     font-size: 14cqi;
     letter-spacing: -0.0425em;
     line-height: 1;
-    gap: 0.17em;
+    gap: 0.24em;
   }
   .brand.company {
     font-size: 14.8cqi;
-    gap: 0.04em;
+    gap: 0.1em;
   }
-  /* Geist SemiBold spans .876em from the top of the S to the bottom of the p.
-     The standalone ghost occupies 30 of the 32 rows in its grid. */
+  /* Center the marks on the capitals. The company ghost has one transparent
+     row at each edge of its 32px grid. */
   img {
-    width: 0.876em;
-    height: 0.876em;
+    width: 0.76em;
+    height: 0.76em;
   }
   .company img {
-    width: 0.9344em;
-    height: 0.9344em;
+    width: 0.81em;
+    height: 0.81em;
   }
   @supports (text-box: trim-both cap alphabetic) {
     span {
       text-box: trim-both cap alphabetic;
-      padding-bottom: 0.135em;
+      padding-bottom: 0.02em;
     }
   }
 </style>
