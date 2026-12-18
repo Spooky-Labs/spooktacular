@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Meta from './Meta.svelte'
   import Scene from './Scene.svelte'
   import Workflow from './Workflow.svelte'
   import Study from './Study.svelte'
@@ -26,6 +27,8 @@
   import Footer from './Footer.svelte'
   type Page = {
     route: string
+    canonical: string
+    pageTitle: string
     title: string
     description: string
     parent: string
@@ -103,14 +106,7 @@
   ]
 </script>
 
-<svelte:head>
-  <title>{doc.title} · Spooktacular Docs</title>
-  <meta name="description" content={doc.description || doc.title} />
-  <link
-    rel="canonical"
-    href={'https://spooktacular.io/docs/' + (doc.route ? doc.route + '/' : '')}
-  />
-</svelte:head>
+<Meta path={doc.canonical} title={doc.pageTitle} description={doc.description} />
 <main id="main" class="book shell">
   <aside class="rail">
     <div class="finder" hidden>

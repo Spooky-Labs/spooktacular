@@ -28,6 +28,12 @@ Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live edi
 - The homepage walkthrough is a replayable simulation. It lists guests, checks their OS versions and runs a sample Swift test command. With reduced motion enabled the controls advance one step at a time. The static page includes the full transcript.
 - The [shadcn-svelte theme toggle](https://www.shadcn-svelte.com/docs/dark-mode/svelte#add-a-mode-toggle) follows the device preference until the first click. The browser remembers an explicit light or dark choice across pages.
 
+## Link previews and indexing
+
+The page metadata, sitemap and crawler directives use `https://spooktacular.io/` as the public origin. The tutorial chapter alias points to its course. Swift symbols use their enclosing type in page titles.
+
+After changing the artwork or preview headlines in `src/lib/social.mjs`, run `npm run build`, `npx playwright install chromium`, `npm run previews` and `npm run build` again. Commit the new PNGs in `static/og/`. The generator uses local fonts and diagrams and runs offline. The published HTML contains the metadata before any scripts run.
+
 ## Verify
 
 ```sh

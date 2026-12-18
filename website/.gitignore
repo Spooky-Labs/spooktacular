@@ -6,6 +6,7 @@ build/
 src/lib/generated/
 static/*
 !static/ghost.png
+!static/og/
 .ssr/
 test-results/
 playwright-report/

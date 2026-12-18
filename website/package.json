@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/prepare.mjs && vite build --ssr src/render.ts --outDir .ssr && node scripts/integrate.mjs --dev && vite",
     "build": "node scripts/prepare.mjs && vite build --ssr src/render.ts --outDir .ssr && vite build && node scripts/integrate.mjs",
+    "previews": "node scripts/previews.mjs",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "playwright test"

@@ -9,8 +9,10 @@ const esc = (value) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-const plain = (items) =>
-  items?.map((i) => i.text ?? i.code ?? plain(i.inlineContent)).join('') ?? ''
+const plain = (items, refs) =>
+  items
+    ?.map((i) => i.text ?? i.code ?? refs?.[i.identifier]?.title ?? plain(i.inlineContent, refs))
+    .join('') ?? ''
 const list = (items, fn) => (items ?? []).map(fn).join('')
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 const root = 'documentation/spookcore'
@@ -215,10 +217,24 @@ function renderNode(d, route, base, known, sequence) {
     list(d.topicSections, topics) +
     list(d.seeAlsoSections, topics)
   const parents = d.hierarchy?.paths?.[0] ?? []
+  const title = d.metadata.title
+  const qualified =
+    route === root
+      ? 'Swift API'
+      : route.startsWith(root + '/')
+        ? [...parents.slice(1).map((id) => ref(id)?.title), title].filter(Boolean).join('.')
+        : title
+  const summary =
+    plain(d.abstract, d.references).trim() ||
+    (route.startsWith(course)
+      ? 'Check the host service, inspect a virtual Mac and confirm SSH access before starting a build.'
+      : 'Swift reference for ' + qualified + ' in Spooktacular.')
   return {
     route,
-    title: d.metadata.title,
-    description: plain(d.abstract),
+    title,
+    canonical: 'docs/' + route + '/',
+    pageTitle: qualified + ' · Spooktacular Docs',
+    description: summary,
     lead: blocks(d.abstract),
     html,
     toc,
@@ -250,6 +266,8 @@ export async function handbook(base, sequence) {
   pages.push({
     route: '',
     title: 'Documentation',
+    canonical: 'docs/',
+    pageTitle: 'Documentation · Spooktacular Docs',
     description:
       'Install Spooktacular, run a pair of macOS guests and manage their disks from the command line.',
     kind: 'Start here',
