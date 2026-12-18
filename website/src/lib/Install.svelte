@@ -44,8 +44,8 @@
       </Tabs.List>
       <Tabs.Content value="brew">
         <p class="mb-3 leading-relaxed text-muted-foreground">
-          Run this as the Mac user who will manage your VMs. Homebrew sets up the background
-          service automatically.
+          Run this as the Mac user who will manage your VMs. If prompted, enter your Mac login
+          password to install the background service.
         </p>
         <Commands lines={[brew]} />
       </Tabs.Content>

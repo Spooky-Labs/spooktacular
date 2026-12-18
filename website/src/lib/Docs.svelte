@@ -169,7 +169,8 @@
             ></pre>
         </div>
         <p>
-          Choose the guest password when prompted. Once the guest boots, close the terminal. Open
+          Homebrew may ask for your Mac login password. Choose a separate guest password at first boot.
+          Once the guest boots, close the terminal. Open
           another and run <code>spook ps</code>. Your VM is still running.
         </p>
         <a href={url(guide + 'gettingstarted')}>Connect to the guest <ArrowRight size={16} /></a>
