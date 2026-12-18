@@ -9,7 +9,7 @@ export const pages = {
     path: 'features/',
     title: 'Features — Spooktacular',
     description:
-      'Build on a clean virtual Mac, roll back a toolchain upgrade and reconnect to a remote guest. Try the spook CLI in your browser.',
+      'Build on a clean virtual Mac, roll back a toolchain upgrade and reconnect to a remote guest. Explore examples for macOS and EC2 Mac.',
   },
   roadmap: {
     path: 'roadmap/',

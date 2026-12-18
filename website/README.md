@@ -27,13 +27,12 @@ Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live edi
 
 `scripts/handbook.mjs` turns DocC render nodes into linked HTML. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The full DocC archive remains available for Xcode.
 
-`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` uses the simulated guest state. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `docs/assets/`. They include the ghost, styles and motion preferences and need no external resources.
+`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` animates the two guest slots. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `docs/assets/`. They include the ghost, styles and motion preferences and need no external resources.
 
 ## Interaction model
 
 - The header reads the public star count and latest stable release from the GitHub REST API. It revalidates on page load and when a visitor returns to a visible tab after a minute. It respects rate limits and keeps the last known star count during outages. The build also checks the release for an uploaded Apple Silicon package and its matching checksum. The download button, release notes and checksum use one version. If the live lookup fails the build snapshot stays available. Offline builds reuse the last validated release. A clean checkout falls back to the verified GitHub metadata in `scripts/verified-release.json`. Refresh that file after checking the package signature and checksum for a new release.
-- The homepage diagram and the CLI on Features share the state of the two sample guests through session storage. Paused guests still occupy a macOS slot. Try `help` to list demo commands. Use Reset to start over. The site never saves typed commands or sends them to a server.
-- The homepage walkthrough is a replayable simulation. It lists guests, checks their OS versions and runs a sample Swift test command. With reduced motion enabled the controls advance one step at a time. The static page includes the full transcript.
+- The home page slider previews zero, one or two macOS VMs. Use the guest names to edit the example DHCP reservations and sparse disk capacities. The browser keeps those values in memory until reload. The daemon chooses real addresses automatically.
 - The [shadcn-svelte theme toggle](https://www.shadcn-svelte.com/docs/dark-mode/svelte#add-a-mode-toggle) follows the device preference until the first click. The browser remembers an explicit light or dark choice across pages.
 
 ## Link previews and indexing
@@ -50,7 +49,7 @@ npx playwright test --browser chromium
 npx playwright test --browser webkit
 ```
 
-These checks exercise the static build with fixture GitHub responses, keyboard and touch input, a test clipboard, replay controls, versioned installer links, and local DocC navigation. They do not install Spooktacular or launch a VM.
+These checks exercise the static build with fixture GitHub responses, keyboard and touch input, a test clipboard, the VM layout controls, versioned installer links, and local DocC navigation. They do not install Spooktacular or launch a VM.
 
 ## Press kit
 

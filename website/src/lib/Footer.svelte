@@ -1,6 +1,5 @@
 <script lang="ts">
   import Brand from './Brand.svelte'
-  import { ArrowUpRight } from '@lucide/svelte'
   import { features, downloads, docs, guides, installation, repository, press } from './links'
   import { copyright, title } from './license'
   import { license, roadmap, changelog } from './links'
@@ -9,10 +8,10 @@
       name: 'Spooktacular',
       links: [
         ['Features', features],
-        ['Try the CLI', features + '#demo'],
         ['Downloads', downloads],
         ['Roadmap', roadmap],
         ['Changelog', changelog],
+        ['Press kit', press],
       ],
     },
     {
@@ -52,15 +51,6 @@
         <p class="mt-4 max-w-68 text-sm leading-relaxed text-muted-foreground">
           We maintain Spooktacular, an open source CLI for running macOS VMs on Apple Silicon.
         </p>
-        <div class="mt-5 flex items-center gap-5 text-sm font-medium">
-          <a
-            class="inline-flex items-center gap-1 hover:underline underline-offset-4"
-            href="https://spookylabs.ai/"
-          >
-            SpookyLabs.ai <ArrowUpRight size={15} aria-hidden="true" />
-          </a>
-          <a class="hover:underline underline-offset-4" href={press}>Press kit</a>
-        </div>
       </div>
       <nav
         aria-label="Footer"

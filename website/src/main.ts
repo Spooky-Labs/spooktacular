@@ -10,13 +10,10 @@ const path = location.pathname
   .replace(/(\/index.html|\/)$/, '')
 const page: SitePage =
   (Object.keys(pages) as SitePage[]).find((key) => pages[key].path === path + '/') ?? 'home'
-// Keep the CLI link in the project README usable.
 const header = document.getElementById('docs-header')
 if (header) {
   const { enhance } = await import('./lib/handbook')
   enhance(header)
-} else if (page === 'home' && ['#demo', '#network'].includes(location.hash)) {
-  location.replace(import.meta.env.BASE_URL + pages.features.path + location.hash)
 } else {
   const { default: App } = await import('./App.svelte')
   const Project =

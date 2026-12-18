@@ -1,6 +1,6 @@
 # Getting help with Spooktacular
 
-[Try the simulated terminal](https://spooktacular.io/features/#demo) or follow the [installation guide](README.md#install) on an Apple Silicon Mac.
+Follow the [installation guide](README.md#install) on an Apple Silicon Mac.
 
 ## First checks
 

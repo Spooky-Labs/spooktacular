@@ -9,7 +9,7 @@ Run macOS VMs on Apple Silicon from the terminal. Keep a development VM on the X
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Install](#install) · [Quick start](#quick-start) · [Workflows](#workflows) · [Commands](#commands) · [Docs](https://spooktacular.io/docs/) · [Try the terminal](https://spooktacular.io/features/#demo) · [Contribute](#contribute)
+[Install](#install) · [Quick start](#quick-start) · [Workflows](#workflows) · [Commands](#commands) · [Docs](https://spooktacular.io/docs/) · [Preview VM layout](https://spooktacular.io/#layout) · [Contribute](#contribute)
 
 Spooktacular runs on a local Mac or a dedicated EC2 Mac. Each host supports **two active macOS VMs** plus ARM64 Linux guests as resources allow. The CLI and background service run on the host. One SSH session to the Mac gives you control of every guest.
 
@@ -69,7 +69,7 @@ spook doctor
 
 ## 🚀 Run your first macOS VM
 
-Run these commands on the Mac that will host the VM. For a walkthrough without a download, try the [browser simulation](https://spooktacular.io/features/#demo).
+Run these commands on the Mac that will host the VM.
 
 **1. Install macOS.** On the host, choose an unused name such as `dev`. `spook create` downloads a compatible restore image from Apple if needed, installs macOS and leaves the VM stopped. Allow time for the download and installation.
 
@@ -190,7 +190,7 @@ See the [environment guide](Environments/README.md) for working examples, Linux 
 | Copy a local directory into a running guest | `spook cp ./src dev:src` |
 | Check disk usage on the host | `spook system df` |
 
-[Watch the Swift test walkthrough](https://spooktacular.io/#walkthrough) or [download the `spook top` recording](docs/assets/top.cast) for local replay with `asciinema play top.cast`.
+[Download the `spook top` recording](docs/assets/top.cast) for local replay with `asciinema play top.cast`.
 
 Guest metrics and file transfers need trusted, noninteractive SSH access. `exec --all` visits running guests sequentially. For `exec`, a timeout stops the local SSH process. A remote job may continue. Use `spook --help` for a command list or `man spook` for examples and exit codes. [Full command reference](docs/commands.md) · [Manual](docs/spook.1)
 
@@ -363,7 +363,7 @@ For an existing stopped VM, `spook storage move` moves the VM and snapshots to a
 - **Capacity.** Up to two macOS guests can be active per host. Paused guests still occupy a slot. Linux guests share the host’s CPU, memory, storage and available subnets.
 - **Networking.** Each guest gets a DHCP reservation on a separate vmnet NAT subnet. Host routing can still allow traffic between networks. Check routes and firewall rules before running untrusted workloads.
 
-[Browse the Swift API](https://spooktacular.io/docs/documentation/spookcore/) · [Explore the network demo](https://spooktacular.io/features/#network) · [Read the architecture guide](https://spooktacular.io/docs/documentation/spooktacular/architecture/)
+[Browse the Swift API](https://spooktacular.io/docs/documentation/spookcore/) · [Preview two guest networks](https://spooktacular.io/#layout) · [Read the architecture guide](https://spooktacular.io/docs/documentation/spooktacular/architecture/)
 
 <a id="support"></a>
 

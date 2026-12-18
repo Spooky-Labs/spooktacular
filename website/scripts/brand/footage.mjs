@@ -7,26 +7,28 @@ export async function footage(page, work, path) {
   const frames = join(work, 'frames')
   await mkdir(frames)
   await page.setViewportSize({ width: 960, height: 540 })
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.evaluate(() => {
-    const figure = document.querySelector('.figure')
-    document.body.replaceChildren(figure)
-    figure.replaceChildren(figure.querySelector('svg.map'))
-    figure.querySelector('.captions').remove()
-    figure.style.cssText = 'width:710px;margin:40px auto 0'
-    window.sceneAnimations = figure.getAnimations({ subtree: true })
-    for (const a of window.sceneAnimations) a.pause()
+  const slider = page.getByRole('slider', { name: 'VM animation' })
+  await page.addStyleTag({
+    content: `
+    body * { visibility:hidden }
+    #layout [data-slot="slider-thumb"] {visibility:visible;opacity:0}
+    #app .hero-art {container-type:normal}
+    #layout .figure {position:fixed;inset:40px auto auto 125px;width:710px}
+    #layout svg.map, #layout svg.map * {visibility:visible}
+    #layout .captions { display:none }
+  `,
   })
+  await slider.press('Home')
+  // Drive the same reversible timeline as a visitor with the keyboard.
+  let position = 0
   for (let frame = 0; frame < 180; frame++) {
-    const count = await page.evaluate(
-      (time) => {
-        const animations = window.sceneAnimations
-        for (const animation of animations) animation.currentTime = time
-        return animations.length
-      },
-      (frame * 1000) / 30,
-    )
-    if (!count) throw Error('Missing hero animations')
+    const target = Math.min(200, Math.max(0, Math.round(((frame - 10) * 200) / 132)))
+    while (position < target) {
+      await slider.press('ArrowRight')
+      position++
+    }
+    if (Number(await slider.getAttribute('aria-valuenow')) !== target)
+      throw Error('Unexpected VM animation position')
     await page.screenshot({ path: join(frames, frame + '.png') })
   }
   execFileSync('ffmpeg', [

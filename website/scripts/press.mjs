@@ -129,7 +129,7 @@ try {
   await copyFile('node_modules/@fontsource-variable/geist/LICENSE', join(work, 'Geist-license.txt'))
   await writeFile(
     join(work, 'About.txt'),
-    `Spooktacular\n\n${product}\n\n${company}\n\nProduct   https://spooktacular.io/\nCompany   https://spookylabs.ai/\nPlatform  Apple Silicon, macOS 27 or later\nCLI       spook\nLicense   MIT (software)\nReleases  https://github.com/Spooky-Labs/spooktacular/releases\n\nCredit the images and animation to Spooky Labs Inc. The terminal on the website is a simulation.\n`,
+    `Spooktacular\n\n${product}\n\n${company}\n\nProduct   https://spooktacular.io/\nCompany   https://spookylabs.ai/\nPlatform  Apple Silicon, macOS 27 or later\nCLI       spook\nLicense   MIT (software)\nReleases  https://github.com/Spooky-Labs/spooktacular/releases\n\nCredit the images and animation to Spooky Labs Inc.\n`,
   )
   for (const color of ['black', 'white']) {
     await page.setViewportSize({ width: 1120, height: 240 })
@@ -153,12 +153,12 @@ try {
         deviceScaleFactor: 2,
         colorScheme: mode,
         reducedMotion: 'reduce',
-        javaScriptEnabled: false,
       })
       await shot.route('**/*', (route) =>
         route.request().url().startsWith(url) ? route.continue() : route.abort(),
       )
       await shot.goto(url)
+      await shot.getByRole('slider', { name: 'VM animation' }).waitFor()
       await shot
         .locator('html')
         .evaluate((el, m) => el.classList.toggle('dark', m === 'dark'), mode)
