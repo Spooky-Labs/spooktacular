@@ -33,6 +33,10 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 - <doc:AWS>
 - <doc:Benchmarking>
 
+### Development previews
+
+- <doc:ServerTesting>
+
 ### Follow a command through the system
 
 - <doc:Architecture>

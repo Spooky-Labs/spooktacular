@@ -2,6 +2,8 @@
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
+Testing the separate Spooktacular Server preview? Follow the [Server testing guide](https://spooktacular.io/docs/documentation/spooktacular/servertesting/). The release checks below use the public CLI.
+
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, fresh VM names and an existing Ed25519 login key available to OpenSSH. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
 ## Verify the download

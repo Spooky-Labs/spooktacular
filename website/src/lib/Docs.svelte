@@ -68,6 +68,7 @@
           art: 'disks',
         },
         { name: 'Environments', icon: Box, path: guide + 'environments', art: '' },
+        { name: 'Server testing (preview)', icon: Network, path: guide + 'servertesting', art: '' },
       ],
     },
     {

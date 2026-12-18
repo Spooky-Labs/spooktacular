@@ -16,6 +16,7 @@ export const cards = {
   commands: ['Command\nreference', 'network'],
   aws: ['Deploy on\nAWS EC2 Mac', 'host'],
   benchmarking: ['Benchmark on\nAWS EC2 Mac', 'benchmark'],
+  servertesting: ['Spooktacular\nServer preview', 'network'],
   architecture: ['How a VM\nstarts', 'host'],
   environments: ['Build a guest\nenvironment', 'branch'],
   guestaccess: ['SSH access\nfor CI', 'network'],
