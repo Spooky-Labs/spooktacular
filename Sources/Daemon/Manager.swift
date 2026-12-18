@@ -80,7 +80,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         for folder in try fm.contentsOfDirectory(at: machines, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
             let data = try Data(contentsOf: folder.appendingPathComponent("config.json"))
             let record = try JSONDecoder().decode(Machine.self, from: data)
-            guard record.name == folder.lastPathComponent, Self.validName(record.name) else {
+            guard record.name == folder.lastPathComponent, validIdentifier(record.name) else {
                 throw Failure("Invalid machine record in \(folder.path)")
             }
             records[record.name] = record
@@ -88,7 +88,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         if fm.fileExists(atPath: registry.path) {
             placements = try JSONDecoder().decode([String: GuestStorage].self, from: Data(contentsOf: registry))
             for (name, entry) in placements {
-                guard Self.validName(name), name == entry.machine.name, records[name] == nil else {
+                guard validIdentifier(name), name == entry.machine.name, records[name] == nil else {
                     throw Failure("Conflicting VM registration.")
                 }
                 records[name] = entry.machine
@@ -97,11 +97,6 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 
     // MARK: - Machine records and capacity
-
-    /// Checks whether a name is safe for use as a machine or catalog identifier.
-    nonisolated static func validName(_ name: String) -> Bool {
-        name.wholeMatch(of: #/[a-z][a-z0-9_-]{0,62}/#) != nil
-    }
 
     private func folder(_ name: String) -> URL { placements[name]?.folder ?? machines.appendingPathComponent(name) }
 
@@ -176,7 +171,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         guard records[name] == nil, installing == nil else {
             throw Failure("Machine already exists or another installation is in progress.")
         }
-        guard Self.validName(request.user) else { throw Failure("Invalid guest username.") }
+        guard validIdentifier(request.user) else { throw Failure("Invalid guest username.") }
         if let account = request.account {
             guard request.guest == .macos, account.remoteLogin || account.keys.isEmpty,
                   account.fullName.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.contains("\0") }) ?? true
@@ -369,7 +364,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             return Response(message: try await latest().lastPathComponent)
         default: break
         }
-        guard Self.validName(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
+        guard validIdentifier(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
         if request.command == .installCancel {
             guard let activeInstall, activeInstall.name == name, activeInstall.job.cancel() else {
                 throw Failure("No cancellable installation for \(name).")
@@ -568,7 +563,7 @@ extension Manager {
             try fm.createDirectory(at: history, withIntermediateDirectories: placements[name] == nil, attributes: [.posixPermissions: 0o700])
         }
         if request.command == .snapshotList { return try catalog(history) }
-        guard let label = request.source, Self.validName(label) else { throw Failure("Invalid template or snapshot name.") }
+        guard let label = request.source, validIdentifier(label) else { throw Failure("Invalid template or snapshot name.") }
         let template = request.command == .templateCreate
         let target = (template ? templates : history).appendingPathComponent(label)
         if request.command == .snapshotRemove || request.command == .snapshotRestore { try requireEntry(target, snapshotOf: name) }
@@ -615,7 +610,7 @@ extension Manager {
     }
 
     private func instantiate(_ request: Request, source: String, image: FileHandle?, parent: URL, mount: LibraryLocation?) async throws -> Response {
-        guard Self.validName(source), image == nil, request.disk == nil else {
+        guard validIdentifier(source), image == nil, request.disk == nil else {
             throw Failure("Use a valid template name without an image or disk size.")
         }
         let template = templates.appendingPathComponent(source)
@@ -765,7 +760,7 @@ extension Manager {
     }
 
     private func availableVolume(_ name: String) throws -> URL {
-        guard Self.validName(name) else { throw Failure("Invalid volume name.") }
+        guard validIdentifier(name) else { throw Failure("Invalid volume name.") }
         if let owner = holder(name) { throw Failure("Volume is attached to \(owner).") }
         let url = volumes.appendingPathComponent(name + ".asif")
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -785,7 +780,7 @@ extension Manager {
             return Response(disks: rows)
         }
         let name = request.name
-        guard Self.validName(name) else { throw Failure("Invalid volume name.") }
+        guard validIdentifier(name) else { throw Failure("Invalid volume name.") }
         if request.command == .volumeRemove {
             guard request.force else { throw Failure("Confirm removal with --yes.") }
             try discard(availableVolume(name))
@@ -903,7 +898,7 @@ extension Manager {
     private nonisolated func validateHistory(_ directory: URL, record: Machine, id: Data?) throws {
         if FileManager.default.fileExists(atPath: directory.path) {
             for label in try FileManager.default.contentsOfDirectory(atPath: directory.path) {
-                guard Self.validName(label) else { throw Failure("Unexpected snapshot entry.") }
+                guard validIdentifier(label) else { throw Failure("Unexpected snapshot entry.") }
                 let snap = directory.appendingPathComponent(label)
                 try GuestStorage.validateFiles(snap)
                 let saved = try readRecord(snap)
@@ -951,10 +946,7 @@ extension Manager {
                 guard id != otherID else { throw Failure("Virtual Mac identity already registered.") }
             }
         }
-        let parts = record.subnet.split(separator: ".")
-        guard parts.count == 3, ["192.168", "172.30", "10.231"].contains(parts.prefix(2).joined(separator: ".")),
-              let index = Int(parts[2]), (64...254).contains(index), String(index) == parts[2],
-              record.subnet == parts.joined(separator: "."),
+        guard Network.validSubnet(record.subnet),
               !(try routes()).contains(where: { $0.intersects(record.subnet) }) else { throw Failure("Invalid or conflicting subnet.") }
         if request.dryRun == true { return Response(message: "Would attach \(name).") }
         try persist(name, entry)

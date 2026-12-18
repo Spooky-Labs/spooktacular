@@ -88,6 +88,15 @@ private final class Host {
 @MainActor
 @Suite("spookd public XPC interface")
 struct DaemonTests {
+    @Test func identifierBoundaries() {
+        #expect(validIdentifier("a"))
+        #expect(validIdentifier("guest-01_x"))
+        #expect(validIdentifier(String(repeating: "a", count: 63)))
+        for name in ["", "A", "0vm", "_vm", "../dev", "dev\n", "dévelop", String(repeating: "a", count: 64)] {
+            #expect(!validIdentifier(name))
+        }
+    }
+
 
     @Test func storageReadOnlyProbe() async throws {
         let h = try Host()
