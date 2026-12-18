@@ -1,5 +1,64 @@
 import Foundation
 import Virtualization
+import Synchronization
+
+/// Bound the number of filesystem calls awaiting user consent. A timed-out
+/// read cannot publish a result or make a change when the prompt is dismissed.
+enum StorageIO {
+    private static let workers: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "com.spooktacular.app.storage"
+        queue.maxConcurrentOperationCount = 4
+        return queue
+    }()
+
+    /// Run a read-only probe outside the cooperative pool and the VM actor.
+    static func read<T: Sendable>(timeout: DispatchTimeInterval = .seconds(5),
+                                  _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        let value: T = try await withCheckedThrowingContinuation { continuation in
+            let pending = Mutex<CheckedContinuation<T, any Error>?>(continuation)
+            @Sendable func finish(_ result: Result<T, any Error>) {
+                let waiter = pending.withLock { value in
+                    defer { value = nil }
+                    return value
+                }
+                waiter?.resume(with: result)
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                finish(.failure(Failure("Storage check timed out. Check the mount and look for a Spooktacular privacy prompt on the host.")))
+            }
+            workers.addOperation {
+                guard pending.withLock({ $0 != nil }) else { return }
+                do { finish(.success(try work())) }
+                catch { finish(.failure(diagnostic(error))) }
+            }
+        }
+        try Task.checkCancellation()
+        return value
+    }
+
+    /// Keep the reservation until a mutating call has actually finished.
+    static func write<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        return try await withCheckedThrowingContinuation { continuation in
+            workers.addOperation {
+                do { continuation.resume(returning: try work()) }
+                catch { continuation.resume(throwing: diagnostic(error)) }
+            }
+        }
+    }
+
+    /// macOS can reject a file operation through either Unix permissions or privacy policy.
+    static func diagnostic(_ error: any Error) -> any Error {
+        let e = error as NSError
+        if (e.domain == NSPOSIXErrorDomain && [Int(EACCES), Int(EPERM)].contains(e.code)) ||
+            (e.domain == NSCocoaErrorDomain && [NSFileReadNoPermissionError, NSFileWriteNoPermissionError].contains(e.code)) {
+            return Failure("Storage access denied to spookd. Check service account ownership, folder mode 700 and Spooktacular access in Privacy & Security on the host.")
+        }
+        return error
+    }
+}
 
 /// Host registration for one guest. Keep enough identity to reserve the name and
 /// network during an outage. The on-volume record owns mutable first-boot state.
@@ -35,21 +94,20 @@ struct GuestStorage: Codable {
         return LibraryLocation(url: url, volume: uuid)
     }
 
-    /// Checks the private working directory and creates it if missing, leaving the mount point alone.
-    /// A preview returns the proposed path without opening it when the directory is not visible.
-    static func prepare(_ mount: LibraryLocation, preview: Bool) throws -> URL {
+    /// Only a definite ENOENT permits creation. Never treat a denied lookup as an empty mount.
+    static func inspectDirectory(_ mount: LibraryLocation, requireEmpty: Bool) throws -> URL? {
         let dir = mount.url.appendingPathComponent("Spooktacular", isDirectory: true)
         let fm = FileManager.default
-        if !fm.fileExists(atPath: dir.path) {
-            if preview { return dir }
-            do {
-                try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            } catch {
-                throw Failure("Cannot create \(dir.path). Prepare it for the service user with mode 700.")
-            }
+        var info = stat()
+        guard lstat(dir.path, &info) == 0 else {
+            let code = errno
+            if code == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
+        guard info.st_mode & S_IFMT == S_IFDIR else { throw Failure("Expected a private Spooktacular directory without links.") }
         try privateDirectory(dir, on: mount)
-        guard try fm.contentsOfDirectory(atPath: dir.path).isEmpty else {
+        let contents = try fm.contentsOfDirectory(atPath: dir.path)
+        guard !requireEmpty || contents.isEmpty else {
             throw Failure("Spooktacular directory already contains data. Use storage attach for an existing VM.")
         }
         return dir

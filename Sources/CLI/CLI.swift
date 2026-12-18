@@ -104,7 +104,7 @@ struct CLI {
         case let a as Spook.EnvPush: try publishEnvironment(a)
         case let a as Spook.EnvPull: try downloadEnvironment(a)
         case is Spook.Info: try hostInfo()
-        case is Spook.Doctor: try doctor()
+        case let a as Spook.Doctor: try doctor(storage: a.storage)
         case is Spook.StatusCommand:
             let report = try send(Request(command: .info))
             if asJSON { try json(report) } else { output(colors.serviceStatus(report.message)) }

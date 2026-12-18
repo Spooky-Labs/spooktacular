@@ -35,6 +35,13 @@ The service checks mount paths, APFS UUIDs, ownership and permissions. It has no
 
 ## Check service access
 
+On v0.5.1 or later, check both prepared directories as the registered operator. These read-only checks run in the service and can trigger a host privacy prompt. If a check times out, resolve any pending prompt before retrying.
+
+```sh
+spook doctor --storage /Volumes/SpookA
+spook doctor --storage /Volumes/SpookB
+```
+
 On an idle host with a stopped, persistent library VM, substitute its name for `dev` and keep the preview flag. Use existing, empty working directories prepared above.
 
 ```sh
@@ -42,7 +49,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-The daemon checks a directory it can see. If it cannot see the directory, the preview may succeed without opening it. Only a real operation tests writing. `create --dry-run` runs on the client and `doctor` does not test these destinations. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
+From v0.5.1 the move preview fails if the private folder is missing or inaccessible. Earlier releases could skip this check. Only a real operation tests writing. `create --dry-run` runs on the client. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
 
 ## Test without changing privacy settings
 
@@ -52,7 +59,7 @@ Use a disposable test host with no pre-existing grant for the app, the signed pa
 
 1. **Control.** Install a disposable guest in the default root EBS library. Verify login and a clean stop. Use this guest for the read-only move preview on a prepared mount.
 2. **Prepared directory.** Follow the preparation steps above on a blank test volume. Check the preview and record the first failed operation. If permitted, attempt a disposable create. Record daemon logs separately from SSH access.
-3. **Service-created directory.** On another verified blank APFS mount with ownership enabled, omit only the directory creation step. The service account must already be allowed to create a directory at the mount root. If it lacks ordinary write permission, record that separately and stop this case. Keep normal ownership checks. Do not broaden permissions. For a new mount named `SpookTest` and an unused VM name, run `spook create qa-new --storage /Volumes/SpookTest`. In v0.5.0 the service tries to create a missing `Spooktacular` folder and then checks its contents. A preview alone skips a missing directory.
+3. **Service-created directory.** On another verified blank APFS mount with ownership enabled, omit only the directory creation step. The service account must already be allowed to create a directory at the mount root. If it lacks ordinary write permission, record that separately and stop this case. Keep normal ownership checks. Do not broaden permissions. For a new mount named `SpookTest` and an unused VM name, run `spook create qa-new --storage /Volumes/SpookTest`. Only an actual create can make the missing `Spooktacular` folder. Expect a read check on a missing directory to fail.
 4. **Persistence.** If creation succeeds, boot the VM, verify a file hash, stop cleanly, then repeat after remount and a planned host restart. Run the recovery test below on a separate restored volume. A successful first write is insufficient for recovery.
 5. **Shared library.** On a separate fresh host or empty test library, check the `storage.path` preview in the [AWS guide](../Documentation/SpookCore.docc/AWS.md). If approved for a disposable test, select the library and verify image pull, guest creation and restart. Never empty an existing library for this test.
 
@@ -106,7 +113,7 @@ When finished, stop both guests cleanly. Reconcile attachments through the infra
 
 ## Move an existing VM instead
 
-Use a stopped, persistent VM in the primary library and a separate empty mount. The first command validates the source and destination without writing. A full copy can take time. Local snapshots can require additional space across filesystems.
+Use a stopped, persistent VM in the primary library and a separate mount with a prepared, empty `Spooktacular` directory. The first command validates the source and destination without writing. A full copy can take time. Local snapshots can require additional space across filesystems.
 
 ```sh
 spook --dry-run storage move dev --storage /Volumes/SpookA

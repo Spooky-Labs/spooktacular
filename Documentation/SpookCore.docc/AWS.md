@@ -78,6 +78,13 @@ df -h / /Volumes/SpookA /Volumes/SpookB
 ls -lde /Volumes/SpookA/Spooktacular /Volumes/SpookB/Spooktacular
 ```
 
+With v0.5.1 or later, ask the signed service to list each prepared folder before placing guests. Keep the host desktop visible if you are using an interactive session. macOS may show a privacy prompt. The check times out after five seconds and leaves the folder untouched. Resolve a pending prompt before retrying.
+
+```shell
+spook doctor --storage /Volumes/SpookA
+spook doctor --storage /Volumes/SpookB
+```
+
 If you have a stopped, persistent VM in the primary library and the installer is idle, substitute its name for `dev`. These previews ask the daemon to validate the source and inspect each prepared destination. Leave `--dry-run` in place.
 
 ```shell
@@ -85,7 +92,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-A successful preview does not prove directory access. If the service cannot see the directory, the preview can return without opening it. In v0.5.0, `create --dry-run` only previews the client request and `doctor` checks free space on the library volume. Neither tests access to a new destination. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
+A move preview requires an existing, readable, empty folder in v0.5.1. Earlier previews could skip missing folders. A create preview only checks client arguments. Neither preview tests writes. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
 
 ### Diagnose TCC and Full Disk Access on macOS
 

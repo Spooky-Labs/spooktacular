@@ -108,7 +108,7 @@ Print the CLI version.
 Show host resources, virtualization support and service diagnostics.
 This command reports a service connection error in its output
 and still exits successfully.
-.It Cm doctor
+.It Cm doctor Op Fl -storage Ar mount
 Check host architecture, virtualization, signed service access, entitlements,
 library write access, free space and the SSH client.
 Report the primary IPv4 interface and its MTU in bytes.
@@ -117,6 +117,12 @@ A measured MTU is informational, including when jumbo frames are enabled.
 This check does not test guest connectivity or change the host network.
 A warning below 10 GiB is a general guideline.
 An installation may require considerably more space.
+With
+.Fl -storage ,
+ask the daemon to open and list an existing private Spooktacular directory on a dedicated APFS mount.
+This read-only check may trigger a macOS privacy prompt on the host.
+A missing or inaccessible directory fails the check.
+A successful check does not establish write access or bootability.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
 Use this command to check connectivity in scripts.
@@ -156,6 +162,8 @@ Independent data disks and shared folders stay on the host.
 Use
 .Fl -dry-run
 to preview registration changes.
+A move preview requires an existing empty Spooktacular directory.
+A create preview checks client arguments only.
 .It Cm disk inspect Ar name
 Validate a stopped VM's boot chain and show capacity and allocation.
 Use

@@ -7,7 +7,7 @@ authors:
     website: https://github.com/Spooky-Labs
 repository-code: https://github.com/Spooky-Labs/spooktacular
 url: https://spooktacular.io/
-version: "0.5.0"
+version: "0.5.1"
 date-released: 2026-12-17
 license: MIT
 abstract: Run macOS VMs on Apple Silicon from the command line with Spooktacular.

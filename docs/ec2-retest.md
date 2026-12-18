@@ -1,4 +1,4 @@
-# Spooktacular 0.5.0 retest on EC2 Mac
+# Spooktacular 0.5.1 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -22,7 +22,13 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.0. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.1. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+
+## Dedicated storage checks
+
+On disposable mounts, verify that `spook doctor --storage /Volumes/SpookA --json` reports a failed read and exits 3 for a missing private folder. Verify the check creates nothing. Prepare the folder using the two-volume guide and repeat. A readable folder passes the storage check. A move preview also requires the folder to be empty. While a storage check is pending, confirm that `spook service status` and `spook ps -a` respond in another session.
+
+After create, move and reattach, compare the guest's active IPv4 address with `spook ip NAME`. The saved MAC and reserved address should survive move and reattachment. On an SSH timeout, distinguish a different lease from a slow SSH service. Keep host key verification enabled.
 
 ## EC2 networking
 
@@ -89,7 +95,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.0](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.0). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.1). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

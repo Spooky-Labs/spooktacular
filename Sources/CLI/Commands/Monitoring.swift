@@ -80,7 +80,8 @@ extension CLI {
     /// Checks host support, the signed service, entitlements, storage, and SSH availability.
     ///
     /// - Throws: A failure with exit code 3 if any reported check fails.
-    func doctor() throws {
+    func doctor(storage: String? = nil) throws {
+        if let storage { try validateMountPath(storage) }
         let info = ProcessInfo.processInfo
         let service = try? send(Request(command: .info))
         #if arch(arm64)
@@ -88,7 +89,7 @@ extension CLI {
         #else
         let native = false
         #endif
-        let checks = [
+        var checks = [
             Check(name: "Apple Silicon", ok: native, remedy: "Use a native arm64 build."),
             Check(name: "macOS 27+", ok: info.operatingSystemVersion.majorVersion >= 27, remedy: "Upgrade the host OS."),
             Check(name: "Virtualization", ok: VZVirtualMachine.isSupported, remedy: "Use a supported Apple Silicon host."),
@@ -100,6 +101,15 @@ extension CLI {
             Check(name: "SSH client", ok: FileManager.default.isExecutableFile(atPath: "/usr/bin/ssh"), remedy: "Restore the macOS SSH client."),
             Check.uplink()
         ]
+        if let storage {
+            let label = "Dedicated storage read access"
+            do {
+                _ = try send(Request(command: .storageCheck, storageMount: storage))
+                checks.append(Check(name: label, ok: true, remedy: ""))
+            } catch {
+                checks.append(Check(name: label, ok: false, remedy: error.localizedDescription))
+            }
+        }
         if asJSON { try json(checks) }
         else {
             for check in checks {

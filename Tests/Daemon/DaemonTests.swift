@@ -89,6 +89,73 @@ private final class Host {
 @Suite("spookd public XPC interface")
 struct DaemonTests {
 
+    @Test func storageReadOnlyProbe() async throws {
+        let h = try Host()
+        let root = h.root.standardizedFileURL.resolvingSymlinksInPath()
+        let volume = try #require(root.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString)
+        let manager = try Manager(root: root, resolveMount: { _ in LibraryLocation(url: root, volume: volume) })
+        let request = Request(command: .storageCheck, storageMount: "/Volumes/Test")
+        let dir = root.appendingPathComponent("Spooktacular")
+        let fm = FileManager.default
+        await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        #expect(!fm.fileExists(atPath: dir.path))
+        try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let response = try await manager.handle(request, image: nil)
+        #expect(response.message.contains("can read"))
+        #expect(try fm.contentsOfDirectory(atPath: dir.path).isEmpty)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        for code in [POSIXErrorCode.EPERM, .EACCES] {
+            #expect(StorageIO.diagnostic(POSIXError(code)).localizedDescription.contains("spookd"))
+        }
+    }
+
+    @Test func blockedStorageDoesNotBlockUnrelatedGuest() async throws {
+        let h = try Host()
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let gate = DispatchSemaphore(value: 0)
+        let manager = try Manager(root: h.root, makeGuest: { _, _ in Runtime() }, resolveMount: { _ in
+            signal.yield()
+            guard gate.wait(timeout: .now() + 6) == .success else { throw Failure("Blocked the VM actor") }
+            throw POSIXError(.EPERM)
+        })
+        _ = try await manager.handle(Request(command: .run, name: "dev"), image: nil)
+        let probe = Task {
+            try await manager.handle(Request(command: .createPlaced, name: "new", storageMount: "/Volumes/Test"), image: nil)
+        }
+        var iterator = started.makeAsyncIterator()
+        _ = await iterator.next()
+        let info = try await manager.handle(Request(command: .info), image: nil)
+        #expect(info.message.contains("online"))
+        let list = try await manager.handle(Request(command: .ps), image: nil)
+        #expect(list.machines.map(\.state) == ["running"])
+        await #expect(throws: Failure.self) {
+            try await manager.handle(Request(command: .create, name: "new"), image: nil)
+        }
+        _ = try await manager.handle(Request(command: .stop, name: "dev", force: true), image: nil)
+        gate.signal()
+        do {
+            _ = try await probe.value
+            Issue.record("Denied placement succeeded")
+        } catch {
+            #expect(error.localizedDescription.contains("denied to spookd"))
+        }
+    }
+
+    @Test func timedOutResultIsDiscarded() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        do {
+            _ = try await StorageIO.read(timeout: .milliseconds(40)) {
+                _ = gate.wait(timeout: .now() + 2)
+                return 1
+            }
+            Issue.record("Expected the storage deadline to expire")
+        } catch {
+            #expect(error.localizedDescription.contains("timed out"))
+        }
+    }
+
     @Test func storageBoundaries() async throws {
         let h = try Host([])
         for path in ["/", "/dev/rdisk2", "/Volumes/../tmp", "/Volumes/X/sub", "/Volumes/missing-\(UUID())"] {
@@ -131,10 +198,19 @@ struct DaemonTests {
         try await create("dev", a)
         await #expect(throws: Failure.self) { try await create("collision", a) }
         try await create("other", nil)
+        let beforeMove = try await h.status("other").machine
         try await h.call(Request(command: .snapshotCreate, name: "other", source: "before"))
-        try await h.call(Request(command: .storageMove, name: "other", dryRun: true, storageMount: b))
+        await #expect(throws: Failure.self) {
+            try await h.call(Request(command: .storageMove, name: "other", dryRun: true, storageMount: b))
+        }
         #expect(!fm.fileExists(atPath: paths[1].path))
+        try fm.createDirectory(at: paths[1], withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try await h.call(Request(command: .storageCheck, storageMount: b))
+        let preview = try await h.call(Request(command: .storageMove, name: "other", dryRun: true, storageMount: b))
+        #expect(preview.message.contains("Write access unverified"))
         try await h.call(Request(command: .storageMove, name: "other", force: true, storageMount: b))
+        let moved = try await h.status("other").machine
+        #expect(moved.mac == beforeMove.mac && moved.ip == beforeMove.ip)
         let devID = try await h.status().storageUUID
         #expect(try await h.status("other").storageUUID != devID)
         let usage = try await h.call(Request(command: .diskUsage))
@@ -167,11 +243,13 @@ struct DaemonTests {
         await #expect(throws: Failure.self) {
             try await replaced.handle(Request(command: .run, name: "dev"), image: nil)
         }
-        let original = try await h.status().machine.instanceID
+        let beforeAttach = try await h.status().machine
+        let original = beforeAttach.instanceID
         try await h.call(Request(command: .storageDetach, name: "dev", force: true))
         await #expect(throws: Failure.self) { try await h.call(Request(command: .storageAttach, name: "wrong", storageMount: a)) }
         try await h.call(Request(command: .storageAttach, name: "dev", storageMount: a))
-        #expect(try await h.status().machine.instanceID == original)
+        let adopted = try await h.status().machine
+        #expect(adopted.instanceID == original && adopted.mac == beforeAttach.mac && adopted.ip == beforeAttach.ip)
         try await h.call(Request(command: .templateCreate, name: "dev", source: "base"))
         try await h.call(Request(command: .rm, name: "dev", force: true))
         try await h.call(Request(command: .createPlaced, name: "dev", source: "base", storageMount: a))

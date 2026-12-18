@@ -161,6 +161,7 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
         ("storage attach dev --storage /Volumes/One", "storageAttach"),
         ("storage move dev --storage /Volumes/One --yes", "storageMove"),
@@ -188,7 +189,11 @@ struct CLITests {
     @Test(arguments: commands)
     func dispatch(command: String, expected: String) throws {
         let t = Terminal()
-        try t.run(command.components(separatedBy: " "))
+        do { try t.run(command.components(separatedBy: " ")) }
+        catch let error as Failure where expected == "storageCheck" && error.code == 3 {
+            // The simulated service has no entitlement or disk metrics.
+            #expect(t.output.contains { $0.contains("Dedicated storage read access") })
+        }
         let request = try #require(t.requests.last)
         #expect(request.command.rawValue == expected)
         if command.contains("dev") { #expect(request.name == "dev") }
@@ -339,6 +344,40 @@ struct CLITests {
         }
         cli.authorize = { _, _, _ in Issue.record("Provisioned a replaced VM") }
         #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
+    }
+
+    @Test func storagePreviewAndDoctor() throws {
+        let terminal = Terminal()
+        try terminal.run(["--dry-run", "create", "dev", "--storage", "/Volumes/One"])
+        #expect(terminal.requests.isEmpty)
+        #expect(terminal.output.joined().contains("Storage access unverified"))
+        #expect(throws: Failure.self) { try terminal.run(["doctor", "--storage", "/"]) }
+        #expect(terminal.requests.isEmpty)
+        var cli = CLI()
+        var text = ""
+        cli.output = { text = $0 }
+        cli.transport = { request, _ in
+            if request.command == .storageCheck { throw Failure("Access denied to spookd") }
+            return Response()
+        }
+        do {
+            try cli.run(["doctor", "--json", "--storage", "/Volumes/One"])
+            Issue.record("Expected failed storage check")
+        } catch let e as Failure { #expect(e.code == 3) }
+        let checks = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]])
+        #expect(checks.last?["ok"] as? Bool == false)
+        #expect(checks.last?["remedy"] as? String == "Access denied to spookd")
+    }
+
+    @Test func timeoutNamesTheReservation() throws {
+        let vm = sample()
+        do {
+            try CLI().waitForSSH(vm, timeout: 0)
+            Issue.record("Expected deadline")
+        } catch let e as Failure {
+            #expect(e.localizedDescription.contains(vm.ip))
+            #expect(e.localizedDescription.contains(vm.mac))
+        }
     }
 
     @Test func sshAndReadiness() throws {

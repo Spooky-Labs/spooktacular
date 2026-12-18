@@ -46,7 +46,10 @@ extension CLI {
         }
         let image = try (o.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
         defer { try? image?.close() }
-        if dryRun { return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(o.storage.map { " on " + $0 } ?? "").") }
+        if dryRun {
+            let target = o.storage.map { " on \($0). Storage access unverified. Run spook doctor --storage \($0) to check an existing folder" } ?? ""
+            return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target).")
+        }
         if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
         try install(request, image: image)
     }
