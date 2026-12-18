@@ -4,7 +4,7 @@ The homepage, Features, Downloads, Roadmap, Changelog and License are prerendere
 
 ## Project updates
 
-Edit [ROADMAP.md](../ROADMAP.md) on `main` to update [Roadmap](https://spooktacular.io/roadmap/). Publish or edit [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases) to update [Changelog](https://spooktacular.io/changelog/). Published pre-releases are labeled. Drafts stay private.
+Edit [ROADMAP.md](../ROADMAP.md) on `main` to update [Roadmap](https://spooktacular.io/roadmap/). Publish or edit [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases) to update [Changelog](https://spooktacular.io/changelog/). Published pre-releases are labeled. Drafts stay private. When the GitHub release title is just a version, the timeline uses the first sentence of the notes as the headline. Keep that sentence short. The version number determines the release type. Topic filters match terms in the highlights before the standard installation instructions.
 
 Each page refreshes its content directly from the public GitHub API when opened. The static HTML includes the repository content available at build time for search engines, readers without JavaScript and GitHub outages. The site renders Markdown as text and elements and ignores embedded HTML. There’s no separate website copy to maintain.
 
