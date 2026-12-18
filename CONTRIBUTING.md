@@ -34,6 +34,10 @@ Follow the [Swift API Design Guidelines](https://www.swift.org/documentation/api
 
 SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
 
+Use `swift test --filter ReadinessTests` to run one suite. In Xcode, filter by the Swift Testing tags `guestSSH`, `storage` or `concurrency` to follow a behavior across suites. CLI tests start with `testCLI()` and supply the transports or guest operations they expect. Keep each case independent so it can run in parallel.
+
+The daemon tests use an anonymous XPC listener and simulated guest runtimes. The [two-volume APFS test](docs/ec2-storage.md#reproduce-the-local-storage-tests) requires separate disposable disk images and skips by default.
+
 The default Swift suite exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
 
 ```sh

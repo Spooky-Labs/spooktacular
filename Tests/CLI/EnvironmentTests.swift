@@ -77,7 +77,7 @@ struct EnvironmentTests {
         try example.bytes().write(to: base)
         let leaf = Environment(schema: 1, name: "leaf", os: .macos, from: "base.json", install: ["echo child"], check: ["echo done"])
         try JSONEncoder().encode(leaf).write(to: child)
-        var cli = CLI()
+        var cli = testCLI()
         cli.output = { _ in }
         cli.transport = { request,_ in
             #expect(request.command == .inspect)
@@ -87,16 +87,50 @@ struct EnvironmentTests {
         cli.setupScript = { file,_ in script = String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self) }
         try cli.run(["environment","build",child.path,"--output",output.path])
         let built = try Environment.decode(Data(contentsOf: output))
-        #expect(built.from == nil && built.install == ["echo install","echo child"])
-        try cli.run(["environment","apply","dev",output.path])
-        #expect(script.contains("echo child") && script.contains("echo done"))
-        #expect(throws: (any Error).self) { try cli.run(["environment","build",child.path,"--output",output.path]) }
+        #expect(built.from == nil)
+        #expect(built.install == ["echo install", "echo child"])
+        #expect(built.check == ["echo check", "echo done"])
+        try cli.run(["environment", "apply", "dev", output.path])
+        let steps = script.split(separator: "\n").filter { $0.hasPrefix("echo ") }.map(String.init)
+        #expect(steps == ["echo install", "echo child", "echo check", "echo done"])
+
+        let previous = Data("existing contents".utf8)
+        try previous.write(to: output)
+        let error = try #require(throws: CocoaError.self) {
+            try cli.run(["environment", "build", child.path, "--output", output.path])
+        }
+        #expect(error.code == .fileWriteFileExists)
+        #expect(try Data(contentsOf: output) == previous)
         try JSONEncoder().encode(leaf).write(to: base)
-        #expect(throws: Failure.self) { try Environment.load(child.path) }
-        #expect(throws: Failure.self) { try Environment.decode(JSONEncoder().encode(leaf)) }
+        let cycle = try #require(throws: Failure.self) { try Environment.load(child.path) }
+        #expect(cycle.localizedDescription.contains("distinct ancestors"))
+        let portable = try #require(throws: Failure.self) { try Environment.decode(JSONEncoder().encode(leaf)) }
+        #expect(portable.localizedDescription.contains("Portable environments"))
     }
 
-    @Test func registryBoundaries() throws {
+    @Test(.tags(.guestSSH))
+    func replacementGuestNeverReceivesSetup() async throws {
+        try await confirmation("No script delivery after replacement", expectedCount: 0) { delivered in
+            var cli = testCLI()
+            var original = sample()
+            original.instanceID = UUID()
+            var replacement = original
+            replacement.instanceID = UUID()
+            var inspections = 0
+            cli.transport = { request, _ in
+                #expect(request.command == .inspect)
+                inspections += 1
+                let machine = inspections == 1 ? original : replacement
+                return Response(machines: [Status(machine: machine, state: "running")])
+            }
+            cli.setupScript = { _, _ in delivered() }
+            let failure = try #require(throws: Failure.self) { try cli.applyEnvironment(example, to: "dev") }
+            #expect(failure.localizedDescription.contains("identity or address changed"))
+            #expect(inspections == 2)
+        }
+    }
+
+    @Test func validatesDigestBeforeAcceptingAnOtherwiseValidRecipe() throws {
         let bytes = try example.bytes()
         let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let manifest = Data("""
@@ -104,14 +138,30 @@ struct EnvironmentTests {
          "layers":[{"mediaType":"\(Registry.type)+json","digest":"sha256:\(digest)","size":\(bytes.count)}]}
         """.utf8)
         #expect(try Registry.validate(bytes, manifest: manifest).name == "base")
-        #expect(throws: Failure.self) { try Registry.validate(Data(repeating: 1, count: bytes.count), manifest: manifest) }
+        var substitute = example
+        substitute.install = ["echo altered"]
+        let changed = try substitute.bytes()
+        try #require(changed.count == bytes.count)
+        try #require(try Environment.decode(changed).install == ["echo altered"])
+        let mismatch = try #require(throws: Failure.self) { try Registry.validate(changed, manifest: manifest) }
+        #expect(mismatch.localizedDescription == "Environment digest mismatch.")
         #expect(throws: Failure.self) { try Registry.layer(Data("{}".utf8)) }
-        for invalid in ["--output=x","../x:t","host/image","host/name@sha256:incomplete","https://example.com/name:1"] {
-            #expect(throws: Failure.self) { try Registry(invalid) }
-        }
-        var cli = CLI()
-        cli.transport = { _,_ in Issue.record("Preview contacted daemon"); throw Failure("offline") }
-        cli.output = { _ in }
+    }
+
+    @Test(arguments: ["--output=x", "../x:t", "host/image", "host/name@sha256:incomplete", "https://example.com/name:1"])
+    func rejectsInvalidReference(_ invalid: String) {
+        #expect(throws: Failure.self) { try Registry(invalid) }
+    }
+
+    @Test func registryPreview() throws {
+        let pinned = "ghcr.io/spooky-labs/example@sha256:" + String(repeating: "a", count: 64)
+        #expect(try Registry("oci://" + pinned).reference == pinned)
+        #expect(throws: Failure.self) { try Registry(pinned, identity: "https://github.com/Spooky-Labs") }
+        var cli = testCLI()
+        var preview = ""
+        cli.output = { preview = $0 }
         try cli.run(["run","oci://ghcr.io/spooky-labs/github-runner:1","--name","dev","--dry-run"])
+        #expect(preview.contains("Would verify"))
+        #expect(preview.contains("create dev"))
     }
 }

@@ -42,7 +42,8 @@ struct ParserPropertyTests {
             #expect(decoded.install == recipe.install && decoded.name == name)
             recipe.check = [step + "\0"]
             let invalid = try JSONEncoder().encode(recipe)
-            #expect(throws: Failure.self) { try Environment.decode(invalid) }
+            let invalidStep = try #require(throws: Failure.self) { try Environment.decode(invalid) }
+            #expect(invalidStep.localizedDescription.contains("check[0]"))
 
             let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
             func manifest(size: Int) -> Data {
@@ -56,7 +57,8 @@ struct ParserPropertyTests {
             #expect(try Registry.validate(bytes, manifest: valid).name == name)
             var changed = bytes
             changed[inputs.next(bytes.count)] ^= 1
-            #expect(throws: Failure.self) { try Registry.validate(changed, manifest: valid) }
+            let failure = try #require(throws: Failure.self) { try Registry.validate(changed, manifest: valid) }
+            #expect(failure.localizedDescription == "Environment digest mismatch.")
             let oversized = manifest(size: 1_048_577 + inputs.next(65_536))
             #expect(throws: Failure.self) { try Registry.layer(oversized) }
 

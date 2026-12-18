@@ -3,10 +3,10 @@ import Network
 import Testing
 @testable import SpookCore
 
-@Suite("Guest readiness")
+@Suite("Guest readiness", .tags(.guestSSH), .timeLimit(.minutes(1)))
 struct ReadinessTests {
     private func fixture() -> CLI {
-        var cli = CLI()
+        var cli = testCLI()
         cli.transport = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
         cli.asyncTransport = { request, _ in
             if request.command == .sshGreeting {
@@ -100,20 +100,37 @@ struct ReadinessTests {
         } catch let error as Failure { #expect(error.code == 2) }
     }
 
-    @Test func retryOnlyTransientFailures() throws {
-        func response(_ code: Int32, _ output: String = "") -> RemoteResult {
-            RemoteResult(machine: "dev", exitCode: code, stdout: output)
-        }
-        for code: Int32 in [5, 6, 7, 28, 52, 55, 56] {
-            #expect(try GuestReadiness.retryReason(response(code)) != nil)
-        }
-        for code: Int32 in [35, 60, 77, 127, 255] {
-            #expect(throws: Failure.self) { try GuestReadiness.retryReason(response(code)) }
-        }
-        #expect(try GuestReadiness.retryReason(response(0, "503")) != nil)
-        #expect(try GuestReadiness.retryReason(response(0, "200")) == nil)
-        #expect(throws: Failure.self) { try GuestReadiness.retryReason(response(0, "403")) }
-        #expect(throws: Failure.self) { try GuestReadiness.retryReason(response(0, "unexpected")) }
+    @Test(arguments: ["200", "204", "299", "301", "399\n"])
+    func acceptsSuccessAndRedirects(_ status: String) throws {
+        let result = RemoteResult(machine: "dev", exitCode: 0, stdout: status)
+        #expect(try GuestReadiness.retryReason(result) == nil)
+    }
+
+    @Test(arguments: [408, 429, 500, 502, 503, 504])
+    func retriesTransientHTTP(_ status: Int) throws {
+        let result = RemoteResult(machine: "dev", exitCode: 0, stdout: String(status))
+        #expect(try GuestReadiness.retryReason(result) == "HTTP \(status)")
+    }
+
+    @Test(arguments: ["199", "400", "403", "404", "501", "unexpected", "2000", ""])
+    func rejectsPermanentOrMalformedHTTP(_ status: String) {
+        let result = RemoteResult(machine: "dev", exitCode: 0, stdout: status)
+        #expect(throws: Failure.self) { try GuestReadiness.retryReason(result) }
+    }
+
+    @Test(arguments: [(5, "DNS"), (6, "DNS"), (7, "TCP"), (28, "timed out"),
+                      (52, "interrupted"), (55, "interrupted"), (56, "interrupted")])
+    func retriesTransientTransport(_ code: Int, _ reason: String) throws {
+        let result = RemoteResult(machine: "dev", exitCode: Int32(code), stdout: "")
+        let retry = try #require(try GuestReadiness.retryReason(result))
+        #expect(retry.contains(reason))
+    }
+
+    @Test(arguments: [(35, "TLS"), (51, "TLS"), (60, "TLS"), (77, "TLS"), (127, "status 127"), (255, "SSH")])
+    func rejectsPermanentTransportFailure(_ code: Int, _ diagnostic: String) throws {
+        let result = RemoteResult(machine: "dev", exitCode: Int32(code), stdout: "")
+        let failure = try #require(throws: Failure.self) { try GuestReadiness.retryReason(result) }
+        #expect(failure.localizedDescription.contains(diagnostic))
     }
 
     @Test func httpsUsesOnlyTrustedSSHAndRetriesDNS() async throws {
@@ -145,8 +162,10 @@ struct ReadinessTests {
             Issue.record("Failed login went undetected")
         } catch let error as Failure { #expect(error.code == 3) }
         let checks = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
-        #expect(checks.suffix(2).first?["ok"] as? Bool == true)
-        #expect(checks.last?["ok"] as? Bool == false)
+        let greeting = try #require(checks.first { $0["name"] as? String == "Guest SSH greeting" })
+        let login = try #require(checks.first { $0["name"] as? String == "Guest batch SSH login" })
+        #expect(greeting["ok"] as? Bool == true)
+        #expect(login["ok"] as? Bool == false)
         #expect(json.contains("authentication failed"))
         #expect(!json.contains("sensitive-debug-text"))
     }
@@ -209,9 +228,18 @@ struct ReadinessTests {
             Issue.record("Missed greeting failure")
         } catch let error as Failure { #expect(error.code == 3) }
         let checks = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
-        #expect(checks.suffix(2).first?["ok"] as? Bool == false)
-        #expect(checks.last?["ok"] as? Bool == true)
+        let greeting = try #require(checks.first { $0["name"] as? String == "Guest SSH greeting" })
+        let login = try #require(checks.first { $0["name"] as? String == "Guest batch SSH login" })
+        #expect(greeting["ok"] as? Bool == false)
+        #expect(login["ok"] as? Bool == true)
         #expect(json.contains("without a valid SSH greeting"))
+    }
+
+    // Feed stderr and exit status through the same subprocess path as OpenSSH.
+    private static func failedSSH(_ machine: Machine, _ line: String, until deadline: ContinuousClock.Instant) async throws -> RemoteResult {
+        try await Remote.run(machine, executable: "/bin/sh",
+                             args: ["-c", #"printf '%s\n' "$1" >&2; exit 255"#, "fixture", line],
+                             timeout: nil, output: .probe(deadline))
     }
 
     @Test func httpsRetriesBootWithoutGreetingPrerequisite() async throws {
@@ -221,11 +249,11 @@ struct ReadinessTests {
             return Response(machines: [Status(machine: sample(), state: "running")])
         }
         var attempts = 0
-        cli.guestProbe = { machine, _, _ in
+        cli.guestProbe = { machine, _, deadline in
             attempts += 1
             if attempts == 1 {
                 let line = "ssh: connect to host \(machine.ip) port 22: Connection refused\r\n"
-                throw try #require(GuestReadiness.connectionDelay(line, machine: machine))
+                return try await Self.failedSSH(machine, line, until: deadline)
             }
             return RemoteResult(machine: machine.name, exitCode: 0, stdout: "200")
         }
@@ -233,19 +261,26 @@ struct ReadinessTests {
         #expect(attempts == 2)
     }
 
-    @Test(arguments: ["Host key verification failed", "Permission denied", "unknown error",
-                      "ssh: connect to host 192.168.64.11 port 22: Connection refused"])
-    func httpsNeverRetriesUnverifiedOrUnknownSSHFailure(_ line: String) async throws {
-        var cli = fixture()
-        var attempts = 0
-        cli.guestProbe = { machine, _, _ in
-            attempts += 1
-            #expect(GuestReadiness.connectionDelay(line, machine: machine) == nil)
-            throw GuestReadiness.sshFailure(line)
+    @Test(arguments: [
+        ("Host key verification failed.", "host key verification failed"),
+        ("REMOTE HOST IDENTIFICATION HAS CHANGED!", "host key verification failed"),
+        ("Permission denied.", "authentication failed"),
+        ("unknown error", "Batch SSH failed"),
+        ("ssh: connect to host 192.168.64.11 port 22: Connection refused", "Batch SSH failed")
+    ])
+    func httpsNeverRetriesUnverifiedOrUnknownSSHFailure(_ line: String, _ diagnostic: String) async throws {
+        try await confirmation("One SSH attempt") { attempted in
+            var cli = fixture()
+            cli.guestProbe = { machine, _, deadline in
+                attempted()
+                let stderr = line.hasPrefix("ssh:") ? line : line + "\nsensitive-debug-text"
+                return try await Self.failedSSH(machine, stderr, until: deadline)
+            }
+            let error = try await #require(throws: Failure.self) {
+                try await cli.perform(["wait", "dev", "--https", "example.org", "--timeout", "5"])
+            }
+            #expect(error.localizedDescription.contains(diagnostic))
+            #expect(!error.localizedDescription.contains("sensitive-debug-text"))
         }
-        await #expect(throws: Failure.self) {
-            try await cli.perform(["wait", "dev", "--https", "example.org", "--timeout", "5"])
-        }
-        #expect(attempts == 1)
     }
 }

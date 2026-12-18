@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-@Suite("Guest setup and SSH")
+@Suite("Guest setup and SSH", .tags(.guestSSH), .timeLimit(.minutes(1)))
 struct GuestTests {
     // A throwaway SSH executable checks OpenSSH's input, runs the actual
     // authorized_keys command in a private directory and never invokes sudo.
@@ -47,6 +47,7 @@ struct GuestTests {
         #expect(result.hasPrefix("# untouched\n\n\(machine.hostAlias) ssh-ed25519 "))
         #expect(!result.contains("PRIVATE"))
         #expect(throws: Failure.self) { try guest.rotateKeys(machine, password: "fixture-secret", hosts: hosts) }
+        #expect(try String(contentsOf: hosts, encoding: .utf8) == result)
     }
 
     @Test func unattendedProvisioning() throws {
@@ -125,9 +126,8 @@ struct GuestTests {
         #expect(throws: Failure.self) {
             try shell.addAccount(machine, user: "root", adminPassword: "x", newPassword: "y")
         }
-        for invalid in ["", "one\ntwo", String(repeating: "a", count: 1024)] {
-            #expect(throws: Failure.self) { try shell.installKeys(machine, keys: [key], password: invalid) }
-        }
+        let attributes = try fm.attributesOfItem(atPath: authorized.path)
+        #expect(attributes[.posixPermissions] as? Int == 0o600)
         for code in [0, 13] {
             let file = folder.appendingPathComponent("setup")
             try Data("exit \(code)\n".utf8).write(to: file)
@@ -136,6 +136,20 @@ struct GuestTests {
             if code == 0 { try shell.runSetup(input, on: machine) }
             else { #expect(throws: Failure.self) { try shell.runSetup(input, on: machine) } }
         }
+    }
+
+    @Test(arguments: ["empty", "newline", "oversized"])
+    func invalidPasswordFailsBeforeLaunchingSSH(_ kind: String) throws {
+        let password = switch kind {
+        case "empty": ""
+        case "newline": "one\ntwo"
+        default: String(repeating: "a", count: 1024)
+        }
+        let shell = GuestShell(executable: URL(fileURLWithPath: "/nonexistent/ssh"))
+        let failure = try #require(throws: Failure.self) {
+            try shell.installKeys(sample(), keys: ["fixture"], password: password)
+        }
+        #expect(failure.localizedDescription.contains("printable passwords"))
     }
 
     @Test(arguments: ["", "-----BEGIN OPENSSH PRIVATE KEY-----", "ssh-rsa !", "ssh-ed25519 aa\nother key"])

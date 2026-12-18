@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 @testable import SpookCore
 
-@Suite("Unpublished guest installation")
+@Suite("Unpublished guest installation", .tags(.concurrency), .timeLimit(.minutes(1)))
 @MainActor
 struct InstallJobTests {
     @Test func cancellationWaitsForCleanupAndAllowsRetry() async throws {
@@ -63,7 +63,8 @@ struct InstallJobTests {
         }
     }
 
-    @Test func lowSpaceDuringInstallStopsAndJoinsWorker() async throws {
+    @Test(.tags(.storage), arguments: [gib - 1, gib])
+    func lowSpaceDuringInstallStopsAndJoinsWorker(_ remaining: UInt64) async throws {
         let free = Mutex<UInt64>(4 * gib)
         let job = InstallJob(paths: [URL(fileURLWithPath: "/")], interval: .milliseconds(5)) { _ in
             free.withLock { $0 }
@@ -72,7 +73,7 @@ struct InstallJobTests {
         do {
             _ = try await job.run {
                 defer { unwound = true }
-                free.withLock { $0 = gib - 1 }
+                free.withLock { $0 = remaining }
                 try await Task.sleep(for: .seconds(2))
                 Issue.record("Low space did not cancel the worker")
                 return Response()
@@ -85,8 +86,8 @@ struct InstallJobTests {
         #expect(!job.cancel())
     }
 
-    @Test func completedJobCannotBeCancelled() async throws {
-        let job = InstallJob(paths: [URL(fileURLWithPath: "/")]) { _ in 4 * gib }
+    @Test(.tags(.storage)) func completedJobJustAboveSpaceLimitCannotBeCancelled() async throws {
+        let job = InstallJob(paths: [URL(fileURLWithPath: "/")]) { _ in gib + 1 }
         let response = try await job.run { Response(message: "published") }
         #expect(response.message == "published")
         #expect(!job.cancel())

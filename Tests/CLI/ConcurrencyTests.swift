@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-@Suite("Async service requests and guest sampling")
+@Suite("Async service requests and guest sampling", .tags(.concurrency), .timeLimit(.minutes(1)))
 struct ConcurrencyTests {
     @Test func earlyAndLateReplies() async throws {
         let early = AsyncReply()
@@ -78,7 +78,7 @@ struct ConcurrencyTests {
     }
 
     @Test func asyncProtocolMismatch() async {
-        var cli = CLI()
+        var cli = testCLI()
         cli.transport = { _,_ in Issue.record("Blocked on the synchronous transport"); return Response() }
         cli.asyncTransport = { request, _ in
             #expect(request.command == .ps)
@@ -110,7 +110,8 @@ struct ConcurrencyTests {
         defer { watchdog.cancel() }
         let rows = inventory
         let task = Task {
-            try await GuestReading.collect(rows, includeUsage: true) { machine in
+            defer { signal.finish() }
+            return try await GuestReading.collect(rows, includeUsage: true) { machine in
                 signal.yield(machine.name)
                 switch machine.name {
                 case "first": for await _ in first { break }
@@ -133,21 +134,26 @@ struct ConcurrencyTests {
         #expect(readings.map(\.name) == rows.map(\.machine.name))
         #expect(readings.map { $0.usage?.cpuPercent } == [1, nil, nil, nil, 9])
         #expect(readings.filter { $0.error != nil }.map(\.name) == ["second"])
-        #expect(readings[2].error?.contains("private stderr") == false)
+        let failed = try #require(readings.first { $0.name == "second" })
+        let diagnostic = try #require(failed.error)
+        #expect(!diagnostic.contains("private stderr"))
     }
 
-    @Test func cancelWithoutStartingMoreProbes() async {
+    @Test func cancelWithoutStartingMoreProbes() async throws {
         let rows = inventory
         let (starts, signal) = AsyncStream.makeStream(of: String.self)
         let task = Task {
-            try await GuestReading.collect(rows, includeUsage: true) { machine in
+            defer { signal.finish() }
+            return try await GuestReading.collect(rows, includeUsage: true) { machine in
                 signal.yield(machine.name)
                 if machine.name == "third" { Issue.record("Scheduled after cancellation") }
                 try await Task.sleep(for: .seconds(10))
                 return try Usage(line: "1 2 3 4 5")
             }
         }
-        for await _ in starts { break }
+        var iterator = starts.makeAsyncIterator()
+        let started = await iterator.next()
+        try #require(started != nil)
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
     }
@@ -160,10 +166,16 @@ struct ConcurrencyTests {
         #expect(result.exitCode == 0)
     }
 
-    @Test func noProbesForHostOnlyOrEmptySamples() async throws {
-        for rows in [inventory, []] {
-            let readings = try await GuestReading.collect(rows, includeUsage: rows.isEmpty) { _ in
-                Issue.record("Unexpected probe")
+    @Test(arguments: ["host-only", "empty", "inactive"])
+    func skipsUnnecessaryProbes(_ mode: String) async throws {
+        let rows = switch mode {
+        case "host-only": inventory
+        case "inactive": inventory.filter { $0.state != "running" }
+        default: [Status]()
+        }
+        try await confirmation("No guest probe", expectedCount: 0) { probed in
+            let readings = try await GuestReading.collect(rows, includeUsage: mode != "host-only") { _ in
+                probed()
                 throw Failure("Unexpected probe")
             }
             #expect(readings.map(\.name) == rows.map(\.machine.name))
