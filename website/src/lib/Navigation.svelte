@@ -66,11 +66,11 @@
       aria-label={page === 'docs' ? 'Spooktacular home' : undefined}
     >
       <img
-        class="ghost max-[370px]:size-6"
-        src={import.meta.env.BASE_URL + 'ghost.png'}
+        class="size-10 max-[370px]:size-8 dark:invert"
+        src={import.meta.env.BASE_URL + 'press-kit/spooktacular-mark-black.svg'}
         alt=""
-        width="32"
-        height="32"
+        width="40"
+        height="40"
       />Spooktacular
     </a>
     <div

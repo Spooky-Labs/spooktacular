@@ -415,7 +415,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📄 License
 
-[MIT License](LICENSE) © 2026 [Spooky Labs Inc.](https://spookylabs.ai/) · [Contributors](https://github.com/Spooky-Labs/spooktacular/graphs/contributors) · [Third-party notices](docs/ThirdPartyNotices.txt) · [Cite this project](CITATION.cff)
+[MIT License](LICENSE) © 2026 [Spooky Labs Inc.](https://spookylabs.ai/) · [Contributors](https://github.com/Spooky-Labs/spooktacular/graphs/contributors) · [Third-party notices](docs/ThirdPartyNotices.txt) · [Cite this project](CITATION.cff) · [Press kit](https://spooktacular.io/press/)
 
 ---
 

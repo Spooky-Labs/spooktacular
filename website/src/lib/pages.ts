@@ -21,6 +21,11 @@ export const pages = {
     title: 'Changelog — Spooktacular',
     description: 'Read Spooktacular release notes, upgrade instructions and changes to the spook CLI from GitHub Releases.',
   },
+  press: {
+    path: 'press/',
+    title: 'Press kit — Spooktacular',
+    description: 'Download Spooktacular and Spooky Labs logos, product images, brand guidelines and a short introduction for articles and talks.',
+  },
   license: {
     path: 'license/',
     title: 'MIT License — Spooktacular',

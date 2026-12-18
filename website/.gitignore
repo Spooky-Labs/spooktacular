@@ -10,3 +10,5 @@ static/*
 .ssr/
 test-results/
 playwright-report/
+
+!static/press-kit/

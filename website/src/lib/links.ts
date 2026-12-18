@@ -18,6 +18,7 @@ export const features = home + pages.features.path
 export const downloads = home + pages.downloads.path
 export const roadmap = home + pages.roadmap.path
 export const changelog = home + pages.changelog.path
+export const press = home + pages.press.path
 export const license = home + pages.license.path
 export const docs = import.meta.env.BASE_URL + 'docs/'
 export const guides = docs + 'documentation/spooktacular/'

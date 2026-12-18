@@ -8,6 +8,7 @@ export const cards = {
   downloads: ['Install\nSpooktacular', 'install'],
   roadmap: ['Roadmap', 'branch'],
   changelog: ['Changelog', 'stack'],
+  press: ['Press kit', 'host'],
   license: ['MIT License', 'host'],
   docs: ['Documentation', 'host'],
   installation: ['Installation\nguide', 'install'],
