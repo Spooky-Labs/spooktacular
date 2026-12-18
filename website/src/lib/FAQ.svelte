@@ -17,9 +17,9 @@
     ],
     [
       'Can I run this on an EC2 Mac?',
-      'Yes. SSH into an Apple Silicon Mac with macOS 27 or later. Provision an SSH key for the guest and check outbound HTTPS from inside it before installing a runner.',
-      'Connect from CI or EC2',
-      'guestaccess/',
+      'Yes. Start with the root EBS volume on an Apple Silicon EC2 Mac running macOS 27 or later. Check guest HTTPS before installing a runner and verify service access before using additional volumes.',
+      'Deploy on AWS',
+      'aws/',
     ],
     [
       'Are guests isolated from each other?',

@@ -10,7 +10,7 @@ Run macOS VMs on Apple Silicon, connect to them from a terminal, and trace a com
 
 ## Overview
 
-Use `spook` on the Mac that hosts your guests. The background service keeps each guest running after your terminal closes. The same workflow works from a shell on an EC2 Mac.
+Use `spook` on the Mac that hosts your guests. The background service keeps each guest running after your terminal closes. For a headless host, see <doc:AWS>.
 
 **For operators.** Follow <doc:Installation> to prepare your host, then run your first VM with <doc:GettingStarted> or try the <doc:FirstSession> tutorial. If a VM is running but a build cannot connect, follow <doc:GuestAccess>.
 
@@ -30,6 +30,7 @@ Use `spook` on the Mac that hosts your guests. The background service keeps each
 - <doc:Lifecycle>
 - <doc:Storage>
 - <doc:IndependentStorage>
+- <doc:AWS>
 
 ### Follow a command through the system
 

@@ -1,5 +1,8 @@
 # Test independent VM storage on EC2 Mac
 
+> [!IMPORTANT]
+> This is a validation procedure. The v0.5.0 headless EC2 Mac test stopped at the first directory access check on both extra mounts. The root EBS library worked. Read [Deploy on AWS](../Documentation/SpookCore.docc/AWS.md) before selecting a layout.
+
 Install Spooktacular v0.5.0 or later. Use the same version of the CLI and service. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
 
 ## Prepare the Mac
@@ -29,6 +32,31 @@ sudo install -d -m 700 -o "$(id -un)" /Volumes/SpookB/Spooktacular
 After each remount, check `diskutil info` again. If ownership is disabled, verify the device ID and enable ownership on that mount before continuing. A volume mounted with `noowners` is rejected even when it has the correct UUID.
 
 The service checks mount paths, APFS UUIDs, ownership and permissions. It has no AWS credentials or EBS ID lookup. It never formats or detaches AWS devices. Separate filesystems on a single EBS volume do not provide independent EBS backups.
+
+## Check service access
+
+On an idle host with a stopped, persistent library VM, substitute its name for `dev` and keep the preview flag. Use existing, empty working directories prepared above.
+
+```sh
+spook --dry-run storage move dev --storage /Volumes/SpookA
+spook --dry-run storage move dev --storage /Volumes/SpookB
+```
+
+This checks directory access from the daemon, not write access. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
+
+## Test without changing privacy settings
+
+The reported failure happened when the service opened a directory prepared by the SSH user. [Apple describes implicit access to files an app creates on removable volumes](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). That leaves several questions open. Does macOS classify this EBS disk as removable? Can the service create and enumerate its own directory, reopen it after a reboot and read a restored copy? Treat this as a test hypothesis.
+
+Use a disposable test host with no pre-existing grant for the app, the signed package, the normal service account and SIP enabled. Record the host OS build, version, mount flags, volume IDs and existing management policy. Do not reset TCC. Use independent, empty test volumes. Preserve the original failed mounts and any existing data.
+
+1. **Control.** Install a disposable guest in the default root EBS library. Verify login and a clean stop. Use this guest for the read-only move preview on a prepared mount.
+2. **Prepared directory.** Follow the preparation steps above on a blank test volume. Check the preview and record the first failed operation. If permitted, attempt a disposable create. Record daemon logs separately from SSH access.
+3. **Service-created directory.** On another verified blank APFS mount with ownership enabled, omit only the directory creation step. The service account must already be allowed to create a directory at the mount root. If it lacks ordinary write permission, record that separately and stop this case. Keep normal ownership checks. Do not broaden permissions. For a new mount named `SpookTest` and an unused VM name, run `spook create qa-new --storage /Volumes/SpookTest`. In v0.5.0 the service tries to create a missing `Spooktacular` folder and then checks its contents. A preview alone skips a missing directory.
+4. **Persistence.** If creation succeeds, boot the VM, verify a file hash, stop cleanly, then repeat after remount and a planned host restart. Run the recovery test below on a separate restored volume. A successful first write is insufficient for recovery.
+5. **Shared library.** On a separate fresh host or empty test library, check the `storage.path` preview in the [AWS guide](../Documentation/SpookCore.docc/AWS.md). If approved for a disposable test, select the library and verify image pull, guest creation and restart. Never empty an existing library for this test.
+
+Record success, failure or untested for each operation. If macOS denies access, stop that case and retain the root EBS baseline. Any test with a privacy grant belongs in a separate run and cannot demonstrate zero-grant operation.
 
 ## Run both guests
 

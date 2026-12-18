@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Cloud,
   Download,
   Braces,
   Terminal,
@@ -40,9 +41,15 @@ export const links = [
     icon: Terminal,
   },
   {
+    title: 'Deploy on AWS',
+    url: guides + 'aws/',
+    note: 'EC2 Mac, EBS and storage permissions',
+    icon: Cloud,
+  },
+  {
     title: 'SSH and CI',
     url: guides + 'guestaccess/',
-    note: 'Guest access from an EC2 Mac',
+    note: 'Guest login and automation',
     icon: KeyRound,
   },
   {

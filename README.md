@@ -18,7 +18,7 @@ Spooktacular runs on a local Mac or a dedicated EC2 Mac. Each host supports **tw
 | Run a command and keep your shell | [Start a VM](#quick-start) and use `spook exec` |
 | Reproduce a build on a clean machine | [Clone a template](#workflows) and discard the guest on shutdown |
 | Install a runner or an agent | [Apply a recipe](#environments) for GitHub Actions, GitLab or OpenClaw |
-| Move one guest without interrupting the other | [Give each VM its own APFS volume](#storage) |
+| Deploy on an EC2 Mac | [Compare EBS layouts and check service access](https://spooktacular.io/docs/documentation/spooktacular/aws/) |
 | Review the trust boundaries | [Trace a command](#architecture) and [verify a release](SECURITY.md#verify-a-download) |
 
 <a id="install"></a>
@@ -324,13 +324,18 @@ spook ssh worker
 
 ## 💾 Independent storage on EC2 Mac
 
-Keep `dev` running while you restore `build`. On an EC2 Mac, attach two EBS volumes to the **host**. [Prepare both as APFS volumes](docs/ec2-storage.md) and check the mount points before creating either guest.
+Start with the root EBS volume. See [Deploy on AWS](https://spooktacular.io/docs/documentation/spooktacular/aws/) for capacity planning, shared library storage and macOS privacy checks.
+
+> [!IMPORTANT]
+> On a headless EC2 Mac running v0.5.0, `spookd` could not open two additional APFS volumes even though the SSH user could. Independent EBS recovery still needs verification. Keep SIP enabled.
+
+To test independent backups, attach two additional EBS volumes to the **host**. [Prepare both as APFS volumes](docs/ec2-storage.md) and check the mount points before creating either guest.
 
 <p align="center">
   <img src="docs/assets/guest-storage.svg" width="440" alt="Two macOS guests with separate boot disks. SpookA stays online while the operator replaces SpookB." />
 </p>
 
-For two new VMs with unused names, run these commands on the host with v0.5.0 or later.
+After checking the mounts and permissions, test with two disposable names on v0.5.0 or later. Stop at the first error.
 
 ```sh
 spook create dev --storage /Volumes/SpookA

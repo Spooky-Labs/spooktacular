@@ -11,6 +11,7 @@ export const cards = {
   installation: ['Installation\nguide', 'install'],
   gettingstarted: ['Start your first\nvirtual Mac', 'first'],
   commands: ['Command\nreference', 'network'],
+  aws: ['Deploy on\nAWS EC2 Mac', 'host'],
   architecture: ['How a VM\nstarts', 'host'],
   environments: ['Build a guest\nenvironment', 'branch'],
   guestaccess: ['SSH access\nfor CI', 'network'],

@@ -4,6 +4,8 @@ Restore a build VM without stopping the development VM beside it.
 
 ## Overview
 
+> Important: On EC2 Mac, start with <doc:AWS>. In a v0.5.0 headless test, macOS denied the service access to the additional mounts. These steps describe the intended workflow once the service has access. Recovery on EBS still needs validation.
+
 On an EC2 Mac, attach two EBS volumes to the host. Format each new, empty volume as APFS. Spooktacular stores the guest’s boot image and its Mac identity together on that filesystem. The operator controls EBS attachment, encryption and retention.
 
 ### Check the mount points
