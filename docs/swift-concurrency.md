@@ -2,13 +2,13 @@
 
 In v0.4.5, asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. The daemon, wire format and OpenSSH trust policy are unchanged. Authenticated readiness and parallel batch execution remain proposals.
 
-## What users should notice
+## Shipped behavior and proposed commands
 
 | Priority | Operation | Expected behavior |
 | --- | --- | --- |
 | 1 | `spook stats --guest --watch` | Sample independent guests concurrently. Keep inventory order and identify an unavailable guest without losing the other readings. |
-| 2 | `spook wait dev --authenticated` | Wait for a verified, noninteractive SSH command to succeed. Plain `wait` continues to check the greeting only. |
-| 3 | `spook exec --all --jobs 2 --json -- sw_vers` | Opt into bounded parallel execution. Existing scripts retain sequential execution and their exit-code contract. |
+| 2 | Proposed `spook wait dev --authenticated` | Wait for a verified, noninteractive SSH command to succeed. Plain `wait` continues to check the greeting only. |
+| 3 | Proposed `spook exec --all --jobs 2 --json -- sw_vers` | Opt into bounded parallel execution. Existing scripts retain sequential execution and their exit-code contract. |
 | 4 | `spook top`, `ps --watch`, `events` | Keep navigation and cancellation responsive during slow SSH or XPC operations. |
 | Later | Multiple machine setups and fleet inventory | Allow independent machines to progress together. Keep each machine’s provisioning steps ordered. |
 

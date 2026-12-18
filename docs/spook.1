@@ -87,7 +87,7 @@ Provide first-boot credentials through
 .Fl -password-stdin .
 .It Fl -dry-run
 Preview changes for create, restart, stop, rm, cp, image, template,
-snapshot, system and config operations.
+snapshot, system, config, environment, volume and storage operations.
 A preview can check files or query the service.
 It does not guarantee a successful install or reserve resources.
 .It Fl -generate-completion-script Ar shell
@@ -483,8 +483,11 @@ Only pass trusted scripts to the shell.
 Use
 .Fl -all
 to run sequentially on every running VM.
-Batch operations, timed commands and file transfers require a trusted host
-key and noninteractive SSH authentication.
+Batch operations, timed commands, file transfers and commands using
+.Fl -no-input
+or
+.Fl -json
+require a trusted host key and noninteractive SSH authentication.
 The timeout applies per guest and cannot guarantee remote termination.
 JSON captures up to 4 MiB of standard output per VM.
 .It Cm provision Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
@@ -662,12 +665,13 @@ spook exec --all --timeout 30 -- uname -s
 spook cp ./build.sh builder:/tmp/build.sh
 .Ed
 .Pp
-Create a Mac, wait for SSH, check the guest OS and request a native shutdown.
+Create a Mac on a trusted network with an existing SSH key pair.
+Enter the new guest password on first boot, check the guest OS and request a native shutdown.
 .Bd -literal -offset indent
-spook create dev
+spook create dev --ssh-key ~/.ssh/id_ed25519.pub
 spook run dev --wait
 spook ps
-spook exec dev -- sw_vers
+spook exec dev --no-input -- sw_vers
 spook stop dev
 .Ed
 .Pp
@@ -679,9 +683,10 @@ security find-generic-password -s spook-build -w |
     spook run build --password-stdin --setup bootstrap.sh
 .Ed
 .Pp
-Capture a stopped VM, create a disposable child and inspect all machines.
+Capture a new Mac before its first boot so each disposable child can establish its own SSH host keys.
 .Bd -literal -offset indent
-spook template create base --from dev
+spook create seed
+spook template create base --from seed
 spook create job --from base --ephemeral
 spook run job --wait
 spook ps -a --json
@@ -712,6 +717,9 @@ and retry
 After a first-boot key setup failure, retry
 .Cm spook provision Ar name
 with the existing password.
+If the public key was supplied only at first boot, include
+.Fl -ssh-key Ar file
+again.
 Investigate a changed host key before trusting a replacement.
 .Sh SEE ALSO
 .Xr launchctl 1 ,

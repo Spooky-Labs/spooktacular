@@ -1,6 +1,6 @@
 # Guest environments
 
-Spooktacular runs installation steps and checks inside a new or running guest. Each VM has independent accounts, disks and credentials. This catalog contains software recipes. Supply your own operating system and connect the installed application to your account after setup.
+Spooktacular runs installation steps and checks inside a new or running guest. Fresh guests set up their own accounts. A clone of a provisioned VM inherits the accounts, credentials and SSH host keys on its source disk. See [guest identity and key rotation](../Documentation/SpookCore.docc/GuestAccess.md#give-each-build-guest-its-own-identity). This catalog contains software recipes. Supply your own operating system and connect the installed application to your account after setup.
 
 | Recipe | Guest | Installed software | Next step |
 | --- | --- | --- | --- |
@@ -84,12 +84,14 @@ Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted 
 
 ## Keep data separate
 
+Start with a stopped, persistent VM named `dev` and an unused volume name. Check `spook ps -a` first.
+
 ```sh
 spook volume create workspace --size 16G
 spook run dev --volume workspace --share "$HOME/Installers"
 spook volume list
 ```
 
-Use an existing dedicated directory containing only files the guest can read. Service and operator must match. macOS mounts the read-only VirtioFS share automatically. Linux uses the tag `spook`. Format the blank data disk in the guest after identifying it by size. Supply attachment flags again on each boot. A data disk can have one active holder. It survives VM deletion and snapshot restore. Back it up separately. Delete only with `spook volume rm workspace --yes` after detaching.
+Use an existing dedicated directory containing only files the guest can read. Service and operator must match. macOS mounts the read-only VirtioFS share automatically. Linux uses the tag `spook`. Compare the guest inventory before and after attachment. Format only the verified new, blank disk. Size alone cannot identify it. Supply attachment flags again on each boot. A data disk can have one active holder. It survives VM deletion and snapshot restore. Back it up separately. Delete only with `spook volume rm workspace --yes` after detaching.
 
 For a stopped VM, `spook disk inspect dev --json` reports capacity, host allocation, and ASIF layer identities. Templates branch from a read-only parent with an independent writable overlay. Existing RAW images remain supported and have no base UUID. APFS can share allocated blocks between clones.

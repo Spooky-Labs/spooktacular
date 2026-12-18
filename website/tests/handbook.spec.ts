@@ -27,6 +27,8 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
     }
     expect(await p.evaluate(() => document.documentElement.scrollWidth), url).toBe(320)
   }
+  await expect(p.locator('article .workflow')).toHaveCount(1)
+  await expect(p.locator('article .sequence')).toHaveCount(1)
   const question = p
     .locator('article details')
     .filter({ hasText: 'The guest sent an SSH identification line.' })
@@ -79,6 +81,49 @@ test('search goes directly to a command and loads no DocC runtime', async ({ pag
   await expect(page).toHaveURL(/commands\/#spook-storage-move/i)
   await expect(page.locator('h2:target')).toHaveText('spook storage move')
   expect(requests.filter((s) => /\/docs\/(data|js|css)\//.test(s))).toEqual([])
+})
+
+test('static articles preserve DocC prose, declarations and runnable examples', () => {
+  const source = '../build/WebsiteDocumentation/site/data/'
+  const files = globSync('**/*.json', { cwd: source })
+  expect(files.length).toBeGreaterThan(700)
+  const errors: string[] = []
+  for (const file of files) {
+    const node = JSON.parse(readFileSync(source + file, 'utf8'))
+    const path = 'build/docs/' + file.slice(0, -5) + '/index.html'
+    const article = readFileSync(path, 'utf8').match(/<article\b[^>]*>([\s\S]*?)<\/article>/)?.[1]
+    if (!article) throw Error('Missing article in ' + path)
+    const prose = article
+      .replace(/<[^>]*>/g, '')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&amp;', '&')
+    function check(value: string) {
+      if (!prose.includes(value)) errors.push(file + ' missing ' + value.slice(0, 100))
+    }
+    // Walk only authored content. The references dictionary also includes other pages.
+    function visit(value: unknown) {
+      if (Array.isArray(value)) return value.forEach(visit)
+      if (!value || typeof value !== 'object') return
+      const item = value as Record<string, unknown>
+      if (item.type === 'text') check(String(item.text))
+      if (item.type === 'codeVoice') check(String(item.code))
+      if (item.type === 'heading' && item.text !== 'Overview') check(String(item.text))
+      if (item.type === 'step' && typeof item.code === 'string')
+        check(node.references[item.code].content.join('\n'))
+      if (item.type === 'codeListing' && Array.isArray(item.code)) check(item.code.join('\n'))
+      if (Array.isArray(item.tokens)) check(item.tokens.map((t) => t.text).join(''))
+      if (Array.isArray(item.parameters)) for (const p of item.parameters) check(p.name)
+      Object.values(item).forEach(visit)
+    }
+    visit([node.abstract, node.primaryContentSections, node.sections])
+    if (file === 'documentation/spooktacular/commands.json') {
+      const reference = readFileSync('../docs/commands.md', 'utf8')
+      for (const [, help] of reference.matchAll(/^```text\n([\s\S]*?)\n```/gm)) check(help)
+    }
+  }
+  expect(errors).toEqual([])
 })
 
 test('static handbook pages have working internal links and section targets', () => {

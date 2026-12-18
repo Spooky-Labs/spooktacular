@@ -569,7 +569,7 @@ extension Spook {
             commandName: "list", abstract: "Print saved settings and defaults.")
     }
 
-    /// Set defaults.cpus, defaults.memory, defaults.disk, defaults.timeout, profiles.NAME.KEY or storage.path.
+    /// Sets a CPU, memory, disk or user default or profile value, the default timeout, or the library path.
     struct SetOption: ParsableCommand {
         /// Parser settings and help for the `set` command.
         static let configuration = CommandConfiguration(
@@ -653,7 +653,7 @@ extension Spook {
         @Argument(help: "Stopped VM name.") var name: String
     }
 
-    /// Build, inspect and apply signed guest setup recipes.
+    /// Builds and applies local recipes, or publishes and verifies signed registry recipes.
     struct Environment: ParsableCommand {
         /// Parser configuration.
         static let configuration = CommandConfiguration(commandName: "environment", abstract: "Build, inspect and apply signed guest setup recipes.", subcommands: [EnvBuild.self, EnvInspect.self, EnvApply.self, EnvPush.self, EnvPull.self, EnvRun.self])

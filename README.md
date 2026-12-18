@@ -156,7 +156,7 @@ On a trusted host-to-guest network, use an existing SSH public key whose private
 spook environment run github-runner.json --name build --ssh-key ~/.ssh/id_ed25519.pub
 ```
 
-This creates and boots `build`, prompts for the initial guest password, installs the runner and runs the recipe checks. Connect with `spook ssh build`, then [register the runner](Environments/README.md) from `~/actions-runner`. Install any build tools your jobs need, such as Xcode.
+This creates and boots `build`, prompts for the initial guest password, installs the runner and runs the recipe checks. Connect with `spook ssh build`, then [register and start the runner](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) from `~/actions-runner`. Install any build tools your jobs need, such as Xcode.
 
 <details>
 <summary>Reuse a recipe, customize one or publish it to a registry</summary>

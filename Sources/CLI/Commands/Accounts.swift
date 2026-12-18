@@ -11,7 +11,7 @@ extension CLI {
         try result("Created standard account \(user) on \(status.machine.name).")
     }
 
-    /// Installs public keys using the existing guest password.
+    /// Installs login keys using the guest password or rotates the server keys of a prepared clone.
     ///
     /// Explicit key files apply to this invocation. With no files, the CLI retries the keys saved at creation. The CLI checks the machine identity again after reading the password.
     ///

@@ -23,6 +23,14 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``controlMachine(_:_:force:viaSSH:sudoStdin:)``
 - ``shutdown(_:force:viaSSH:sudoStdin:timeout:)``
 - ``manageStorage(_:)``
+- ``validateMountPath(_:)``
+
+### Install and publish environments
+
+- ``launchEnvironment(_:)``
+- ``applyEnvironment(_:to:pinned:)``
+- ``publishEnvironment(_:)``
+- ``downloadEnvironment(_:)``
 
 ### Access the guest
 
@@ -38,6 +46,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``hostInfo()``
 - ``doctor()``
 - ``listMachines(network:all:)``
+- ``renderMachines(_:network:all:)``
 - ``configList()``
 - ``configChange(_:value:)``
 

@@ -29,10 +29,10 @@ A `stop submitted` event records the request. A `runtime stopped` event records 
 
 With an existing trusted SSH host key and working key-based login, pipe the guest administrator password from your secret provider. The password goes to sudo over SSH. The native shutdown path remains independent of SSH.
 
-    security find-generic-password -s spook-ci -w | spook stop dev --ssh --password-stdin
+    security find-generic-password -s spook-ci -w | spook stop dev --ssh --password-stdin --no-input
 
-For a running persistent guest use restart with the same flags and --wait to reboot. A failed authentication never triggers a power cut.
+For a running persistent guest, use `restart` with the same flags and `--wait` to reboot. `--timeout` sets the SSH readiness deadline after boot. It does not extend the shutdown wait. To keep a data disk or host share attached, stop the guest and use `spook run` again with `--volume` or `--share`. A failed authentication never triggers a power cut.
 
 > Warning: `spook stop dev --force` immediately cuts virtual power. Unsaved changes can be lost. A timeout never selects this option automatically.
 
-If the VM is ephemeral, stopping it removes the machine and its snapshots. Copy out any files you need before stopping it.
+A normal stop or forced power-off removes an ephemeral VM and its local snapshots. Copy out any files you need first. `restart` refuses an active ephemeral VM. After a runtime error, check `spook ps -a` before assuming cleanup completed.

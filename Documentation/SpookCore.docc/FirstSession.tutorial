@@ -1,6 +1,6 @@
 @Tutorial(time: 5) {
     @Intro(title: "Check a virtual Mac before a build") {
-        Use the CLI to separate a host problem from a guest login problem. Start on a Mac with Spooktacular installed. For the final section, use a running guest you own with an authorized SSH key.
+        Use the CLI to separate a host problem from a guest login problem. Start on a Mac with Spooktacular installed. For the final section, use a running guest you own with an authorized SSH key and a verified host key. See <doc:GuestAccess> to prepare one.
 
         @Image(source: "terminal.svg", alt: "Example terminal showing two running macOS guests.")
     }
@@ -47,7 +47,7 @@
             What does a successful `spook wait dev` confirm?
 
             @Choice(isCorrect: false) {
-                The guest has accepted my private key.
+                The guest has authenticated my login using my SSH key.
                 @Justification {
                     The readiness probe never attempts authentication. Use a guest command to check login.
                 }

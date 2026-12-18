@@ -100,6 +100,6 @@ spook environment apply qa-runner gitlab-runner.json
 guest_secret | spook stop qa-runner --ssh --password-stdin
 ```
 
-Both installations should report successful checks. On a separate disposable guest with blocked outbound HTTPS and working SSH, confirm that applying a runner recipe fails before creating the runner directory and names the endpoint and `spook doctor`. Leave host routes and firewall rules alone. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
+Both installations should report successful checks. On a separate disposable guest with blocked outbound HTTPS and working SSH, confirm that applying a runner recipe fails before creating the runner directory and names the endpoint and suggests checking the URL, DNS, TLS, outbound TCP 443 and proxy rules for HTTPS HEAD requests. Leave host routes and firewall rules alone. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
 
 When finished, remove only the disposable resources you created. The persistent guest `qa-mac` and the templates `qa-clean` and `qa-prepared` remain until explicitly removed.

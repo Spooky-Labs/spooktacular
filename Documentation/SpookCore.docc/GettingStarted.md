@@ -22,11 +22,11 @@ If `doctor` reports a failed check, address its suggested remedy first. An empty
 ### Create and boot
 
 ```shell
-spook create dev --cpus 4 --memory 8G
+spook create dev --cpus 4 --memory 8G --user developer
 spook run dev --wait
 ```
 
-Creation can download a large Apple restore image and install macOS. Keep space available for the IPSW, disk, and future writes. At first boot, enter a password for the guest's `developer` account. Save it in your secret manager.
+Creation can download a large Apple restore image and install macOS. Keep space available for the IPSW, disk, and future writes. At first boot, enter a password for the guest's `developer` account. Save it in your secret manager. `--wait` checks for an SSH greeting. You still need to authenticate.
 
 The service owns the VM. Closing the terminal leaves it running. From a second shell on the host, check its state.
 
@@ -42,7 +42,7 @@ The actual subnet depends on routes and existing reservations. A reserved addres
 
 ### Connect and finish
 
-Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Inside the VM, run `sw_vers`, then `exit`. For unattended login on a trusted network, add --ssh-key with a public key file during creation or on the first run. See <doc:GuestAccess> for the complete workflow.
+Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Enter the guest password if prompted. Inside the VM, run `sw_vers`, then `exit`. For unattended login on a trusted network, add --ssh-key with a public key file during creation or on the first run. See <doc:GuestAccess> for the complete workflow.
 
 Back on the host, use `spook stop dev`, then `spook ps -a`. If macOS is waiting for confirmation, read <doc:Lifecycle> before taking further action.
 
