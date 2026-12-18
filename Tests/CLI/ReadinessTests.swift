@@ -8,10 +8,36 @@ struct ReadinessTests {
     private func fixture() -> CLI {
         var cli = CLI()
         cli.transport = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
-        cli.readinessLookup = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
-        cli.asyncGreeting = { _, _ in true }
+        cli.asyncTransport = { _, _ in Response(machines: [Status(machine: sample(), state: "running")]) }
+        cli.asyncGreeting = { _, _ in }
         cli.output = { _ in }
         return cli
+    }
+
+    @Test func readinessKeepsDeadlineAndRejectsIncompatibleReplies() async throws {
+        var cli = fixture()
+        let deadline = ContinuousClock.now + .seconds(5)
+        cli.asyncTransport = { request, budget in
+            #expect(request.command == .inspect)
+            #expect(request.name == "dev")
+            #expect(budget == deadline)
+            return Response(machines: [Status(machine: sample(), state: "running")], protocolVersion: 999)
+        }
+        cli.asyncGreeting = { _, _ in throw CancellationError() }
+        await #expect(throws: Failure.self) { try await cli.sshTarget("dev", deadline: deadline) }
+    }
+
+    @Test func cancelledInventoryReplyNeverStartsGreeting() async throws {
+        let job = Task {
+            var cli = fixture()
+            cli.asyncTransport = { _, _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                return Response(machines: [Status(machine: sample(), state: "running")])
+            }
+            cli.asyncGreeting = { _, _ in throw Failure("Unexpected greeting") }
+            return try await cli.sshTarget("dev", deadline: .now + .seconds(5))
+        }
+        await #expect(throws: CancellationError.self) { try await job.value }
     }
 
     @Test func privacyRequiresExplicitDenial() throws {
@@ -94,7 +120,7 @@ struct ReadinessTests {
     @Test func replacedGuestNeverReceivesProbe() async throws {
         var cli = fixture()
         var counter = 0
-        cli.readinessLookup = { _, _ in
+        cli.asyncTransport = { _, _ in
             var machine = sample()
             counter += 1
             if counter > 1 { machine.instanceID = UUID() }
@@ -113,7 +139,7 @@ struct ReadinessTests {
     @Test func cancelledProbeDoesNotWaitForDeadline() async throws {
         let probe = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await probeSSHAsync("127.0.0.1", until: .now + .seconds(30))
+            try await probeSSHAsync("127.0.0.1", until: .now + .seconds(30))
         }
         await #expect(throws: CancellationError.self) { try await probe.value }
     }

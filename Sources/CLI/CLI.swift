@@ -10,7 +10,7 @@ struct CLI {
     /// The injectable XPC exchange used for requests and optional image handles.
     var transport: (Request, FileHandle?) throws -> Response = { try sendRequest($0, image: $1) }
     /// Nonblocking service transport for commands that run in a cancellable task.
-    var asyncTransport: (Request) async throws -> Response = sendAsyncRequest
+    var asyncTransport: (Request, ContinuousClock.Instant) async throws -> Response = sendAsyncRequest
     /// The destination for normal command output.
     var output: (String) -> Void = { Swift.print($0) }
     /// A credential reader that accepts terminal or piped input.
@@ -28,12 +28,10 @@ struct CLI {
     /// The operation that streams a local setup script into a guest.
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
     /// A bounded probe for an SSH identification line.
-    var sshReady: (String, DispatchTime) throws -> Bool = probeSSH
+    var sshReady: (String, DispatchTime) throws -> Void = probeSSH
 
     /// Asynchronous greeting check used by diagnostics.
-    var asyncGreeting: (String, ContinuousClock.Instant) async throws -> Bool = probeSSHAsync
-    /// Inventory lookup constrained by the same deadline as the guest checks.
-    var readinessLookup: (Request, ContinuousClock.Instant) async throws -> Response = readinessRequest
+    var asyncGreeting: (String, ContinuousClock.Instant) async throws -> Void = probeSSHAsync
     /// An authenticated read-only SSH operation for guest diagnostics and readiness.
     var guestProbe: (Machine, String, ContinuousClock.Instant) async throws -> RemoteResult = { machine, command, deadline in
         try await Remote.ssh(machine, command: command, timeout: nil, output: .probe(deadline))
@@ -48,10 +46,11 @@ struct CLI {
     }
 
     /// Suspends until a validated reply arrives or the local request is cancelled.
-    func sendAsync(_ request: Request) async throws -> Response {
+    func sendAsync(_ request: Request, deadline: ContinuousClock.Instant? = nil) async throws -> Response {
         try Task.checkCancellation()
-        if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
-        let response = try await asyncTransport(request)
+        // Keep repeated lookups inside a readiness budget out of the command trace.
+        if verbose, deadline == nil { diagnostics?("spook → spookd  \(request.command.rawValue)") }
+        let response = try await asyncTransport(request, deadline ?? .now + .seconds(60))
         try Task.checkCancellation()
         return try checked(response)
     }
@@ -68,16 +67,9 @@ struct CLI {
         try machineStatus(send(Request(command: .inspect, name: name)))
     }
 
-    /// Looks up a guest without blocking the cooperative executor.
-    func inspectAsync(_ name: String) async throws -> Status {
-        try machineStatus(await sendAsync(Request(command: .inspect, name: name)))
-    }
-
-    /// Check the daemon protocol before using an address for an SSH probe.
-    func readinessStatus(_ name: String, deadline: ContinuousClock.Instant) async throws -> Status {
-        try Task.checkCancellation()
-        let response = try await readinessLookup(Request(command: .inspect, name: name), deadline)
-        return try machineStatus(checked(response))
+    /// Look up a guest within the caller's remaining budget, or use the normal service timeout.
+    func inspectAsync(_ name: String, deadline: ContinuousClock.Instant? = nil) async throws -> Status {
+        try machineStatus(await sendAsync(Request(command: .inspect, name: name), deadline: deadline))
     }
 
     private func machineStatus(_ response: Response) throws -> Status {
@@ -121,11 +113,11 @@ struct CLI {
         case let a as Spook.EnvPull: try downloadEnvironment(a)
         case is Spook.Info: try hostInfo()
         case let a as Spook.Doctor:
+            let checks = try hostChecks(storage: a.storage)
             if let name = a.guest {
-                let checks = try hostChecks(storage: a.storage)
                 pending = { try await cli.diagnoseGuest(name, hostChecks: checks) }
             } else {
-                try doctor(storage: a.storage)
+                try reportChecks(checks)
             }
         case is Spook.StatusCommand:
             let report = try send(Request(command: .info))

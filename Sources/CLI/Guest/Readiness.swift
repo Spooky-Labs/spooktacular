@@ -46,23 +46,29 @@ enum GuestReadiness {
 }
 
 extension CLI {
+    /// Revalidate the guest without extending the original readiness deadline.
+    private func checkSSHGuest(_ machine: Machine, deadline: ContinuousClock.Instant) async throws {
+        try checkSSHGuest(machine, current: await inspectAsync(machine.name, deadline: deadline))
+    }
+
     /// Resolve the guest, require its greeting and retain its identity for batch SSH.
     func sshTarget(_ name: String, deadline: ContinuousClock.Instant) async throws -> Machine {
-        let initial = try await readinessStatus(name, deadline: deadline)
+        let initial = try await inspectAsync(name, deadline: deadline)
         let machine = initial.machine
         try checkSSHGuest(machine, current: initial)
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         var last = SSHProbeIssue.connection
         while ContinuousClock.now < deadline {
             do {
-                if try await asyncGreeting(machine.ip, min(deadline, .now + .seconds(10))) { return machine }
+                try await asyncGreeting(machine.ip, min(deadline, .now + .seconds(10)))
+                return machine
             } catch let issue as SSHProbeIssue {
                 if issue == .denied { throw Failure("\(machine.ip) — \(issue.explanation)") }
                 last = issue
             }
             try await Task.sleep(until: min(deadline, .now + .seconds(2)), clock: .continuous)
             if ContinuousClock.now < deadline {
-                try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
+                try await checkSSHGuest(machine, deadline: deadline)
             }
         }
         throw Failure("No SSH greeting at reserved address \(machine.ip). \(last.explanation) Check Remote Login and the DHCP lease for \(machine.mac).", code: 124)
@@ -77,10 +83,10 @@ extension CLI {
             checks.append(Check(name: stage, ok: true, remedy: ""))
             stage = "Guest batch SSH login"
             let deadline = ContinuousClock.now + .seconds(15)
-            try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
+            try await checkSSHGuest(machine, deadline: deadline)
             let result = try await guestProbe(machine, "true", deadline)
             guard result.exitCode == 0 else { throw GuestReadiness.sshFailure("") }
-            try checkSSHGuest(machine, current: await readinessStatus(name, deadline: deadline))
+            try await checkSSHGuest(machine, deadline: deadline)
             checks.append(Check(name: stage, ok: true, remedy: ""))
         } catch {
             try Task.checkCancellation()
@@ -95,7 +101,7 @@ extension CLI {
         var last = "no time left after SSH readiness"
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
-            try checkSSHGuest(machine, current: await readinessStatus(machine.name, deadline: deadline))
+            try await checkSSHGuest(machine, deadline: deadline)
             guard ContinuousClock.now < deadline else { break }
             let seconds = max(1, min(15, Int(ContinuousClock.now.duration(to: deadline).components.seconds)))
             let command = Remote.shell(["curl", "-q", "--head", "--silent", "--output", "/dev/null",
@@ -113,7 +119,7 @@ extension CLI {
                 try await Task.sleep(until: min(deadline, .now.advanced(by: .seconds(delay))), clock: .continuous)
                 delay = min(8, delay * 2)
             } else {
-                try checkSSHGuest(machine, current: await readinessStatus(machine.name, deadline: deadline))
+                try await checkSSHGuest(machine, deadline: deadline)
                 try result("Guest HTTPS responded at \(host) over verified SSH.")
                 return
             }

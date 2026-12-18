@@ -93,7 +93,7 @@ struct WorkflowTests {
         let event = VMEvent(machine:"dev", action:"run", outcome:"completed")
         let response = Response(machines: [Status(machine: sample(), state: "running")], events: [event])
         cli.transport = { _,_ in response }
-        cli.asyncTransport = { _ in response }
+        cli.asyncTransport = { _, _ in response }
         for words in ["logs dev --since 1h", "events --once", "stats", "top", "ps", "info"] {
             try await cli.perform(["--json"] + words.components(separatedBy:" "))
         }
@@ -112,6 +112,15 @@ struct WorkflowTests {
         #expect(!ProgressRenderer.describe(nil, elapsed: 5).contains("%"))
         #expect(try Usage(line: "19.6 2048 8192 128 321").receivedBytes == 128)
         #expect(throws: Failure.self) { try Usage(line: "broken") }
+    }
+
+    @Test func cancelledRefreshSkipsFirstSample() async {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            for await _ in CLI().ticks(every: 120) { return false }
+            return true
+        }
+        #expect(await task.value)
     }
 
     @Test func cancelsRefresh() async throws {
@@ -188,7 +197,7 @@ struct WorkflowTests {
         var output = [String]()
         var requests = [Request]()
         cli.output = { output.append($0) }
-        cli.asyncTransport = { request in
+        cli.asyncTransport = { request, _ in
             requests.append(request)
             guard request.command == .inspect else { return Response() }
             return Response(machines: [Status(machine: sample(request.name), state: "running")])
@@ -216,7 +225,7 @@ struct WorkflowTests {
         let next = VMEvent(machine: "dev", action: "runtime", outcome: "stopped")
         var calls = 0
         cli.output = { output.append($0) }
-        cli.asyncTransport = { request in
+        cli.asyncTransport = { request, _ in
             #expect(request.command == .events)
             calls += 1
             switch calls {

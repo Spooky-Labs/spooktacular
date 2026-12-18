@@ -134,18 +134,13 @@ final class AsyncReply: Sendable {
 }
 
 /// Suspends an asynchronous command while the signed daemon processes its request.
-func sendAsyncRequest(_ request: Request) async throws -> Response {
-    try await exchangeAsync(request, over: serviceConnection())
-}
-
-/// Bound an inventory lookup to the remaining guest readiness budget.
-func readinessRequest(_ request: Request, deadline: ContinuousClock.Instant) async throws -> Response {
+func sendAsyncRequest(_ request: Request, deadline: ContinuousClock.Instant) async throws -> Response {
     try await exchangeAsync(request, over: serviceConnection(), deadline: deadline)
 }
 
 /// Owns one activated connection. A local timeout cannot establish whether a daemon mutation ran.
 func exchangeAsync(_ request: Request, image: FileHandle? = nil, over connection: NSXPCConnection,
-                   deadline: ContinuousClock.Instant = .now + .seconds(60)) async throws -> Response {
+                   deadline: ContinuousClock.Instant) async throws -> Response {
     let data = try JSONEncoder().encode(request)
     let reply = AsyncReply()
     activate(connection, finish: reply.finish)

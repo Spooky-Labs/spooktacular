@@ -10,11 +10,11 @@ import Synchronization
 ///   - status: A current observation of a running VM.
 ///   - command: Literal remote arguments, or an empty array for a shell.
 ///   - shutdown: Whether to retain the CLI and request a terminal for guest shutdown.
-func ssh(_ status: Status, command: [String], shutdown: Bool = false) throws {
+func ssh(_ status: Status, command: [String], shutdown: Bool) throws {
     guard status.state == "running" else { throw Failure("Start the machine first.") }
     let machine = status.machine
     // OpenSSH joins the remote arguments with spaces before invoking the shell.
-    let remote = command.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    let remote = command.map(Remote.quote)
     var arguments = ["/usr/bin/ssh", "-o", "HostKeyAlias=\(machine.hostAlias)"]
     if shutdown { arguments.append("-t") }
     arguments += ["\(machine.user)@\(machine.ip)"] + remote
@@ -109,32 +109,29 @@ enum SSHProbeIssue: Error, Equatable {
 
 private final class SSHProbe: Sendable {
     let connection: NWConnection
-    let finished = DispatchSemaphore(value: 0)
-    let events = AsyncStream.makeStream(of: Result<Bool, SSHProbeIssue>.self, bufferingPolicy: .bufferingNewest(1))
+    let notify: @Sendable (Result<Void, SSHProbeIssue>) -> Void
     let greeting = Mutex(SSHGreeting())
-    let state = Mutex<(connected: Bool, result: Result<Bool, SSHProbeIssue>?)>((false, nil))
+    let state = Mutex<(connected: Bool, result: Result<Void, SSHProbeIssue>?)>((false, nil))
 
-    init(_ ip: String) {
+    init(_ ip: String, notify: @escaping @Sendable (Result<Void, SSHProbeIssue>) -> Void) {
+        self.notify = notify
         connection = NWConnection(host: .init(ip), port: 22, using: .tcp)
     }
 
-    func finish(_ result: Result<Bool, SSHProbeIssue>) {
+    func finish(_ result: Result<Void, SSHProbeIssue>) {
         let accepted = state.withLock {
             guard $0.result == nil else { return false }
             $0.result = result
             return true
         }
-        guard accepted else { return }
-        finished.signal()
-        events.continuation.yield(result)
-        events.continuation.finish()
+        if accepted { notify(result) }
     }
 
     func read() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] data, _, done, error in
             guard let self else { return }
             if let data, greeting.withLock({ $0.consume(data) }) {
-                finish(greeting.withLock { $0.ready } ? .success(true) : .failure(.greeting))
+                finish(greeting.withLock { $0.ready } ? .success(()) : .failure(.greeting))
             } else if done || error != nil {
                 finish(.failure(.greeting))
             } else {
@@ -159,42 +156,43 @@ private final class SSHProbe: Sendable {
         connection.start(queue: .global())
     }
 
-    func checkAsync(until deadline: ContinuousClock.Instant) async throws -> Bool {
-        let timer = Task {
-            try await Task.sleep(until: deadline, clock: .continuous)
-            finish(.failure(state.withLock { $0.connected ? .greeting : .connection }))
-        }
-        defer {
-            timer.cancel()
-            connection.cancel()
-        }
-        try Task.checkCancellation()
-        start()
-        for await result in events.stream {
-            try Task.checkCancellation()
-            return try result.get()
-        }
-        throw CancellationError()
-    }
-
-    func check(until deadline: DispatchTime) throws -> Bool {
-        start()
-        defer { connection.cancel() }
-        _ = finished.wait(timeout: deadline)
-        return try state.withLock { $0.result ?? .failure($0.connected ? .greeting : .connection) }.get()
+    func timeout() {
+        finish(.failure(state.withLock { $0.connected ? .greeting : .connection }))
     }
 }
 
 /// Checks for an SSH greeting on port 22 by an absolute deadline without attempting login.
-func probeSSH(_ ip: String, until deadline: DispatchTime) throws -> Bool {
-    let probe = SSHProbe(ip)
-    return try withExtendedLifetime(probe) { try probe.check(until: deadline) }
+func probeSSH(_ ip: String, until deadline: DispatchTime) throws {
+    let finished = DispatchSemaphore(value: 0)
+    let probe = SSHProbe(ip) { _ in finished.signal() }
+    defer { probe.connection.cancel() }
+    probe.start()
+    _ = finished.wait(timeout: deadline)
+    try probe.state.withLock { $0.result ?? .failure($0.connected ? .greeting : .connection) }.get()
 }
 
 /// Probe without blocking a cooperative executor thread during diagnostics.
-func probeSSHAsync(_ ip: String, until deadline: ContinuousClock.Instant) async throws -> Bool {
-    let probe = SSHProbe(ip)
-    return try await probe.checkAsync(until: deadline)
+func probeSSHAsync(_ ip: String, until deadline: ContinuousClock.Instant) async throws {
+    try Task.checkCancellation()
+    let events = AsyncStream.makeStream(of: Result<Void, SSHProbeIssue>.self, bufferingPolicy: .bufferingNewest(1))
+    let probe = SSHProbe(ip) { result in
+        events.continuation.yield(result)
+        events.continuation.finish()
+    }
+    let timer = Task {
+        try await Task.sleep(until: deadline, clock: .continuous)
+        probe.timeout()
+    }
+    defer {
+        timer.cancel()
+        probe.connection.cancel()
+    }
+    probe.start()
+    for await result in events.stream {
+        try Task.checkCancellation()
+        return try result.get()
+    }
+    throw CancellationError()
 }
 
 extension CLI {
@@ -226,7 +224,8 @@ extension CLI {
         while DispatchTime.now() < deadline {
             try checkSSHGuest(machine)
             do {
-                if try sshReady(machine.ip, min(deadline, .now() + 10)) { return }
+                try sshReady(machine.ip, min(deadline, .now() + 10))
+                return
             } catch let issue as SSHProbeIssue {
                 if issue == .denied { throw Failure("\(machine.ip) — \(issue.explanation)") }
                 last = issue

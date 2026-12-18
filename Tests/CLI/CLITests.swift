@@ -35,7 +35,7 @@ private final class Terminal {
             self.events.append("ssh \(status.machine.user) " + command.joined(separator: "|"))
             if shutdown { self.state = "stopped" }
         }
-        cli.sshReady = { ip, _ in self.events.append("probe \(ip)"); return true }
+        cli.sshReady = { ip, _ in self.events.append("probe \(ip)") }
         cli.setupScript = { file, _ in
             self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
         }
@@ -336,7 +336,6 @@ struct CLITests {
         }
         cli.sshReady = { _, _ in
             #expect(duringPrompt)
-            return true
         }
         cli.readPassword = { _ in
             #expect(duringPrompt)

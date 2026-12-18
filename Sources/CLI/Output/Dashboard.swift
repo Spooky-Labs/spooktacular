@@ -93,7 +93,7 @@ extension CLI {
     }
 
     /// Displays an interactive inventory and handles selection, SSH, pause, resume, and shutdown requests.
-    func dashboard(interval: Double, guest: Bool = false) async throws {
+    func dashboard(interval: Double, guest: Bool) async throws {
         guard interactiveScreen, !noInput, isatty(STDIN_FILENO) == 1 else {
             return try renderMachines(await sendAsync(Request(command: .ps)).machines, network: false, all: true)
         }

@@ -31,9 +31,14 @@ enum Remote {
          "-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=10"]
     }
 
+    /// Preserve a single literal argument when OpenSSH passes it to the remote shell.
+    static func quote(_ word: String) -> String {
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     /// Quotes each argument as a literal shell word before joining the remote command.
     static func shell(_ words: [String]) -> String {
-        words.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+        words.map(quote).joined(separator: " ")
     }
 
     /// Runs a local subprocess for the selected guest, optionally racing a deadline.

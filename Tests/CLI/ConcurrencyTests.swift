@@ -80,7 +80,7 @@ struct ConcurrencyTests {
     @Test func asyncProtocolMismatch() async {
         var cli = CLI()
         cli.transport = { _,_ in Issue.record("Blocked on the synchronous transport"); return Response() }
-        cli.asyncTransport = { request in
+        cli.asyncTransport = { request, _ in
             #expect(request.command == .ps)
             return Response(protocolVersion: 999)
         }
