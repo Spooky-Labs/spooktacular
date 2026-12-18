@@ -4,6 +4,12 @@ A guest can receive a shutdown request and keep running. Check for `stopped` bef
 
 ## Overview
 
+### Cancel an installation
+
+Closing the terminal leaves an installation running in the service. With v0.5.2 or later, run `spook install cancel build` as the registered operator in a second terminal. Substitute the exact name used for `create`. This requests cancellation of a macOS install or a Linux image import. The service keeps the installation slot until it finishes cleanup. Check `spook logs build` and `spook ps -a` before retrying. Template clones, storage moves, standalone image pulls and completed VMs are outside this command's scope.
+
+The service checks the VM destination and, for automatic restore image retrieval, the image cache and temporary filesystem. At 1 GiB or less free it requests cancellation. This is an emergency stop threshold. Plan for the restore image, expanding VM disk and other writes before starting. A rapid burst of writes can still exhaust free space between checks.
+
 ### Request a native shutdown
 
 Run `spook stop dev`. The service checks whether the VM can receive a request and calls ``GuestRuntime/requestStop()``. The operation can return while macOS is still running. The CLI polls for up to 120 seconds.

@@ -12,7 +12,7 @@ struct Spook: AsyncParsableCommand {
         subcommands: [
             Info.self, Environment.self, Storage.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
             Template.self, Snapshot.self, Account.self, Config.self, System.self,
-            Create.self, Run.self, Restart.self, Wait.self, Provision.self,
+            Create.self, Install.self, Run.self, Restart.self, Wait.self, Provision.self,
             Ps.self, Top.self, Stats.self, Inspect.self, Ip.self,
             Ssh.self, Exec.self, Cp.self, Pause.self, Resume.self,
             Stop.self, Rm.self, Logs.self, Events.self,
@@ -55,6 +55,25 @@ extension Spook {
         /// Optionally check whether spookd can read an existing dedicated directory.
         @Option(help: "Check service read access to an existing Spooktacular folder on this APFS mount.")
         var storage: String?
+        /// Check the guest through the invoking process and its SSH credentials.
+        @Option(help: "Check a running VM's SSH greeting, host trust and batch login.", completion: .machines)
+        var guest: String?
+    }
+
+    /// Manage in-progress guest installations.
+    struct Install: ParsableCommand {
+        /// Commands for an active installation.
+        static let configuration = CommandConfiguration(commandName: "install",
+            abstract: "Manage a guest installation.", subcommands: [InstallCancel.self])
+    }
+
+    /// Request cancellation without deleting any completed VM.
+    struct InstallCancel: ParsableCommand {
+        /// Cancellation command help.
+        static let configuration = CommandConfiguration(commandName: "cancel",
+            abstract: "Request cancellation of an active install or import by VM name.")
+        /// Target of the current create operation.
+        @Argument(help: "VM name.") var name: String
     }
 
     /// Manage VM directories on dedicated APFS volumes.
@@ -250,6 +269,9 @@ extension Spook {
         /// Parser settings and help for the `wait` command.
         static let configuration = CommandConfiguration(
             commandName: "wait", abstract: "Wait for the guest SSH server to send its greeting.")
+        /// Optional HTTPS destination checked from the guest.
+        @Option(help: "Also check HTTPS from the guest to a DNS hostname using trusted batch SSH.")
+        var https: String?
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
         /// Timeout in seconds, 1–86400.

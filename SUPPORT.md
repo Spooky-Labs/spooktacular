@@ -17,6 +17,8 @@ spook ps -a
 | What you see | What to check |
 | --- | --- |
 | Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](docs/homebrew.md#retry-an-interrupted-installation) before removing anything. |
+| A job fails after logout | Run `spook doctor --guest NAME --json` in the job. Compare the SSH greeting and batch login checks. Verify the job still has a trusted host key and access to its own credentials. |
+| A guest installation stalls | Check free space on the VM and image volumes. On v0.5.2 or later, request cancellation with `spook install cancel NAME`. Wait for cleanup before retrying. |
 | SSH works but a recipe cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
 | The installer refuses to replace files | The ZIP installer requires a clean host. The package can upgrade a package installation but cannot take over a ZIP install. Keep the existing service and VM storage intact. Include the error in a support request. |

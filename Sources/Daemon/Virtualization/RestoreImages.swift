@@ -28,6 +28,7 @@ enum Images {
             guard downloaded.buildVersion == image.buildVersion else {
                 throw Failure("The downloaded restore image does not match Apple's catalog.")
             }
+            try Task.checkCancellation()
             try FileManager.default.moveItem(at: staged, to: destination)
         }
         // The restore service requires the physical URL even for a valid cache link.
@@ -38,21 +39,26 @@ enum Images {
     /// Copies a client-supplied image from an open handle outside the main actor.
     ///
     /// - Throws: An error if the input is empty, is not a regular file, or cannot be staged.
-    static func copy(_ source: FileHandle, to destination: URL) async throws {
-        try await Task.detached {
-            var metadata = stat()
-            guard fstat(source.fileDescriptor, &metadata) == 0,
-                  metadata.st_mode & S_IFMT == S_IFREG, metadata.st_size > 0 else {
-                throw Failure("Supply a nonempty regular image file.")
+    @concurrent static func copy(_ source: FileHandle, to destination: URL) async throws {
+        var metadata = stat()
+        guard fstat(source.fileDescriptor, &metadata) == 0,
+              metadata.st_mode & S_IFMT == S_IFREG, metadata.st_size > 0 else {
+            throw Failure("Supply a nonempty regular image file.")
+        }
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+            throw Failure("Cannot stage the image.")
+        }
+        let output = try FileHandle(forWritingTo: destination)
+        defer { try? output.close() }
+        var remaining = metadata.st_size
+        while remaining > 0 {
+            try Task.checkCancellation()
+            guard let chunk = try source.read(upToCount: min(Int(remaining), 4 << 20)), !chunk.isEmpty else {
+                throw Failure("Image ended before the expected size.")
             }
-            guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
-                throw Failure("Cannot stage the image.")
-            }
-            let output = try FileHandle(forWritingTo: destination)
-            defer { try? output.close() }
-            guard fcopyfile(source.fileDescriptor, output.fileDescriptor, nil, copyfile_flags_t(COPYFILE_DATA)) == 0 else {
-                throw Failure("Image copy failed. Check available storage.")
-            }
-        }.value
+            try output.write(contentsOf: chunk)
+            remaining -= off_t(chunk.count)
+        }
+        try output.synchronize()
     }
 }

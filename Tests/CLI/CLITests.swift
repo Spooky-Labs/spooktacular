@@ -161,6 +161,7 @@ struct CLITests {
     }
 
     private static let commands = [
+        ("install cancel dev", "installCancel"),
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
         ("storage attach dev --storage /Volumes/One", "storageAttach"),

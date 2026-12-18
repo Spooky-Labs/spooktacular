@@ -12,6 +12,19 @@ A guest can answer on port 22 and still reject a CI job. Check the VM, the SSH g
 - Term Ready for SSH: The guest has sent a valid SSH identification line. This probe never saves a host key or tries a password.
 - Term Authenticated: OpenSSH verified the server and the guest accepted credentials for the selected user. A command such as `spook exec ci -- sw_vers` can now return a result.
 
+### Verify an unattended job
+
+With v0.5.2 or later, run these commands from the account and launch context that will run your job. Use a running guest with a verified host key and a working SSH key.
+
+```shell
+spook doctor --guest ci --json
+spook wait ci --https github.com --timeout 120
+```
+
+The first command runs the host checks, waits up to ten seconds for a greeting and attempts a batch login with `true`. A failed check exits 3. A failed greeting skips the login. The second command sends an HTTPS HEAD request from the guest. Supply a DNS name without a scheme, path or port. HTTP 2xx or 3xx at the root passes. The probe does not follow redirects or test the full download path. The deadline covers greeting, login and HTTP retries. An expired HTTPS wait returns 124. Without `--https`, `wait` requires only a greeting.
+
+If the host reports a Local Network denial, check Privacy & Security > Local Network for the responsible app. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
+
 ### Prepare a new build guest
 
 Start with a trusted host-to-guest network. Make the matching private key available to OpenSSH on the host, either at its normal location or through the host's SSH agent. The example assumes a Keychain entry named `spook-ci` that the current session can read without interaction. Substitute your CI secret provider as needed.

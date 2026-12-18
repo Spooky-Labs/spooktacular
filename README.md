@@ -131,11 +131,11 @@ Apple’s Virtualization framework delivers the request to the guest. Run `spook
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.5.1 recipe | Guest | Next step |
+| Download a v0.5.2 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.2/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.2/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.2/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 <p align="center">
   <img src="docs/assets/recipe.svg" width="600" alt="The host combines two JSON recipes. The build VM installs and checks the runner over SSH. Registration happens separately." />
@@ -143,7 +143,7 @@ An **environment** is a JSON recipe with installation steps and checks. Spooktac
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.1/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.2/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -204,6 +204,7 @@ Prefix each command with `spook`. Open any entry for arguments, options and defa
 | --- | --- |
 | Host readiness | [`info`](docs/commands.md#spook-info) · [`doctor`](docs/commands.md#spook-doctor) · [`service status`](docs/commands.md#spook-service-status) |
 | Defaults and profiles | [`config list`](docs/commands.md#spook-config-list) · [`config set`](docs/commands.md#spook-config-set) · [`config unset`](docs/commands.md#spook-config-unset) |
+| Installation (v0.5.2+) | [`install cancel`](docs/commands.md#spook-install-cancel) |
 | Restore images | [`image pull`](docs/commands.md#spook-image-pull) · [`image list`](docs/commands.md#spook-image-list) · [`image rm`](docs/commands.md#spook-image-rm) |
 | VM lifecycle | [`create`](docs/commands.md#spook-create) · [`run`](docs/commands.md#spook-run) · [`wait`](docs/commands.md#spook-wait) · [`pause`](docs/commands.md#spook-pause) · [`resume`](docs/commands.md#spook-resume) · [`restart`](docs/commands.md#spook-restart) · [`stop`](docs/commands.md#spook-stop) · [`rm`](docs/commands.md#spook-rm) |
 | Inventory and networking | [`ps`](docs/commands.md#spook-ps) · [`inspect`](docs/commands.md#spook-inspect) · [`ip`](docs/commands.md#spook-ip) · [`network list`](docs/commands.md#spook-network-list) |
@@ -412,7 +413,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📋 Releases
 
-[v0.5.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.1) adds dedicated storage diagnostics and stricter move previews. See [all releases](https://github.com/Spooky-Labs/spooktacular/releases) for the changelog, signed downloads and build attestations. The [roadmap](ROADMAP.md) tracks upcoming work.
+[v0.5.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.2) adds guest login diagnostics, HTTPS readiness checks and cancellation for active installs. See [all releases](https://github.com/Spooky-Labs/spooktacular/releases) for the changelog, signed downloads and build attestations. The [roadmap](ROADMAP.md) tracks upcoming work.
 
 ## 📄 License
 

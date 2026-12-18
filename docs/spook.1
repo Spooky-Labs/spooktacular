@@ -1,4 +1,4 @@
-.Dd December 17, 2026
+.Dd December 18, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -108,7 +108,7 @@ Print the CLI version.
 Show host resources, virtualization support and service diagnostics.
 This command reports a service connection error in its output
 and still exits successfully.
-.It Cm doctor Op Fl -storage Ar mount
+.It Cm doctor Oo Fl -storage Ar mount Oc Op Fl -guest Ar name
 Check host architecture, virtualization, signed service access, entitlements,
 library write access, free space and the SSH client.
 Report the primary IPv4 interface and its MTU in bytes.
@@ -123,6 +123,14 @@ ask the daemon to open and list an existing private Spooktacular directory on a 
 This read-only check may trigger a macOS privacy prompt on the host.
 A missing or inaccessible directory fails the check.
 A successful check does not establish write access or bootability.
+With
+.Fl -guest ,
+check the running guest's SSH greeting, then run
+.Cm true
+through batch SSH with strict host key checking.
+Use the same operator and launch context as the workload.
+No password prompt is available.
+A failed check exits 3.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
 Use this command to check connectivity in scripts.
@@ -235,6 +243,15 @@ Use
 .Fl -ipsw
 to supply a local macOS 27 or later restore image.
 Only one installation can run at a time.
+The service checks free space before and during installation or import.
+At 1 GiB or less on a monitored volume it requests cancellation.
+This safeguard cannot reserve space or prevent a volume from filling.
+.It Cm install cancel Ar name
+Request cancellation of a pending macOS installation or Linux image import.
+Disconnecting the CLI alone does not cancel an installation.
+The service waits for the installer to finish before removing staged files.
+Wait for the original create operation to finish before retrying.
+This command cannot remove a completed VM or cancel a template clone, storage move or standalone image pull.
 .It Cm create Ar name Fl -os Cm linux Fl -image Ar file
 Import an installed ARM64 EFI raw disk with SSH configured.
 The guest keeps its users and disk size.
@@ -334,10 +351,17 @@ Run-time keys are installed in the guest only.
 Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
-.It Cm wait Ar name Op Fl -timeout Ar seconds
+.It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -https Ar host
 Wait for the SSH server to send its identification line on port 22.
 An open TCP port alone is insufficient during boot.
-A successful probe does not verify authentication.
+By default a successful probe does not verify authentication.
+With
+.Fl -https ,
+supply a DNS hostname without a scheme, path, port or credentials.
+After the greeting, use trusted batch SSH to issue a guest HTTPS HEAD request for the root path.
+HTTP 2xx and 3xx pass without following redirects.
+Retry transient failures with backoff within the wait budget.
+Check the full download URL separately.
 .It Cm pause Ar name
 Suspend execution while retaining memory and the active guest slot.
 .It Cm resume Ar name

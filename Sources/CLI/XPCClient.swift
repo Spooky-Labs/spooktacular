@@ -138,6 +138,11 @@ func sendAsyncRequest(_ request: Request) async throws -> Response {
     try await exchangeAsync(request, over: serviceConnection())
 }
 
+/// Bound an inventory lookup to the remaining guest readiness budget.
+func readinessRequest(_ request: Request, deadline: ContinuousClock.Instant) async throws -> Response {
+    try await exchangeAsync(request, over: serviceConnection(), deadline: deadline)
+}
+
 /// Owns one activated connection. A local timeout cannot establish whether a daemon mutation ran.
 func exchangeAsync(_ request: Request, image: FileHandle? = nil, over connection: NSXPCConnection,
                    deadline: ContinuousClock.Instant = .now + .seconds(60)) async throws -> Response {
