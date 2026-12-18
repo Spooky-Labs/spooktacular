@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Brand from './Brand.svelte'
   import { Menu, ChevronDown } from '@lucide/svelte'
   import * as Sheet from '$lib/components/ui/sheet'
   import * as Popover from '$lib/components/ui/popover'
@@ -64,15 +65,11 @@
     aria-label="Main"
   >
     <a
-      class="mr-auto min-w-0 w-[278px] max-[440px]:pr-2 lg:max-w-[25%] xl:max-w-none"
+      class="@container mr-auto min-w-0 w-[278px] max-[440px]:pr-2 lg:max-w-[25%] xl:max-w-none"
       href={import.meta.env.BASE_URL}
       aria-label={page === 'docs' ? 'Spooktacular home' : undefined}
     >
-      <img
-        class="w-full dark:invert"
-        src={import.meta.env.BASE_URL + 'press-kit/spooktacular-horizontal-black.svg'}
-        alt="Spooktacular"
-      />
+      <Brand />
     </a>
     <div
       class="hidden items-center gap-5 xl:gap-7 text-sm font-medium text-muted-foreground min-[1000px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"

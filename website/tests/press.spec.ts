@@ -50,8 +50,18 @@ test('the product tile follows theme changes and fits a narrow header', async ({
   await page.setViewportSize({ width: 320, height: 760 })
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('press/')
+  for (const [tag, name] of [
+    ['header', 'Spooktacular'],
+    ['footer', 'Spooky Labs'],
+  ]) {
+    const brand = page.locator(tag + ' a > .brand')
+    await expect(brand).toHaveText(name)
+    await expect(brand.locator('img')).toHaveAttribute('alt', '')
+    await expect(brand.locator('span')).toHaveText(name)
+    expect(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+  }
   const logo = page.locator('header img').first()
-  await expect(logo).toHaveAttribute('src', /spooktacular-horizontal-black\.svg$/)
+  await expect(logo).toHaveAttribute('src', /spooktacular-mark-black\.svg$/)
   await expect(logo).toHaveCSS('filter', 'none')
   await page.getByRole('button', { name: 'Toggle theme' }).click()
   await expect(logo).toHaveCSS('filter', 'invert(1)')
