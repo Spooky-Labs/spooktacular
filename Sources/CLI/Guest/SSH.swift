@@ -50,7 +50,8 @@ extension CLI {
     /// Reject stale results if the guest changed during an asynchronous probe.
     func checkSSHGuest(_ machine: Machine, current: Status) throws {
         guard current.state == "running" else { throw Failure("Guest stopped before SSH became available.") }
-        guard current.machine.hostAlias == machine.hostAlias, current.machine.ip == machine.ip else {
+        guard current.machine.name == machine.name, current.machine.hostAlias == machine.hostAlias,
+              current.machine.ip == machine.ip, current.machine.user == machine.user else {
             throw Failure("The VM identity or address changed while waiting for SSH. Check spook inspect \(machine.name).")
         }
     }
@@ -81,7 +82,7 @@ extension CLI {
     }
 
     /// Discard the operator's result even if a new boot has the same name, address and host key.
-    func validateGreeting(_ response: Response, machine: Machine, boot: UUID) throws {
+    func validateBoot(_ response: Response, machine: Machine, boot: UUID) throws {
         guard response.bootID == boot, let current = response.machines.first else {
             throw Failure("The guest stopped or changed while waiting for SSH.")
         }
@@ -120,7 +121,7 @@ extension CLI {
                 }
                 guard DispatchTime.now() < deadline else { break }
                 let current = try send(Request(command: .inspect, name: machine.name), deadline: deadline)
-                try validateGreeting(current, machine: machine, boot: boot)
+                try validateBoot(current, machine: machine, boot: boot)
                 if received { return }
             } else {
                 let response = try send(greetingRequest(machine, milliseconds: milliseconds), deadline: deadline + 1)

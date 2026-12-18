@@ -339,6 +339,159 @@ struct ReadinessTests {
                              timeout: nil, output: .probe(deadline))
     }
 
+    private func provisioned(_ boot: UUID) -> CLI {
+        var cli = testCLI()
+        cli.output = { _ in }
+        cli.asyncTransport = { request, _ in
+            #expect(request.command == .inspect && request.name == "dev")
+            return Response(machines: [Status(machine: sample(), state: "running")], bootID: boot)
+        }
+        return cli
+    }
+
+    @Test(arguments: ["run", "restart", "wait"])
+    func verifiedLoginUsesFreshSSHAndNoGreeting(_ verb: String) async throws {
+        let boot = UUID()
+        var cli = provisioned(boot)
+        var actions: [Request.Command] = []
+        var output = [String]()
+        cli.output = { output.append($0) }
+        cli.transport = { request, _ in
+            actions.append(request.command)
+            let state = verb == "restart" && request.command == .inspect ? "running" : "stopped"
+            return Response(machines: [Status(machine: sample(), state: state)], bootID: boot)
+        }
+        cli.guestProbe = { machine, command, deadline in
+            #expect(command == "true")
+            #expect(deadline > .now && deadline <= .now + .seconds(5))
+            let args = Remote.sshArguments(machine, command: command, output: .probe(deadline))
+            #expect(args.contains("HostKeyAlias=\(machine.hostAlias)"))
+            #expect(args.contains("BatchMode=yes") && args.contains("StrictHostKeyChecking=yes"))
+            #expect(args.contains("UpdateHostKeys=no") && args.contains("ClearAllForwardings=yes"))
+            #expect(args.contains("-S") && args.contains("none"))
+            #expect(args.suffix(3) == ["-T", "\(machine.user)@\(machine.ip)", "true"])
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: "")
+        }
+        try await cli.perform([verb, "dev", verb == "wait" ? "--authenticated" : "--wait-authenticated",
+                               "--json", "--timeout", "5"])
+        let expected: [Request.Command] = verb == "wait" ? [] : (verb == "run" ? [.inspect, .run] : [.inspect, .stop, .ps, .run])
+        #expect(actions == expected)
+        #expect(output.count == 1)
+        let data = try #require(output.first).data(using: .utf8)
+        let result = try JSONDecoder().decode([String: String].self, from: #require(data))
+        #expect(result["message"]?.contains("Verified batch SSH login") == true)
+    }
+
+    @Test(arguments: [["wait", "dev", "--authenticated", "--https", "example.org"],
+                      ["run", "dev", "--wait", "--wait-authenticated"],
+                      ["restart", "dev", "--wait", "--wait-authenticated"],
+                      ["run", "dev", "--wait-authenticated", "--password-stdin"],
+                      ["run", "dev", "--wait-authenticated", "--ssh-key", "unused"]])
+    func incompatibleLoginModesNeverStart(_ arguments: [String]) throws {
+        var cli = testCLI()
+        let failure = try #require(throws: Failure.self) { try cli.run(arguments) }
+        #expect(failure.code == 2)
+    }
+
+    @Test(arguments: [true, false])
+    func loginRejectsFirstBootAndDisabledSSHBeforeRestart(_ firstBoot: Bool) throws {
+        var cli = testCLI()
+        cli.transport = { request, _ in
+            #expect(request.command == .inspect)
+            var vm = sample(firstBoot: firstBoot)
+            vm.account = Account(remoteLogin: firstBoot, autoLogin: false, keys: [])
+            return Response(machines: [Status(machine: vm, state: "running")])
+        }
+        let failure = try #require(throws: Failure.self) { try cli.run(["restart", "dev", "--wait-authenticated"]) }
+        #expect(failure.localizedDescription.contains(firstBoot ? "first boot" : "Remote Login"))
+    }
+
+    @Test(arguments: ["new-boot", "new-vm", "missing-boot", "stopped", "new-address"])
+    func authenticatedResultRequiresSameRunningBoot(_ change: String) async throws {
+        var cli = testCLI()
+        let boot = UUID()
+        var probed = false
+        cli.asyncTransport = { request, _ in
+            #expect(request.command == .inspect)
+            var vm = sample()
+            if probed && change == "new-vm" { vm.instanceID = UUID() }
+            if probed && change == "new-address" { vm = sample(subnet: "192.168.65") }
+            let state = probed && change == "stopped" ? "stopped" : "running"
+            let id = change == "missing-boot" ? nil : (probed && change == "new-boot" ? UUID() : boot)
+            return Response(machines: [Status(machine: vm, state: state)], bootID: id)
+        }
+        cli.guestProbe = { machine, _, _ in
+            probed = true
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: nil)
+        }
+        await #expect(throws: Failure.self) { try await cli.perform(["wait", "dev", "--authenticated"]) }
+        #expect(probed == (change != "missing-boot"))
+    }
+
+    @Test func loginRejectsRestartBeforeFirstProbeAndSkipsSetup() async throws {
+        let script = try temporaryFile("true")
+        defer { try? FileManager.default.removeItem(at: script) }
+        var cli = provisioned(UUID())
+        cli.transport = { _, _ in Response(machines: [Status(machine: sample(), state: "stopped")], bootID: UUID()) }
+        let error = try await #require(throws: Failure.self) {
+            try await cli.perform(["run", "dev", "--wait-authenticated", "--setup", script.path])
+        }
+        #expect(error.localizedDescription.contains("Started dev"))
+        #expect(error.localizedDescription.contains("stopped or changed"))
+        #expect(error.localizedDescription.contains("spook ps -a"))
+    }
+
+    @Test func authenticatedWaitRetriesOnlyConnectionFailures() async throws {
+        var cli = provisioned(UUID())
+        var attempts = 0
+        cli.guestProbe = { machine, _, deadline in
+            attempts += 1
+            if attempts == 1 {
+                return try await Self.failedSSH(machine, "ssh: connect to host \(machine.ip) port 22: Connection refused", until: deadline)
+            }
+            return RemoteResult(machine: machine.name, exitCode: 0, stdout: nil)
+        }
+        try await cli.perform(["wait", "dev", "--authenticated", "--timeout", "5"])
+        #expect(attempts == 2)
+    }
+
+    @Test(arguments: ["Permission denied.", "Host key verification failed.", "Unknown SSH failure"])
+    func authenticatedLoginStopsOnPermanentFailure(_ line: String) async throws {
+        var cli = provisioned(UUID())
+        var attempts = 0
+        cli.guestProbe = { machine, _, deadline in
+            attempts += 1
+            return try await Self.failedSSH(machine, line + "\nprivate-detail", until: deadline)
+        }
+        let failure = try await #require(throws: Failure.self) { try await cli.perform(["wait", "dev", "--authenticated"]) }
+        #expect(failure.code == 1)
+        #expect(!failure.localizedDescription.contains("private-detail"))
+        #expect(attempts == 1)
+    }
+
+    @Test func authenticatedDeadlineIncludesBackoff() async throws {
+        var cli = provisioned(UUID())
+        var attempts = 0
+        cli.guestProbe = { _, _, _ in
+            attempts += 1
+            throw GuestReadiness.Connecting(reason: "connection refused")
+        }
+        let failure = try await #require(throws: Failure.self) {
+            try await cli.waitForLogin("dev", deadline: .now + .milliseconds(150))
+        }
+        #expect(failure.code == 124 && attempts == 1)
+    }
+
+    @Test func authenticatedCancellationStopsBeforeRetry() async throws {
+        var cli = provisioned(UUID())
+        cli.guestProbe = { _, _, _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw GuestReadiness.Connecting(reason: "connection refused")
+        }
+        let task = Task { try await cli.perform(["wait", "dev", "--authenticated"]) }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func httpsRetriesBootWithoutGreetingPrerequisite() async throws {
         var cli = fixture()
         cli.asyncTransport = { request, _ in

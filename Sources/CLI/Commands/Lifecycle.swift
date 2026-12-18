@@ -6,6 +6,7 @@ extension CLI {
     /// - Parameters:
     ///   - name: The saved VM name.
     ///   - requested: Whether to wait for an SSH greeting.
+    ///   - authenticated: Schedule a verified SSH login to this boot instead of a greeting.
     ///   - setupPath: An optional script to stream over authenticated SSH after startup.
     ///   - seconds: The SSH readiness deadline in seconds, overriding saved settings.
     ///   - passwordFromInput: Whether to read the first-boot password from a pipe.
@@ -17,19 +18,26 @@ extension CLI {
     ///   - sudoStdin: Read the shutdown password from stdin on SSH restart.
     ///   - share: A directory to expose read-only over VirtioFS.
     /// - Throws: A setup, validation, or lifecycle error. A later SSH failure can leave the VM running.
-    func startMachine(_ name: String, wait requested: Bool, setupPath: String?, seconds: Int?,
+    mutating func startMachine(_ name: String, wait requested: Bool, setupPath: String?, seconds: Int?,
                       piped passwordFromInput: Bool = false, restart: Bool = false,
                       force: Bool = false, viaSSH: Bool = false, volumes: [String] = [], share: String? = nil,
-                      firstKeys: [String] = [], sudoStdin: Bool = false) throws {
+                      firstKeys: [String] = [], sudoStdin: Bool = false, authenticated: Bool = false) throws {
+        guard !(requested && authenticated) else { throw Failure("Choose --wait or --wait-authenticated.", code: 2) }
+        if authenticated && (!firstKeys.isEmpty || passwordFromInput) {
+            throw Failure("Provision the guest before using --wait-authenticated.", code: 2)
+        }
         guard !(force && viaSSH) else { throw Failure("Choose --ssh or --force.") }
         let timeout = try settings.timeout(seconds)
         let setup = try setupPath.map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
-        let wait = requested || setup != nil
+        let wait = requested || authenticated || setup != nil
         guard !sudoStdin || (restart && viaSSH) else { throw Failure("--password-stdin requires restart --ssh.", code: 2) }
-        if dryRun { return try result("Would restart " + name) }
+        if dryRun { return try result((restart ? "Would restart " : "Would start ") + name) }
         if viaSSH && noInput && !sudoStdin { throw Failure("Use --ssh --password-stdin for unattended guest shutdown.") }
         let status = try inspect(name)
         guard status.state != "unavailable" else { throw Failure(status.lastError ?? "VM storage is unavailable.") }
+        if authenticated && status.machine.firstBoot {
+            throw Failure("Complete first boot and verify the guest host key before using --wait-authenticated.", code: 2)
+        }
         if wait && status.machine.account?.remoteLogin == false { throw Failure("Remote Login is disabled.") }
         guard firstKeys.isEmpty || (status.machine.firstBoot && status.machine.account?.remoteLogin != false) else {
             throw Failure("run --ssh-key requires first macOS boot with Remote Login. Use spook provision for a running Mac.")
@@ -60,6 +68,24 @@ extension CLI {
         }
         let response = try send(request)
         if !asJSON { message(response.message) }
+        if authenticated {
+            let cli = self
+            let deadline = ContinuousClock.now + .seconds(timeout)
+            pending = {
+                do {
+                    guard let boot = response.bootID else {
+                        throw Failure("Missing startup identity. Update the CLI and service together.")
+                    }
+                    try await cli.waitForLogin(name, started: (status.machine, boot), deadline: deadline)
+                } catch let failure as Failure {
+                    throw Failure("Started \(name), but SSH readiness failed. \(failure.localizedDescription) Check spook ps -a before retrying.", code: failure.code)
+                }
+                try Task.checkCancellation()
+                if let setup { try cli.setupScript(setup, status.machine) }
+                try cli.result("Verified batch SSH login to \(name).")
+            }
+            return
+        }
         if let secret = request.password, !keys.isEmpty {
             try waitForSSH(status.machine, timeout: timeout)
             try checkSSHGuest(status.machine)

@@ -29,13 +29,15 @@ A `stop submitted` event records the request. A `runtime stopped` event records 
 
 - `spook pause dev` retains the execution state in memory and occupies an active guest slot. Use `spook resume dev` before requesting shutdown.
 - `spook stop dev --ssh` asks macOS to shut down from inside the guest. It requires SSH access and can prompt for a sudo password.
-- `spook restart dev --wait` waits for the stop and then boots the VM. The wait flag checks SSH readiness on the new boot. A stop timeout prevents the restart.
+- `spook restart dev --wait` waits for the stop and then boots the VM. The wait flag checks the SSH greeting on the new boot. A stop timeout prevents the restart.
 
 ### Shut down from CI
 
 With an existing trusted SSH host key and working key-based login, pipe the guest administrator password from your secret provider. The password goes to sudo over SSH. The native shutdown path remains independent of SSH.
 
     security find-generic-password -s spook-ci -w | spook stop dev --ssh --password-stdin --no-input
+
+On a provisioned guest with a trusted SSH host key, `spook run dev --wait-authenticated` and `spook restart dev --wait-authenticated` wait for a verified batch login. Choose one wait mode. If the check fails, inspect `spook ps -a` before retrying. See <doc:GuestAccess>.
 
 For a running persistent guest, use `restart` with the same flags and `--wait` to reboot. `--timeout` sets the SSH readiness deadline after boot. It does not extend the shutdown wait. To keep a data disk or host share attached, stop the guest and use `spook run` again with `--volume` or `--share`. A failed authentication never triggers a power cut.
 

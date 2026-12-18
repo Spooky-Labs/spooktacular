@@ -1,13 +1,13 @@
 # Concurrent guest operations
 
-In v0.4.5, asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. The daemon, wire format and OpenSSH trust policy are unchanged. Authenticated readiness and parallel batch execution remain proposals.
+In v0.4.5, asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. The daemon, wire format and OpenSSH trust policy are unchanged. v0.5.5 adds authenticated readiness. Parallel batch execution remains a proposal.
 
 ## Shipped behavior and proposed commands
 
 | Priority | Operation | Expected behavior |
 | --- | --- | --- |
 | 1 | `spook stats --guest --watch` | Sample independent guests concurrently. Keep inventory order and identify an unavailable guest without losing the other readings. |
-| 2 | Proposed `spook wait dev --authenticated` | Wait for a verified, noninteractive SSH command to succeed. Plain `wait` continues to check the greeting only. |
+| 2 | `spook wait dev --authenticated` | Wait for a verified, noninteractive SSH command to succeed. Plain `wait` continues to check the greeting only. |
 | 3 | Proposed `spook exec --all --jobs 2 --json -- sw_vers` | Opt into bounded parallel execution. Existing scripts retain sequential execution and their exit-code contract. |
 | 4 | `spook top`, `ps --watch`, `events` | Keep navigation and cancellation responsive during slow SSH or XPC operations. |
 | Later | Multiple machine setups and fleet inventory | Allow independent machines to progress together. Keep each machine’s provisioning steps ordered. |
@@ -67,7 +67,9 @@ Each probe has a 15-second deadline. [Remote](../Sources/CLI/Guest/Remote.swift)
 | Guest HTTPS | A bounded request from the guest to the required endpoint succeeds | Applies to that endpoint and request method. |
 | Workload ready | A workload-specific check succeeds | A runner version check alone cannot prove registration. |
 
-Keep the existing VM alias, strict batch host verification and user’s SSH credentials. Use one overall deadline for `wait --authenticated`. Retry transient startup failures within that budget. Fail closed on untrusted keys. OpenSSH exit 255 alone cannot identify the cause. Never auto-enroll keys while polling.
+The CLI requires a fresh batch login and verifies the boot identifier before and after the probe. `wait --authenticated` shares one deadline across inspection, attempts and delays. Only recognized transport errors retry. Exit 255 alone cannot identify the cause. Keep credentials with the operator and leave host key enrollment to provisioning.
+
+The system launch daemon runs as the operator. [Apple DTS discusses role accounts](https://developer.apple.com/forums/thread/763753) for system daemons. A dedicated account would require a separate review of XPC authorization, VM library ownership, host shares and upgrades. Changing `UserName` alone would leave those responsibilities unresolved.
 
 The [EC2 retest](ec2-retest.md#ec2-networking) observed HTTP 200 at host MTUs 9001 and 1500. In v0.4.3, `doctor` reads the interface and MTU locally and reports them in JSON without warning about jumbo frames. Recipes test the actual HTTPS destination in the guest. Consider an optional guest HTTPS check only when a guest and destination are explicitly selected. Never change the host network automatically.
 

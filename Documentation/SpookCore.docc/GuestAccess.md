@@ -29,9 +29,21 @@ In v0.5.2 the CLI checks the greeting before either command attempts login. If t
 
 In v0.5.3 an explicit Local Network denial for `spookd` stops the greeting check. After a failed `run --wait`, inspect `spook ps -a` before starting the VM again. For a running guest with a trusted host key and working credentials, use `spook exec ci --no-input --timeout 15 -- true` to check login independently. Keep the normal provisioning steps for new guests.
 
-In v0.5.4, only an explicit denial for `spookd` triggers a greeting check from `spook` in the operator’s session. It uses the remaining wait time and the same guest address. If the SSH server responds and the same boot is still running, doctor reports a successful greeting with an advisory. If both processes are denied, the greeting fails. An interactive session and an unattended job can have different access.
+Since v0.5.4, only an explicit denial for `spookd` triggers a greeting check from `spook` in the operator’s session. It uses the remaining wait time and the same guest address. If the SSH server responds and the same boot is still running, doctor reports a successful greeting with an advisory. If both processes are denied, the greeting fails. An interactive session and an unattended job can have different access.
 
 If the host reports a Local Network denial, check System Settings > Privacy & Security > Local Network for the responsible app if listed. The purpose string in the app explains the request. It grants no permission by itself. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
+
+### Wait for a provisioned guest in CI
+
+Starting with v0.5.5, choose the command that matches the current state of the VM.
+
+- **Already running** — `spook wait ci --authenticated --timeout 120`
+- **Stopped** — `spook run ci --wait-authenticated --timeout 120`
+- **Due for a reboot** — `spook restart ci --wait-authenticated --timeout 120`
+
+The job needs a trusted host key for the VM alias and a working noninteractive SSH credential. The CLI uses the operator’s OpenSSH client to run `true` over a fresh connection. It skips the separate greeting check and confirms the same VM boot is still running after login. It retries recognized startup connection errors within the deadline. An untrusted key or failed authentication stops the check. Verify the fingerprint before updating trust.
+
+Keep the normal provisioning steps for first boot and clone key rotation. For outbound HTTPS, run `spook wait ci --https github.com` separately. A failed wait can leave a running guest. Check `spook ps -a` before retrying.
 
 ### Prepare a new build guest
 

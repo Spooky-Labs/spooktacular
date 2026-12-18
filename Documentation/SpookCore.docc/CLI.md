@@ -19,7 +19,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 
 - ``create(_:)``
 - ``install(_:image:)``
-- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:firstKeys:sudoStdin:)``
+- ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:firstKeys:sudoStdin:authenticated:)``
 - ``controlMachine(_:_:force:viaSSH:sudoStdin:)``
 - ``shutdown(_:force:viaSSH:sudoStdin:timeout:)``
 - ``manageStorage(_:)``

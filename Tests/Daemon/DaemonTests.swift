@@ -174,8 +174,9 @@ struct DaemonTests {
 
     @Test(.tags(.guestSSH)) func greetingCarriesExplicitServiceDenialAcrossXPC() async throws {
         let host = try Host { _, _ in throw SSHProbeIssue.denied }
-        try await host.call(Request(command: .run, name: "dev"))
+        let started = try await host.call(Request(command: .run, name: "dev"))
         let result = try await host.call(testCLI().greetingRequest(sample(), milliseconds: 5_000))
+        #expect(started.bootID == result.bootID)
         #expect(result.greeting?.issue == .denied)
         let boot = try #require(result.bootID)
         let inspect = Request(command: .inspect, name: "dev")

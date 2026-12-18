@@ -569,13 +569,14 @@ OPTIONS:
 ```text
 OVERVIEW: Start a stopped machine.
 
-USAGE: spook run <name> [--wait] [--volume <volume> ...] [--share <share>] [--setup <setup>] [--timeout <timeout>] [--ssh-key <ssh-key> ...] [--password-stdin]
+USAGE: spook run <name> [--wait] [--wait-authenticated] [--volume <volume> ...] [--share <share>] [--setup <setup>] [--timeout <timeout>] [--ssh-key <ssh-key> ...] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
   --wait                  Wait for an SSH greeting. Login requires separate credentials.
+  --wait-authenticated    Wait for a verified batch SSH login to a provisioned guest.
   --volume <volume>       Attach a named data disk for this boot. Repeatable.
   --share <share>         Share a host directory read-only for this boot.
   --setup <setup>         Run a local script in the guest.
@@ -591,13 +592,14 @@ OPTIONS:
 ```text
 OVERVIEW: Shut down and boot again.
 
-USAGE: spook restart <name> [--wait] [--setup <setup>] [--timeout <timeout>] [--ssh] [--password-stdin] [--force]
+USAGE: spook restart <name> [--wait] [--wait-authenticated] [--setup <setup>] [--timeout <timeout>] [--ssh] [--password-stdin] [--force]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
   --wait                  Wait for SSH.
+  --wait-authenticated    Wait for a verified batch SSH login to a provisioned guest.
   --setup <setup>         Run a local script in the guest.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --ssh                   Request shutdown using SSH and guest sudo.
@@ -610,14 +612,15 @@ OPTIONS:
 ## spook wait
 
 ```text
-OVERVIEW: Wait for an SSH greeting or check HTTPS from the guest.
+OVERVIEW: Wait for an SSH greeting, verified SSH login or guest HTTPS.
 
-USAGE: spook wait [--https <https>] <name> [--timeout <timeout>]
+USAGE: spook wait [--authenticated] [--https <https>] <name> [--timeout <timeout>]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
+  --authenticated         Run true over a fresh, verified batch SSH connection.
   --https <https>         Use verified batch SSH to check HTTPS from the guest to a DNS hostname.
   --timeout <timeout>     Timeout in seconds, 1–86400.
   --version               Show the version.

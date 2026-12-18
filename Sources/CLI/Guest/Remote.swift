@@ -111,10 +111,19 @@ enum Remote {
         }
     }
 
+    /// Establish a new connection for readiness even if the operator normally shares SSH sessions.
+    static func sshArguments(_ machine: Machine, command: String, output: Output) -> [String] {
+        var options = arguments(machine)
+        if case .probe = output {
+            options += ["-S", "none", "-o", "ClearAllForwardings=yes", "-o", "UpdateHostKeys=no"]
+        }
+        return options + ["-T", "\(machine.user)@\(machine.ip)", command]
+    }
+
     /// Executes one prepared command over noninteractive SSH without a pseudo-terminal.
     static func ssh(_ machine: Machine, command: String, timeout: Int?, output: Output) async throws -> RemoteResult {
         try await run(machine, executable: "/usr/bin/ssh",
-                      args: arguments(machine) + ["-T", "\(machine.user)@\(machine.ip)", command],
+                      args: sshArguments(machine, command: command, output: output),
                       timeout: timeout, output: output)
     }
 

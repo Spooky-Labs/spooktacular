@@ -1,4 +1,4 @@
-# Spooktacular 0.5.4 retest on EC2 Mac
+# Spooktacular 0.5.5 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.4. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.5. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -93,8 +93,27 @@ Starting in v0.5.3, plain `spook wait qa-mac` asks the daemon for the greeting. 
 
 1. Repeat all four commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
 2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
-3. In v0.5.3 an explicit Local Network denial to the service fails the greeting. In v0.5.4, repeat plain `wait` and `doctor --guest` in each session. If only the service is denied, expect a real greeting from the CLI and a doctor advisory. If both are denied, expect an immediate failure naming both processes. Check that doctor still reports batch login separately. Recheck `run --wait`, `restart --wait` and prepared-clone key rotation in the lifecycle tests. Inspect VM state after a failed wait before retrying a start. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
+3. In v0.5.3 an explicit Local Network denial to the service fails the greeting. Since v0.5.4, repeat plain `wait` and `doctor --guest` in each session. If only the service is denied, expect a real greeting from the CLI and a doctor advisory. If both are denied, expect an immediate failure naming both processes. Check that doctor still reports batch login separately. Recheck `run --wait`, `restart --wait` and prepared-clone key rotation in the lifecycle tests. Inspect VM state after a failed wait before retrying a start. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
 4. In a disposable guest, exercise a temporary DNS or outbound HTTPS interruption during recipe preflight. Restore access before the last attempt. Check that setup runs once and the checksum is verified. Repeat with a persistent block and expect a bounded failure before the runner directory exists. Leave host networking and security policy untouched.
+
+### Verify authenticated readiness
+
+Use a disposable, persistent guest with Remote Login enabled, a verified host key and working batch credentials. Run each check independently. Record the OS build, CLI and service versions, session type, exit status and failing stage privately. Omit keys, passwords and tokens.
+
+1. While the guest is running, run `spook wait qa-mac --authenticated --timeout 120`. Expect a verified login. Compare `spook wait qa-mac`, `spook doctor --guest qa-mac --json` and `spook exec qa-mac --no-input --timeout 15 -- true`. The authenticated check should work when a fresh verified login succeeds, even if the separate greeting is denied.
+2. Repeat in a detached job after its initiating SSH connection closes. Repeat after a host reboot. For a stopped VM, use `spook run qa-mac --wait-authenticated --timeout 120`. For a running VM that can shut down normally, test `spook restart qa-mac --wait-authenticated --timeout 120`. Check `spook ps -a` after any failure before retrying.
+3. With credentials withheld in an isolated job, expect login failure. With an untrusted key in an isolated SSH configuration, expect a trust failure. Neither case should prompt, enroll a key or run setup. Restore the normal job configuration. Never remove a production trust entry for this test.
+4. During a pending authenticated wait on a disposable VM, stop the VM from another session. Expect failure even if it boots again at the same address. Verify that a new wait succeeds on the new boot. Check that `--wait` and `--wait-authenticated` together fail before starting or stopping a guest.
+
+### Optional Ethernet policy comparison
+
+This experiment tests the separate greeting check. It is optional and requires an administrator and a disposable, unmanaged Mac. Skip it if the host is shared, the policy is managed, or you cannot restore its exact prior state. [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) documents the Ethernet setting. Whether it applies to the guest’s virtual route is an open question.
+
+1. With two provisioned guests, confirm which IP belongs to each. Use `spook ip qa-mac` and `route -n get <guest-ip>` with the actual address. Record each route and baseline greeting, doctor and authenticated results in the failing job context. If there is no reproducible denial, mark this comparison inconclusive.
+2. Record whether `AllowedEthernetLocalNetworkAddresses` exists in the system `com.apple.network.local-network` defaults domain and preserve its complete array. Stop if you cannot distinguish an absent key from a read failure. Keep the second guest outside the exception as a control.
+3. Only with explicit administrator approval, add the first guest’s IPv4 address as a single `/32` to that array, preserving existing entries. Use Apple’s system preference procedure with `sudo`. This exempts **every program** from Local Network privacy checks for that address on applicable interfaces, across all ports, even if the address is reassigned. Leave Wi-Fi, SIP and the privacy database untouched.
+4. Shut down both guests cleanly and restart the Mac. Confirm both guest addresses and routes are unchanged after starting them. Repeat the same checks for both guests in the same session conditions. A successful authenticated check alone says nothing about the Ethernet exception.
+5. Even if the trial fails, restore the entire original array or remove only the trial key if it was absent. Shut down guests and restart the Mac again. Verify the setting and repeat both controls. If the baseline does not return or both guests change, record the result as inconclusive.
 
 ## Cancel a disposable install
 
@@ -133,7 +152,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.4). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.5). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

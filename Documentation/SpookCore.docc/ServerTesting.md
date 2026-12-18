@@ -4,7 +4,7 @@ Connect one Mac to a local instance of Spooktacular Server, check its inventory,
 
 ## Overview
 
-**Preview access.** These commands use the private Spooktacular Server repository. The public v0.5.4 package does not include `spook connect` or the test scripts. If you only have the released CLI, use the [EC2 Mac release checklist](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-retest.md).
+**Preview access.** These commands use the private Spooktacular Server repository. The public v0.5.5 package does not include `spook connect` or the test scripts. If you only have the released CLI, use the [EC2 Mac release checklist](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-retest.md).
 
 ### Run the local suite
 

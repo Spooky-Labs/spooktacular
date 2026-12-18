@@ -331,7 +331,7 @@ An abnormal exit may require manual cleanup.
 .El
 .Ss Starting and stopping
 .Bl -tag -width Ds
-.It Cm run Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm run Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Oo Fl -wait | Fl -wait-authenticated Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
 Start a stopped VM.
 Repeat
 .Fl -volume Ar name
@@ -354,7 +354,7 @@ Run-time keys are installed in the guest only.
 Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
-.It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -https Ar host
+.It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -authenticated | Fl -https Ar host
 By default, spookd waits for the SSH server to send its identification line on port 22.
 Only an explicit Local Network denial to spookd triggers a retry from the
 operator's session, within the original timeout and for the same boot.
@@ -363,6 +363,13 @@ If both checks are denied, the command fails.
 Check the VM's state before retrying a start.
 An open TCP port alone is insufficient during boot.
 By default a successful probe does not verify authentication.
+With
+.Fl -authenticated ,
+run true over a fresh batch SSH connection to the same VM boot.
+Use a provisioned guest, a trusted host key and credentials available to this job.
+This mode skips the greeting probe and requires no HTTPS endpoint.
+Retry transient connection errors within the timeout.
+Host key and authentication failures end the wait immediately.
 With
 .Fl -https ,
 supply a DNS hostname without a scheme, path, port or credentials.
@@ -401,7 +408,7 @@ The guest can still finish shutting down later.
 .Pp
 .Fl -force
 cuts power immediately and can cause data loss.
-.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -password-stdin Oc Oo Fl -wait Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -password-stdin Oc Oo Fl -wait | Fl -wait-authenticated Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
 Stop an active VM, then boot it again.
 A stopped VM starts directly.
 An active ephemeral VM cannot be restarted because stopping it deletes it.
@@ -417,6 +424,16 @@ The following options control startup and readiness.
 .It Fl -wait
 Wait for the guest SSH greeting after starting or restarting.
 This check alone neither verifies the host key nor authenticates the user.
+.It Fl -wait-authenticated
+After starting or restarting a provisioned guest, verify batch SSH login to the new boot
+before any setup script runs.
+Use this instead of
+.Fl -wait .
+Complete first boot and key provisioning separately.
+If readiness fails the VM may be running.
+Check
+.Cm spook ps -a
+before retrying.
 .It Fl -timeout Ar seconds
 Set the SSH readiness timeout to an integer from 1 to 86400 seconds
 (default 600).
