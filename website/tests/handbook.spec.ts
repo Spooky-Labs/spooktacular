@@ -13,6 +13,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
     ['docs/documentation/spooktacular/installation/', 'Mac login password'],
     ['docs/documentation/spooktacular/aws/', 'spook --dry-run storage move dev'],
     ['docs/documentation/spooktacular/benchmarking/', 'openssl speed -elapsed -multi 4 sha256'],
+    ['docs/documentation/spooktacular/servertesting/', 'sh test/integration.sh --inventory'],
     ['docs/documentation/spooktacular/independentstorage/', 'spook storage attach'],
     ['docs/documentation/spooktacular/commands/', 'spook storage move'],
     ['docs/documentation/spookcore/cli/', 'Parse and dispatch'],
