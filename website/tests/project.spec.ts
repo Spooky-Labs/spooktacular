@@ -135,12 +135,41 @@ test('a new GitHub flowchart uses the active theme and respects reduced motion',
   await expect(graph).toHaveCount(1)
 })
 
-test('the built flowchart draws its connections when it enters view', async ({ page }) => {
+test('roadmap branches open checklists, replay and expand with the keyboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('roadmap/')
-  const flow = page.locator('[data-roadmap-flow]').first()
-  await flow.scrollIntoViewIfNeeded()
-  await expect(flow).toHaveClass(/playing/)
-  await expect(flow).not.toHaveClass(/waiting/)
-  await expect(flow.locator('.edge path').first()).not.toHaveCSS('animation-name', 'none')
+  const flow = page.locator('[data-roadmap-flow]')
+  await page.getByRole('button', { name: 'Explore EBS' }).click()
+  await expect(page.getByRole('tab', { name: 'EBS' })).toHaveAttribute('aria-selected', 'true')
+  await expect(flow).toContainText('Restore A')
+  await expect(flow).toContainText('Probe VM B')
+  await page.getByRole('button', { name: 'Replay', exact: true }).click()
+  await expect
+    .poll(() => flow.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Expand diagram' }).click()
+  await expect(page.getByRole('dialog').locator('svg.mermaid')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const name of ['Installs', 'EBS', 'CI']) {
+    await page.getByRole('tab', { name, exact: true }).click()
+    await expect(flow.locator('svg')).toHaveAccessibleName(name)
+    await page.getByRole('link', { name: /View \d+ checks/ }).click()
+    await expect(page.locator('h3:target')).toBeVisible()
+  }
+})
+
+test('the map pans inside the phone screen and the EBS illustration restores A', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('roadmap/')
+  await page.getByRole('button', { name: 'Explore EBS' }).click()
+  await expect(page.locator('[data-scene="disks"] .replace text')).toHaveText('SpookA')
+  await expect(page.locator('[data-roadmap-flow]')).toContainText('Probe VM B')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await page.getByRole('button', { name: 'Expand', exact: true }).click()
+  await expect(page.getByRole('dialog').locator('.node')).not.toHaveCount(0)
+  await page.getByRole('button', { name: 'Close diagram' }).click()
+  await expect(page.locator('[data-roadmap-flow]')).toContainText('Probe VM B')
 })

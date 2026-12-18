@@ -9,6 +9,7 @@
   import initialReleases from './generated/releases.json'
   import Markdown from './Markdown.svelte'
   import Study from './Study.svelte'
+  import Diagram from './Diagram.svelte'
 
   let { page }: { page: 'roadmap' | 'changelog' } = $props()
   const plan = $derived(page === 'roadmap')
@@ -53,21 +54,32 @@
     const intro: Token[] = []
     const sections: { id: string; heading: string; tokens: Token[] }[] = []
     let tokens = intro
-    let diagramIndex = 0
+    const maps: { source: string; heading: string; id: string; checks: number }[] = []
+    let heading = ''
+    let id = ''
     for (const token of marked.lexer(documentText)) {
       if (token.type === 'heading' && token.depth === 1 && !sections.length) continue
       if (token.type === 'heading' && token.depth === 2) {
-        const heading: string = token.text
+        heading = token.text
         const key = slug(heading) || 'section'
-        let id = key
+        id = key
         for (let i = 1; sections.some((section) => section.id === id); i++) id = key + '-' + i
         tokens = []
         sections.push({ id, heading, tokens })
       } else if (token.type === 'code' && token.lang === 'mermaid') {
-        tokens.push({ ...token, type: 'roadmapFlow', index: diagramIndex++ })
+        maps.push({ source: token.text, heading, id, checks: 0 })
+      } else if (token.type === 'heading' && token.depth === 3) {
+        heading = token.text
+        id = slug(heading)
+        tokens.push({ ...token, anchor: id })
+      } else if (token.type === 'list' && maps.length && maps.at(-1)?.id === id) {
+        maps[maps.length - 1].checks += token.items.filter(
+          (item: { task: boolean }) => item.task,
+        ).length
+        tokens.push(token)
       } else tokens.push(token)
     }
-    return { intro, sections }
+    return { intro, sections, maps }
   })
 
   function notes(body: string) {
@@ -86,20 +98,24 @@
 </script>
 
 <article class="shell pb-20">
-  <header class="flex items-center justify-between gap-6 py-12 sm:py-16">
+  <header class="flex flex-wrap items-center justify-between gap-6 py-10 sm:py-12">
     <div>
       <p class="eyebrow">Spooktacular</p>
       <h1 class="page-heading">{title}<span class="text-signal">.</span></h1>
-      <div class="mt-6">
-        <Button variant="outline" size="sm" href={source}>
-          {plan ? 'ROADMAP.md' : 'GitHub Releases'}
-          <ArrowUpRight data-icon="inline-end" />
-        </Button>
-      </div>
+      {#if !plan}<div class="mt-6">
+          <Button variant="outline" size="sm" href={source}>
+            GitHub Releases
+            <ArrowUpRight data-icon="inline-end" />
+          </Button>
+        </div>{/if}
     </div>
-    <div class="hidden w-1/3 max-w-80 sm:block">
-      <Study name={plan ? 'branch' : 'stack'} {title} />
-    </div>
+    {#if plan}
+      <Button href={source} size="sm" variant="outline">
+        ROADMAP.md <ArrowUpRight data-icon="inline-end" />
+      </Button>
+    {:else}
+      <div class="hidden w-1/3 max-w-80 sm:block"><Study name="stack" {title} /></div>
+    {/if}
   </header>
   {#if failed}
     <div role="status" class="mb-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -108,6 +124,9 @@
         {loading ? 'Refreshing…' : 'Retry'}
       </Button>
     </div>
+  {/if}
+  {#if plan && outline.maps.length}
+    <Diagram maps={outline.maps} />
   {/if}
   <div
     class="grid items-start gap-x-16 border-t pt-10 lg:grid-cols-[15rem_minmax(0,1fr)] xl:gap-x-24"

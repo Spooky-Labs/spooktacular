@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Diagram from './Diagram.svelte'
   import type { Token, Tokens } from 'marked'
   import { Circle, CircleCheck } from '@lucide/svelte'
 
@@ -29,7 +28,9 @@
     {#if node.type === 'paragraph'}
       <p>{@render render(node.tokens)}</p>
     {:else if node.type === 'heading'}
-      <h3>{@render render(node.tokens)}</h3>
+      <h3 id={'anchor' in node ? node.anchor : undefined} class="scroll-mt-24">
+        {@render render(node.tokens)}
+      </h3>
     {:else if node.type === 'checkbox'}
       {#if node.checked}
         <CircleCheck class="size-4 text-signal" aria-hidden="true" /><span class="sr-only">
@@ -57,8 +58,6 @@
       <del>{@render render(node.tokens)}</del>
     {:else if node.type === 'blockquote'}
       <blockquote>{@render render(node.tokens)}</blockquote>
-    {:else if node.type === 'roadmapFlow'}
-      <Diagram source={node.text} index={node.index} />
     {:else if node.type === 'code'}
       <pre><code>{node.text}</code></pre>
     {:else if node.type === 'codespan'}

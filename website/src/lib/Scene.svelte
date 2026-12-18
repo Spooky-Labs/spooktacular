@@ -4,8 +4,9 @@
     name,
     ghost = import.meta.env.BASE_URL + 'ghost.png',
     label,
+    restoreFirst = false,
     class: classes = '',
-  }: { name: string; ghost?: string; label?: string; class?: string } = $props()
+  }: { name: string; ghost?: string; label?: string; restoreFirst?: boolean; class?: string } = $props()
   const prefix = $derived(name + '-')
 </script>
 
@@ -182,7 +183,7 @@
     {@render unit(334, 79, 0.635, 'first-boot')}
     <text class="arrive" x="223" y="191">spook run dev</text>
   {:else if name === 'disks'}
-    {#each [105, 335] as x, i}
+    {#each restoreFirst ? [335,105] : [105,335] as x, i}
       <g class:replace={i === 1}>
         {@render link('M' + x + ' 123v20')}
         {#if !i}
@@ -196,7 +197,7 @@
           />
         {/if}
         {@render unit(x, 48, 0.555, i ? 'target' : 'source')}
-        {@render disk(x, i ? 'SpookB' : 'SpookA')}
+        {@render disk(x, x === 105 ? 'SpookA' : 'SpookB')}
       </g>
     {/each}
   {/if}

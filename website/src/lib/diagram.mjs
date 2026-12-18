@@ -14,7 +14,7 @@ mermaid.initialize({
     primaryBorderColor: '#dedede',
     lineColor: '#006b53',
   },
-  flowchart: { curve: 'basis', padding: 12, nodeSpacing: 24, rankSpacing: 40, wrappingWidth: 148 },
+  flowchart: { curve: 'basis', padding: 12, nodeSpacing: 24, rankSpacing: 32, wrappingWidth: 148 },
 })
 
 // GitHub and the site share the same plain flowchart. Keep configuration here.
