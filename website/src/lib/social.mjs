@@ -28,5 +28,5 @@ export function preview(path) {
       ? 'tutorial'
       : (path.split('/').filter(Boolean).at(-1) ?? 'home')
   const [heading] = cards[id]
-  return { id, alt: 'Spooktacular — ' + heading.replace('\n', ' ') }
+  return { id, alt: 'Spooktacular — ' + heading.replaceAll(/\s+/g, ' ') }
 }

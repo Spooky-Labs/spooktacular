@@ -31,9 +31,5 @@ export function renderDoc(doc: ComponentProps<typeof Docs>['doc']) {
 import Scene from './lib/Scene.svelte'
 
 export function scene(name: string, ghost: string) {
-  return render(Scene, { props: { name, ghost } }).body.replace(/<!--[\s\S]*?-->/g, '')
-}
-
-export function storageDiagram(ghost: string) {
-  return scene('disks', ghost)
+  return render(Scene, { props: { name, ghost } }).body
 }

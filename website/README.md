@@ -19,7 +19,7 @@ Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live edi
 
 `scripts/handbook.mjs` turns DocC render nodes into linked HTML. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The full DocC archive remains available for Xcode.
 
-`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` uses the simulated guest state. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README illustration after changing the shared drawing, run `node scripts/illustrations.mjs` after `npm run build`.
+`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` uses the simulated guest state. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `docs/assets/`. They include the ghost, styles and motion preferences and need no external resources.
 
 ## Interaction model
 
