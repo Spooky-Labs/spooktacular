@@ -8,6 +8,8 @@ Edit [ROADMAP.md](../ROADMAP.md) on `main` to update [Roadmap](https://spooktacu
 
 Each page refreshes its content directly from the public GitHub API when opened. The static HTML includes the repository content available at build time for search engines, readers without JavaScript and GitHub outages. The site renders Markdown as text and elements and ignores embedded HTML. There’s no separate website copy to maintain.
 
+Keep roadmap diagrams in top-level `mermaid` fences in `ROADMAP.md`. Use plain `flowchart` syntax with `accTitle` and `accDescr`. The build renders SVG with Mermaid’s base theme. The site supplies the colors, type and motion so GitHub can use its own theme. If a flowchart changes after deployment, the page loads the flowchart renderer on demand.
+
 ## Preview
 
 From `website/` use Node 26 LTS, Ruby 3.3, and the project's Xcode 27 and SwiftPM toolchain on an Apple Silicon Mac. Build once before running checks so the generated repository metadata and documentation are present.

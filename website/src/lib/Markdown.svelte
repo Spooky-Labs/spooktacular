@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Diagram from './Diagram.svelte'
   import type { Token, Tokens } from 'marked'
   import { Circle, CircleCheck } from '@lucide/svelte'
 
@@ -56,6 +57,8 @@
       <del>{@render render(node.tokens)}</del>
     {:else if node.type === 'blockquote'}
       <blockquote>{@render render(node.tokens)}</blockquote>
+    {:else if node.type === 'roadmapFlow'}
+      <Diagram source={node.text} index={node.index} />
     {:else if node.type === 'code'}
       <pre><code>{node.text}</code></pre>
     {:else if node.type === 'codespan'}

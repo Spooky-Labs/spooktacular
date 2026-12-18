@@ -53,6 +53,7 @@
     const intro: Token[] = []
     const sections: { id: string; heading: string; tokens: Token[] }[] = []
     let tokens = intro
+    let diagramIndex = 0
     for (const token of marked.lexer(documentText)) {
       if (token.type === 'heading' && token.depth === 1 && !sections.length) continue
       if (token.type === 'heading' && token.depth === 2) {
@@ -62,6 +63,8 @@
         for (let i = 1; sections.some((section) => section.id === id); i++) id = key + '-' + i
         tokens = []
         sections.push({ id, heading, tokens })
+      } else if (token.type === 'code' && token.lang === 'mermaid') {
+        tokens.push({ ...token, type: 'roadmapFlow', index: diagramIndex++ })
       } else tokens.push(token)
     }
     return { intro, sections }

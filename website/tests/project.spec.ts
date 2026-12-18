@@ -91,6 +91,8 @@ test('static pages include repository content at phone width without JavaScript'
     viewport: { width: 320, height: 740 },
   })
   await page.goto('roadmap/')
+  await expect(page.locator('[data-roadmap-flow] svg').first()).toBeVisible()
+  await expect(page.locator('[data-roadmap-flow] svg').first()).toHaveAccessibleName(/.+/)
   const headings = readFileSync('../ROADMAP.md', 'utf8').match(/^## .+$/gm) ?? []
   await expect(page.locator('article section')).toHaveCount(headings.length)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
@@ -100,4 +102,45 @@ test('static pages include repository content at phone width without JavaScript'
   if (history.length) await expect(page.locator('article h2').first()).toContainText(history[0].tag)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.close()
+})
+
+test('a new GitHub flowchart uses the active theme and respects reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.route(api + '/contents/ROADMAP.md?ref=main', (route) =>
+    route.fulfill({
+      contentType: 'text/plain',
+      body: [
+        '# Roadmap',
+        '',
+        '```mermaid',
+        'flowchart TD',
+        '  accTitle: Updated plan',
+        '  A("First goal") --> B("Next goal")',
+        '```',
+      ].join('\n'),
+    }),
+  )
+  await page.goto('roadmap/')
+  const graph = page.getByRole('img', { name: 'Updated plan' })
+  await expect(graph).toBeVisible()
+  await expect(graph).toContainText('Next goal')
+  const edge = graph.locator('.edge path').first()
+  await expect(edge).toHaveCSS('animation-name', 'none')
+  const paint = () => edge.evaluate((el) => getComputedStyle(el).stroke)
+  const light = await paint()
+  await page.getByRole('button', { name: 'Toggle theme' }).click()
+  await expect.poll(paint).not.toBe(light)
+  await expect(graph).toHaveCount(1)
+})
+
+test('the built flowchart draws its connections when it enters view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('roadmap/')
+  const flow = page.locator('[data-roadmap-flow]').first()
+  await flow.scrollIntoViewIfNeeded()
+  await expect(flow).toHaveClass(/playing/)
+  await expect(flow).not.toHaveClass(/waiting/)
+  await expect(flow.locator('.edge path').first()).not.toHaveCSS('animation-name', 'none')
 })
