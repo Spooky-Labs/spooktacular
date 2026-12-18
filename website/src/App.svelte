@@ -9,7 +9,6 @@
   import Home from '$lib/Home.svelte'
   import Features from '$lib/Features.svelte'
   import Downloads from '$lib/Downloads.svelte'
-  import { Simulation } from '$lib/simulation.svelte'
   import { pages, type SitePage } from '$lib/pages'
   import { type Release } from '$lib/links'
   import { watchRepository } from '$lib/github'
@@ -20,7 +19,6 @@
     Project,
   }: { page: SitePage; Project?: typeof import('./lib/Project.svelte').default } = $props()
   const details = $derived(pages[page])
-  const lab = new Simulation()
   let release = $state<Release>(metadata.snapshot)
 
   let stars = $state<number | null>(metadata.stars)
@@ -34,52 +32,6 @@
       },
     ),
   )
-
-  // Carry just the state of the two diagram guests between pages in this tab.
-  // Never store typed input, command history or other guest names.
-  const key = 'spooktacular:demo-guests'
-  function restore() {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-      if (!saved) return
-      for (const g of lab.guests.slice(0, 2)) {
-        const state = saved[g.name]
-        if (['running', 'paused', 'stopped'].includes(state)) g.state = state
-      }
-      if (saved.active === 'dev' || saved.active === 'build') lab.lastGuest = saved.active
-      lab.lines = []
-      lab.run(lab.guests.some((g) => g.state === 'stopped') ? 'spook ps -a' : 'spook ps')
-    } catch {
-      /* Storage is optional. */
-    }
-  }
-  onMount(() => {
-    if (page !== 'features' && page !== 'home') return
-    restore()
-    function save() {
-      try {
-        sessionStorage.setItem(
-          key,
-          JSON.stringify({
-            dev: lab.guests[0].state,
-            build: lab.guests[1].state,
-            active: lab.lastGuest,
-          }),
-        )
-      } catch {
-        /* Storage is optional. */
-      }
-    }
-    function onShow(e: PageTransitionEvent) {
-      if (e.persisted) restore()
-    }
-    window.addEventListener('pagehide', save)
-    window.addEventListener('pageshow', onShow)
-    return () => {
-      window.removeEventListener('pagehide', save)
-      window.removeEventListener('pageshow', onShow)
-    }
-  })
 </script>
 
 <Meta {...details} />
@@ -90,7 +42,7 @@
   {#if Project && (page === 'roadmap' || page === 'changelog')}
     <Project {page} />
   {:else if page === 'features'}
-    <Features {lab} />
+    <Features />
   {:else if page === 'downloads'}
     <Downloads {release} />
   {:else if page === 'press'}
@@ -98,7 +50,7 @@
   {:else if page === 'license'}
     <License />
   {:else}
-    <Home {lab} {release} />
+    <Home {release} />
   {/if}
 </main>
 <Footer />

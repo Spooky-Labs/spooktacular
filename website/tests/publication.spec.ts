@@ -16,7 +16,7 @@ test('footer credits and license work across the site and DocC', async ({ page }
     const footer = page.locator('footer, .spookfoot').filter({ hasText: 'Cascadia' }).last()
     await expect(footer).toContainText('© 2026 Spooky Labs Inc.')
     await expect(footer).toContainText('Made with 🌲🌲🌲 in Cascadia')
-    await expect(footer.getByRole('link', { name: 'SpookyLabs.ai' })).toHaveAttribute(
+    await expect(footer.getByRole('link', { name: 'Spooky Labs Inc.' })).toHaveAttribute(
       'href',
       'https://spookylabs.ai/',
     )

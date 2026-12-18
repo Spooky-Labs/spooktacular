@@ -25,7 +25,7 @@ try {
     body{--background:#080808;--foreground:#fafafa;--signal:#59ffd7;margin:0;background:var(--background);color:var(--foreground);font:600 36px Geist}
     header,footer{display:flex;align-items:center;position:absolute;left:68px}
     header{top:58px;gap:14px;letter-spacing:-1.7px}
-    img{height:46px}
+    img{height:42px}
     footer{bottom:62px;font:26px monospace;color:var(--signal)}
     h1{position:absolute;left:68px;top:49%;transform:translateY(-50%);margin:0;font-size:76px;line-height:1.05;white-space:pre;letter-spacing:-.058em}
     main{position:absolute;left:618px;right:22px;top:50%;transform:translateY(-50%)}

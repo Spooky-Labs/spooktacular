@@ -3,7 +3,7 @@
   import {
     ArrowRight,
     ArrowDown,
-    SquareTerminal,
+    SlidersHorizontal,
     Layers3,
     History,
     EthernetPort,
@@ -11,11 +11,8 @@
   import { Button } from '$lib/components/ui/button'
   import { Separator } from '$lib/components/ui/separator'
   import FAQ from './FAQ.svelte'
-  import Console from './Console.svelte'
   import Commands from './Commands.svelte'
-  import { guides, downloads } from './links'
-  import type { Simulation } from './simulation.svelte'
-  let { lab }: { lab: Simulation } = $props()
+  import { guides, downloads, home } from './links'
 
   const workflows = [
     {
@@ -80,8 +77,8 @@
       both from the terminal, even when the Mac is in a rack.
     </p>
     <div class="mt-7 flex flex-wrap gap-3">
-      <Button size="lg" href="#demo" class="h-11 px-5!">
-        <SquareTerminal data-icon="inline-start" />Try the CLI
+      <Button size="lg" href={home + '#layout'} class="h-11 px-5!">
+        <SlidersHorizontal data-icon="inline-start" />Preview VM layout
       </Button>
       <Button size="lg" variant="outline" href={downloads} class="h-11 px-5!">
         Downloads <ArrowRight data-icon="inline-end" />
@@ -103,8 +100,6 @@
     {/each}
   </nav>
 </section>
-<Separator />
-<Console {lab} />
 {#each workflows as workflow}
   <Separator />
   <section

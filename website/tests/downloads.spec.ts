@@ -146,8 +146,8 @@ test('direct page loads have unique metadata, anchor links and no horizontal scr
       exact: true,
     })
     await expect(footer.getByRole('link', { name: 'Installation' })).toBeVisible()
-    await footer.getByRole('link', { name: 'Try the CLI' }).click()
-    await expect(page.locator('#console-title')).toBeInViewport()
+    await footer.getByRole('link', { name: 'Press kit' }).click()
+    await expect(page.getByRole('heading',{level:1})).toHaveText('Press kit')
   }
 })
 

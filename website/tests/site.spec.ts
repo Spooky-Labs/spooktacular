@@ -63,7 +63,7 @@ test('desktop navigation reaches Features, native docs and the homepage', async 
     .click()
   await expect(page.locator('h1')).toContainText('Installation')
   await page.getByRole('link', { name: 'Spooktacular home' }).click()
-  await expect(page.locator('#walkthrough')).toBeVisible()
+  await expect(page.locator('#layout')).toBeVisible()
   await nav.getByRole('button', { name: 'Docs' }).click()
   await page
     .getByLabel('Documentation links')
@@ -117,24 +117,10 @@ test('Features allows copying the commands shown in each workflow', async ({ pag
   }
 })
 
-test('Features provides a network demo and operational details', async ({ page }) => {
+test('Features links to the VM layout and provides operational details', async ({ page }) => {
   await page.route(api, (route) => route.abort())
   await page.goto('features/')
-  const demo = page.locator('#demo')
-  const command = demo.getByRole('textbox', { name: 'Try a simulated spook command' })
-  await command.fill('spook pause dev')
-  await command.press('Enter')
-  await command.fill('spook ps')
-  await command.press('Enter')
-  const log = demo.getByRole('region', { name: 'Terminal history' })
-  await expect(log).toContainText('paused')
-  await demo.getByRole('button', { name: 'Reset demo' }).click()
-  await expect(log).not.toContainText('paused')
-  const network = page.locator('#network')
-  await network.getByRole('tab', { name: 'build' }).click()
-  await expect(network.getByRole('tabpanel', { name: 'build' })).toContainText(
-    '192.168.64.10 · running',
-  )
+  await expect(page.getByRole('link',{name:'Preview VM layout'})).toHaveAttribute('href', /\/#layout$/)
   const faq = page.getByRole('region', { name: 'Operational details' })
   await faq.getByRole('button', { name: /Can I run this/ }).click()
   const aws = faq.getByRole('link', { name: 'Deploy on AWS' })
@@ -202,27 +188,18 @@ test('Theme defaults to the system and restores saved preferences', async ({ pag
   await expect(root).toHaveCSS('color-scheme', 'dark')
 })
 
-test('branded prompts stay separate from copied commands and pasted demo input', async ({
+test('branded prompts stay separate from copied commands', async ({
   page,
 }) => {
   await page.route(api, (route) => route.abort())
   await mockClipboard(page)
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto('./')
-  await expect(page.locator('#walkthrough-terminal')).toContainText('spookylabs$ spook ps')
   const install = page.locator('#install')
   await expect(install).toContainText('spookylabs$ brew install')
   await install.getByRole('button', { name: /Copy brew install/ }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     'brew install --cask spooky-labs/tap/spooktacular',
   )
-  await page.goto('features/#demo')
-  const field = page.getByRole('textbox', { name: /simulated spook command/ })
-  await field.fill('spookylabs$ spook ip dev')
-  await field.press('Enter')
-  const log = page.getByRole('region', { name: 'Terminal history' })
-  await expect(log).toContainText('spookylabs$ spook ip dev')
-  await expect(log).not.toContainText('spookylabs$ spookylabs$')
-  await expect(log).toContainText('192.168.65.10')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })

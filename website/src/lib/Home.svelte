@@ -1,14 +1,12 @@
 <script lang="ts">
   import Scene from './Scene.svelte'
-  import { ArrowRight, ArrowUpRight, SquareTerminal, ChevronRight } from '@lucide/svelte'
+  import { ArrowRight, ArrowUpRight, Layers3, ChevronRight } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
   import { Separator } from '$lib/components/ui/separator'
   import Topology from './Topology.svelte'
-  import Replay from './Replay.svelte'
   import Install from './Install.svelte'
-  import type { Simulation } from './simulation.svelte'
   import { features, downloads, guides, type Release } from './links'
-  let { lab, release }: { lab: Simulation; release: Release } = $props()
+  let { release }: { release: Release } = $props()
   const examples = [
     {
       figure: 'branch',
@@ -50,13 +48,8 @@
       <Button href="#install" size="lg" class="h-11 gap-2.5 px-5! text-[15px]">
         Get started <ArrowRight data-icon="inline-end" />
       </Button>
-      <Button
-        href={features + '#demo'}
-        size="lg"
-        variant="outline"
-        class="h-11 gap-2.5 px-5! text-[15px]"
-      >
-        <SquareTerminal data-icon="inline-start" /> Try the CLI
+      <Button href={features} size="lg" variant="outline" class="h-11 gap-2.5 px-5! text-[15px]">
+        <Layers3 data-icon="inline-start" /> Features
       </Button>
     </div>
     <div class="requirements">
@@ -64,11 +57,9 @@
     </div>
   </div>
   <div class="hero-art">
-    <Topology {lab} />
+    <Topology />
   </div>
 </section>
-<Separator />
-<div id="dashboard"><Replay /></div>
 <Separator />
 <section
   id="features"
@@ -103,8 +94,8 @@
     <p class="eyebrow">Storage on EC2 Mac</p>
     <h2 class="section-title">Choose where your VM disks live.</h2>
     <p class="section-lead mt-4">
-      Start with the root EBS volume. If you need a separate backup for each guest, check that
-      the background service can read and write each additional volume before you move a VM.
+      Start with the root EBS volume. If you need a separate backup for each guest, check that the
+      background service can read and write each additional volume before you move a VM.
     </p>
     <a class="sub-link mt-6" href={guides + 'aws/'}>
       Compare EBS layouts and access checks <ArrowRight aria-hidden="true" />

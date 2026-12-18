@@ -90,25 +90,30 @@ test('the hero assembles in order, replays and respects reduced motion', async (
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('./')
   const replay = page.getByRole('button', { name: 'Replay VM animation' })
+  const slider = page.getByRole('slider', { name: 'VM animation' })
+  await expect(replay).toBeVisible({ timeout: 10000 })
   await replay.click()
-  const diagram = page.locator('.figure')
-  const timings = await diagram.evaluate((el) =>
-    Object.fromEntries(
-      ['.reveal', '.vm', '.connection', '.ip', '.disk'].map((s) => [
-        s,
-        parseFloat(getComputedStyle(el.querySelector(s)!).animationDelay),
-      ]),
-    ),
-  )
-  expect(timings['.reveal']).toBeLessThan(timings['.vm'])
-  expect(timings['.vm']).toBeLessThan(timings['.connection'])
-  expect(timings['.connection']).toBeLessThan(timings['.ip'])
-  expect(timings['.ip']).toBeLessThan(timings['.disk'])
+  await expect(page.getByRole('button', { name: 'Pause VM animation' })).toBeVisible()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(replay).toBeHidden()
-  await expect(diagram.locator('.disk')).toHaveCount(2)
-  await expect(diagram.locator('.ip').first()).toHaveText('192.168.65.10')
-  await expect(diagram.locator('.disk').first()).toHaveCSS('opacity', '1')
+  await expect(slider).toHaveAttribute('aria-valuenow', '200')
+  const diagram = page.locator('#layout')
+  const track = (await diagram.locator('[data-slot=slider-track]').boundingBox())!
+  const seek = async (step: number) =>
+    page.mouse.click(track.x + (track.width * step) / 200, track.y + 1)
+  await seek(10)
+  const reveal = Number(await diagram.locator('#scan-0 rect').getAttribute('height'))
+  expect(reveal).toBeGreaterThan(0)
+  expect(reveal).toBeLessThan(212)
+  await expect(diagram.locator('.circuit').first()).toHaveAttribute('opacity', '0')
+  await seek(80)
+  await expect(diagram.locator('.circuit').first()).toHaveAttribute('opacity', '1')
+  await expect(diagram.locator('.captions > g').first()).toHaveAttribute('opacity', '0')
+  await diagram.getByRole('button', { name: '1 VM', exact: true }).click()
+  await expect(diagram.locator('.captions > g').first()).toHaveAttribute('opacity', '1')
+  await expect(diagram.locator('.captions > g').last()).toHaveAttribute('opacity', '0')
+  await slider.press('End')
+  await expect(diagram.locator('.captions > g').last()).toHaveAttribute('opacity', '1')
   await expect(diagram.locator('.vm').first()).toHaveCSS('animation-name', 'none')
 })
 

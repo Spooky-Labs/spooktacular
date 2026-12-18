@@ -1,33 +1,102 @@
 <script lang="ts">
-  import { Pause, Play } from '@lucide/svelte'
-  import { mini, definitions } from './Machines.svelte'
-  import { RotateCcw } from '@lucide/svelte'
+  import { onMount } from 'svelte'
+  import { Pause, Play, RotateCcw } from '@lucide/svelte'
+  import { Slider } from '$lib/components/ui/slider'
   import { Button } from '$lib/components/ui/button'
-  import type { Simulation } from './simulation.svelte'
+  import { mini, definitions } from './Machines.svelte'
+  import GuestEditor from './GuestEditor.svelte'
 
-  let { lab }: { lab: Simulation } = $props()
-  // Isometric coordinates. A single route follows each guest's actual simulation state.
-  const machines = [{ x: 159 }, { x: 511 }]
-  let cycle = $state(0)
-  const description = $derived(
-    lab.guests
-      .slice(0, 2)
-      .map((g) => [g.name, g.state, g.state === 'running' ? g.ip : '', '64 GiB disk'].join(' '))
-      .join(', '),
+  const guests = $state([
+    { name: 'dev', x: 159, ip: '192.168.65.10', disk: 64 },
+    { name: 'build', x: 511, ip: '192.168.64.10', disk: 64 },
+  ])
+  // The static page shows the finished layout. One hundred steps per guest.
+  let position = $state(200)
+  let mounted = $state(false)
+  let playing = $state(false)
+  let frame = 0
+  const phase = (t: number, from: number, to: number) =>
+    Math.max(0, Math.min(1, (t - from) / (to - from)))
+  const smooth = (t: number) => t * t * (3 - 2 * t)
+  const hostY = $derived(197 + 66 * smooth(phase(position, 20, 76)))
+  const machines = $derived(
+    guests.map((guest, i) => {
+      const t = position - i * 100
+      const lift = smooth(phase(t, 20, 79))
+      const x = 335 + (guest.x - 335) * lift
+      const y = hostY + (120 - hostY) * lift - 42 * Math.sin(Math.PI * lift)
+      return {
+        ...guest,
+        t,
+        lift,
+        transform: `translate(${x} ${y}) scale(${1 - 0.19 * lift})`,
+        scan: phase(t, 0, 24),
+        connection: phase(t, 74, 93),
+        label: phase(t, 85, 100),
+      }
+    }),
   )
-  function change(index: number) {
-    const g = lab.guests[index]
-    const action = g.state === 'paused' ? 'resume' : g.state === 'stopped' ? 'run' : 'pause'
-    lab.run('spook ' + action + ' ' + g.name)
+  const progressText = $derived(
+    position === 0
+      ? 'Mac mini only'
+      : position === 100
+        ? 'One VM'
+        : position === 200
+          ? 'Two VMs'
+          : position < 100
+            ? `First VM, ${position}%`
+            : `Second VM, ${position - 100}%`,
+  )
+  const summary = $derived(
+    machines
+      .filter((m) => m.label === 1)
+      .map((m) => `${m.name} at ${m.ip}, ${m.disk} GiB disk`)
+      .join('. '),
+  )
+
+  function stop() {
+    cancelAnimationFrame(frame)
+    playing = false
   }
+  function scrub(value: number) {
+    stop()
+    position = value
+  }
+  function animate(from: number, to: number) {
+    stop()
+    position = from
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || from === to) {
+      position = to
+      return
+    }
+    playing = true
+    const start = performance.now()
+    const duration = Math.abs(to - from) * 22
+    function tick(now: number) {
+      const fraction = phase(now - start, 0, duration)
+      position = Math.round(from + (to - from) * fraction)
+      if (fraction < 1) frame = requestAnimationFrame(tick)
+      else playing = false
+    }
+    frame = requestAnimationFrame(tick)
+  }
+  onMount(() => {
+    mounted = true
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const finish = () => {
+      if (motion.matches && playing) scrub(200)
+    }
+    motion.addEventListener('change', finish)
+    animate(0, 200)
+    return () => {
+      stop()
+      motion.removeEventListener('change', finish)
+    }
+  })
 </script>
 
-<div
-  class="figure"
-  role="group"
-  aria-label="Apple Mac mini host with two simulated guests marked by the Spooky Labs ghost. Pause or resume either guest."
->
-  {#key cycle}
+<div id="layout" role="group" aria-label="Mac mini and virtual machines" class="scroll-mt-24">
+  <div class="figure">
     <svg
       class="map mini-art"
       viewBox="0 0 670 460"
@@ -54,16 +123,19 @@
         </radialGradient>
         <mask id="field"><ellipse cx="335" cy="235" rx="345" ry="225" fill="url(#falloff)" /></mask>
         {@render definitions(import.meta.env.BASE_URL + 'ghost.png')}
-        <clipPath id="scan">
-          <rect class="reveal" x="-143" y="-72" width="286" height="212" />
-        </clipPath>
+
+        {#each machines as m, i}
+          <clipPath id={'scan-' + i}>
+            <rect x="-143" y={140 - 212 * m.scan} width="286" height={212 * m.scan} />
+          </clipPath>
+        {/each}
       </defs>
       <rect width="670" height="460" fill="url(#lattice)" mask="url(#field)" />
       {#each machines as m, i}
-        {@const running = lab.guests[i].state === 'running'}
         <g
           class="circuit"
-          class:inactive={!running}
+          opacity={phase(m.t, 70, 78)}
+          style:--offset={m.connection - 1}
           transform={i ? 'translate(670 0) scale(-1 1)' : ''}
         >
           <path d="M89 204 44 226V246L160 304H195L256 334M301 174 335 191V240" class="traces" />
@@ -78,27 +150,29 @@
             class="connection"
             opacity=".45"
           />
-          <path d="M148 253l11 -5 11 5 -11 5Z" class="led" />
+          <path d="M148 253l11 -5 11 5 -11 5Z" class="led" opacity={m.connection} />
           <path d="M39 226l5 -2 5 2 -5 2Z" fill="var(--edge)" />
         </g>
       {/each}
-      <g transform="translate(335 263)">
-        <g class="hardware">{@render mini(false)}</g>
-      </g>
+
+      <g transform={`translate(335 ${hostY})`}>{@render mini(false)}</g>
       {#each machines as m, i}
-        <g transform={'translate(' + m.x + ' 120)'}>
-          <g class="vm" style:--dx={335 - m.x + 'px'}>
-            <g clip-path="url(#scan)">{@render mini(true, lab.guests[i].state === 'running')}</g>
-          </g>
+        <g class="vm" transform={m.transform} opacity={Math.min(1, m.scan * 2)}>
+          <g clip-path={'url(#scan-' + i + ')'}>{@render mini(true)}</g>
         </g>
-        <path class="pin" d={'M' + m.x + ' 38v19'} stroke="var(--edge)" stroke-dasharray="2 3" />
+        <path
+          opacity={m.label}
+          d={'M' + m.x + ' 38v19'}
+          stroke="var(--edge)"
+          stroke-dasharray="2 3"
+        />
       {/each}
       <g class="captions" text-anchor="middle">
-        <text class="host-label" x="335" y="444">Mac mini host · Demo</text>
-        {#each lab.guests.slice(0, 2) as g, i}
-          <g transform={'translate(' + (i ? 571 : 99) + ' 301)'}>
-            <text class="ip">{g.state === 'running' ? g.ip : g.state}</text>
-            <g class="disk">
+        <text x="335" y={hostY + 181}>Mac mini host</text>
+        {#each machines as m, i}
+          <g opacity={m.label} transform={'translate(' + (i ? 571 : 99) + ' 301)'}>
+            <text>{m.ip}</text>
+            <g opacity={phase(m.t, 90, 100)} transform={'translate(0 ' + (1 - m.label) * 10 + ')'}>
               <g
                 transform="translate(-52 25)"
                 fill="var(--background)"
@@ -108,46 +182,79 @@
                 <path d="M-12 0v13c0 6 24 6 24 0V0" />
                 <ellipse rx="12" ry="4.4" /><path d="M-12 7c0 6 24 6 24 0" />
               </g>
-              <text x="13" y="38">64 GiB</text>
+              <text x="13" y="38">{m.disk} GiB</text>
             </g>
           </g>
         {/each}
       </g>
     </svg>
-  {/key}
-  <button
-    class="repeat"
-    type="button"
-    aria-label="Replay VM animation"
-    title="Replay VM animation"
-    onclick={() => cycle++}
-  >
-    <RotateCcw class="size-4" />
-  </button>
-  {#each machines as m, i}
-    {@const g = lab.guests[i]}
-    {@const action = g.state === 'running' ? 'Pause' : g.state === 'paused' ? 'Resume' : 'Start'}
-    <div class="toggle" style:left={m.x / 6.7 + '%'}>
+
+    {#each machines as m, i}
+      {#if m.label > 0}
+        <div class="toggle" style:left={m.x / 6.7 + '%'} style:opacity={m.label}>
+          {#if mounted}
+            <GuestEditor
+              name={m.name}
+              ip={m.ip}
+              disk={m.disk}
+              otherIP={guests[1 - i].ip}
+              save={(ip, disk) => {
+                guests[i].ip = ip
+                guests[i].disk = disk
+              }}
+            />
+          {:else}
+            <span class="font-mono text-sm">{m.name}</span>
+          {/if}
+        </div>
+      {/if}
+    {/each}
+  </div>
+  <p class="sr-only" aria-live="polite">{playing ? '' : summary}</p>
+  {#if mounted}
+    <div class="controls mx-auto flex max-w-sm items-start gap-4 px-2">
+      <div class="flex min-w-0 flex-1 flex-col">
+        <Slider
+          type="single"
+          value={position}
+          onpointerdown={stop}
+          onValueChange={scrub}
+          min={0}
+          max={200}
+          step={1}
+          thumbLabel="VM animation"
+          thumbText={progressText}
+          class="h-8"
+        />
+        <div class="grid grid-cols-3 font-mono text-xs text-muted-foreground">
+          {#each ['Host only', '1 VM', '2 VMs'] as name, i}
+            <button
+              class="cursor-pointer py-1 first:text-left last:text-right hover:text-foreground aria-pressed:text-signal"
+              aria-pressed={position === i * 100}
+              onclick={() => animate(position, i * 100)}
+            >
+              {name}
+            </button>
+          {/each}
+        </div>
+      </div>
       <Button
         variant="outline"
-        class="min-h-9 gap-2.5 px-3 font-mono shadow-none"
-        aria-label={action + ' ' + g.name + ' in demo'}
-        title={action + ' ' + g.name + ' in demo'}
-        onclick={() => change(i)}
+        size="icon"
+        class="motion-reduce:hidden"
+        aria-label={playing
+          ? 'Pause VM animation'
+          : position === 200
+            ? 'Replay VM animation'
+            : 'Play VM animation'}
+        onclick={() => (playing ? stop() : animate(position === 200 ? 0 : position, 200))}
       >
-        <span class="light" class:dim={g.state !== 'running'}
-        ></span>{g.name}{#if g.state !== 'running'}<span
-            class="text-xs text-muted-foreground max-[380px]:sr-only"
-          >
-            {g.state}
-          </span>{/if}
-        {#if g.state === 'running'}<Pause fill="currentColor" data-icon="inline-end" />{:else}<Play
-            data-icon="inline-end"
-          />{/if}
+        {#if playing}<Pause />{:else if position === 200}<RotateCcw />{:else}<Play />{/if}
       </Button>
     </div>
-  {/each}
-  <div class="sr-only">{description}.</div>
+  {:else}
+    <div class="h-14"></div>
+  {/if}
 </div>
 
 <style>
@@ -171,6 +278,8 @@
   }
   .connection {
     stroke: var(--signal);
+    stroke-dasharray: 1;
+    stroke-dashoffset: var(--offset);
     stroke-width: 2;
   }
   .led {
@@ -179,14 +288,6 @@
   .traces {
     stroke: var(--edge);
     opacity: 0.54;
-  }
-  .inactive .connection,
-  .inactive .led {
-    --signal: var(--edge);
-    stroke-dasharray: 4 6;
-  }
-  .inactive .led {
-    opacity: 0.5;
   }
   .captions {
     fill: var(--muted-foreground);
@@ -197,132 +298,15 @@
     stroke-width: 6;
     stroke-linejoin: round;
   }
-  .vm {
-    transform: scale(0.81);
-  }
-  .repeat {
-    position: absolute;
-    top: 3.5%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    padding: 10px;
-    color: var(--muted-foreground);
-    border-radius: 50%;
-    cursor: pointer;
-  }
-  .repeat:hover {
-    color: var(--foreground);
-    background: var(--muted);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .repeat {
-      display: none;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .hardware {
-      animation: descend 1.35s 1.5s cubic-bezier(0.45, 0, 0.18, 1) backwards;
-    }
-    .reveal {
-      animation: scan 1s 0.42s ease-in-out backwards;
-    }
-    .vm {
-      animation: split 1.35s 1.5s cubic-bezier(0.45, 0, 0.18, 1) backwards;
-    }
-    .circuit,
-    .host-label,
-    .pin {
-      animation: appear 0.4s 2.55s backwards;
-    }
-    .connection {
-      animation: connect 0.75s 2.72s ease-out backwards;
-    }
-    .circuit .led {
-      animation: appear 0.22s 3.18s backwards;
-    }
-    .ip {
-      animation: appear 0.38s 3.37s backwards;
-    }
-    .disk {
-      animation: attach 0.5s 3.75s ease-out backwards;
-    }
-    .repeat {
-      animation: appear 0.32s 4s backwards;
-    }
-    .toggle {
-      animation: appear 0.38s 2.55s backwards;
-    }
-    .toggle:focus-within,
-    .repeat:focus-visible {
-      animation: none;
-    }
-    @keyframes descend {
-      from {
-        transform: translateY(-66px);
-      }
-    }
-    @keyframes scan {
-      from {
-        transform: translateY(-215px);
-      }
-    }
-    @keyframes split {
-      from {
-        transform: translate(var(--dx), 77px) scale(1);
-      }
-    }
-    @keyframes connect {
-      from {
-        stroke-dasharray: 1;
-        stroke-dashoffset: -1;
-      }
-      to {
-        stroke-dasharray: 1;
-        stroke-dashoffset: 0;
-      }
-    }
-    @keyframes appear {
-      from {
-        opacity: 0;
-      }
-    }
-    @keyframes attach {
-      from {
-        opacity: 0;
-        transform: translateY(10px);
-      }
-    }
-  }
+
   .toggle {
     position: absolute;
     top: 3.5%;
     transform: translate(-50%, -50%);
   }
-  .light {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--signal);
-  }
-  .light.dim {
-    background: var(--muted-foreground);
-  }
-  .toggle :global(svg) {
-    height: 12px;
-    width: 12px;
-  }
-  .toggle :global(button:hover) {
-    border-color: var(--signal);
-  }
   @media (max-width: 560px) {
     .captions {
-      font-size: 21px;
-    }
-    .toggle :global(button) {
-      height: 36px;
-      gap: 0.4rem;
-      padding: 0 0.55rem;
-      font-size: 12px;
+      font-size: 22px;
     }
   }
 </style>
