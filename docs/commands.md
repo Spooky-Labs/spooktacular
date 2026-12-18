@@ -254,7 +254,7 @@ USAGE: spook doctor [--storage <storage>] [--guest <guest>]
 OPTIONS:
   --storage <storage>     Check service read access to an existing Spooktacular folder on this APFS
                           mount.
-  --guest <guest>         Check the guest SSH greeting via spookd and batch login via OpenSSH.
+  --guest <guest>         Check the guest SSH greeting and batch OpenSSH login independently.
   --version               Show the version.
   -h, --help              Show help information.
 ```

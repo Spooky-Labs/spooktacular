@@ -177,6 +177,14 @@ struct DaemonTests {
         try await host.call(Request(command: .run, name: "dev"))
         let result = try await host.call(testCLI().greetingRequest(sample(), milliseconds: 5_000))
         #expect(result.greeting?.issue == .denied)
+        let boot = try #require(result.bootID)
+        let inspect = Request(command: .inspect, name: "dev")
+        let current = try await host.call(inspect)
+        #expect(current.bootID == boot)
+        try await host.call(Request(command: .stop, name: "dev", force: true))
+        try await host.call(Request(command: .run, name: "dev"))
+        let restarted = try await host.call(inspect)
+        #expect(try #require(restarted.bootID) != boot)
     }
 
     @Test func identifierBoundaries() {

@@ -1,4 +1,4 @@
-# Spooktacular 0.5.3 retest on EC2 Mac
+# Spooktacular 0.5.4 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.3. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.4. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -93,7 +93,7 @@ Starting in v0.5.3, plain `spook wait qa-mac` asks the daemon for the greeting. 
 
 1. Repeat all four commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
 2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
-3. If Network.framework explicitly reports a Local Network denial to the service, expect the greeting diagnostic to identify the permission. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
+3. In v0.5.3 an explicit Local Network denial to the service fails the greeting. In v0.5.4, repeat plain `wait` and `doctor --guest` in each session. If only the service is denied, expect a real greeting from the CLI and a doctor advisory. If both are denied, expect an immediate failure naming both processes. Check that doctor still reports batch login separately. Recheck `run --wait`, `restart --wait` and prepared-clone key rotation in the lifecycle tests. Inspect VM state after a failed wait before retrying a start. OpenSSH failures may have different diagnostics. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
 4. In a disposable guest, exercise a temporary DNS or outbound HTTPS interruption during recipe preflight. Restore access before the last attempt. Check that setup runs once and the checksum is verified. Repeat with a persistent block and expect a bounded failure before the runner directory exists. Leave host networking and security policy untouched.
 
 ## Cancel a disposable install
@@ -133,7 +133,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.3](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.3). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.4). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

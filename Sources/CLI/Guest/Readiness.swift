@@ -80,6 +80,41 @@ extension CLI {
         return machine
     }
 
+    /// Doctor keeps the operator probe inside the service's original ten-second window.
+    private func diagnoseGreeting(_ machine: Machine, name: String) async throws -> Check {
+        let deadline = ContinuousClock.now + .seconds(10)
+        let request = greetingRequest(machine, milliseconds: 10_000)
+        let response = try await sendAsync(request, deadline: deadline + .seconds(1))
+        let issue = try greetingIssue(response, machine: machine)
+        guard issue == .denied else {
+            return Check(name: name, ok: issue == nil, remedy: issue?.explanation ?? "")
+        }
+        let boot = try fallbackBoot(response)
+        var last = SSHProbeIssue.connection
+        while ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            let received: Bool
+            do {
+                try await localGreetingAsync(machine.ip, deadline)
+                received = true
+            } catch let failure as SSHProbeIssue {
+                if failure == .denied { throw Failure(SSHProbeIssue.bothDenied) }
+                last = failure
+                received = false
+                try await Task.sleep(until: min(deadline, .now + .seconds(2)), clock: .continuous)
+            }
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { break }
+            let current = try await sendAsync(Request(command: .inspect, name: machine.name), deadline: deadline)
+            try validateGreeting(current, machine: machine, boot: boot)
+            if received {
+                return Check(name: name, ok: true, remedy: "",
+                             advisory: "macOS denied spookd Local Network access. spook verified the greeting in this session.")
+            }
+        }
+        return Check(name: name, ok: false, remedy: "\(SSHProbeIssue.denied.explanation) Operator check failed. \(last.explanation)")
+    }
+
     /// Report service readiness and the operator's login independently for the same running guest.
     func diagnoseGuest(_ name: String, hostChecks: [Check]) async throws {
         var checks = hostChecks
@@ -94,10 +129,7 @@ extension CLI {
             return try reportChecks(checks)
         }
         do {
-            let request = greetingRequest(machine, milliseconds: 10_000)
-            let response = try await sendAsync(request, deadline: .now + .seconds(11))
-            let issue = try greetingIssue(response, machine: machine)
-            checks.append(Check(name: greeting, ok: issue == nil, remedy: issue?.explanation ?? ""))
+            checks.append(try await diagnoseGreeting(machine, name: greeting))
         } catch {
             try Task.checkCancellation()
             checks.append(Check(name: greeting, ok: false, remedy: error.localizedDescription))

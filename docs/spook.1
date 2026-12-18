@@ -128,6 +128,8 @@ With
 ask spookd to check the running guest's SSH greeting and separately run
 .Cm true
 through batch SSH with strict host key checking.
+If macOS explicitly denies spookd Local Network access, spook checks the greeting
+from the operator's session and reports a successful retry as an advisory.
 For the same running guest, the login check can succeed even if the greeting check fails.
 Use the same operator and launch context as the workload.
 No password prompt is available.
@@ -354,6 +356,11 @@ Use
 only for the first macOS boot to read the password once from standard input.
 .It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -https Ar host
 By default, spookd waits for the SSH server to send its identification line on port 22.
+Only an explicit Local Network denial to spookd triggers a retry from the
+operator's session, within the original timeout and for the same boot.
+This also applies to run, restart and provision when they wait for SSH.
+If both checks are denied, the command fails.
+Check the VM's state before retrying a start.
 An open TCP port alone is insufficient during boot.
 By default a successful probe does not verify authentication.
 With
