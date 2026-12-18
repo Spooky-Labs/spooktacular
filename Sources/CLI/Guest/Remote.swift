@@ -22,6 +22,8 @@ enum Remote {
         case json
         /// Limit counter output and keep simultaneous SSH errors off the terminal.
         case metrics
+        /// Capture only a small response and classify SSH errors without echoing stderr.
+        case probe(ContinuousClock.Instant)
     }
     /// Builds batch options that require an already trusted per-VM host key and a short connection timeout.
     static func arguments(_ machine: Machine) -> [String] {
@@ -53,6 +55,14 @@ enum Remote {
                 let status: Subprocess.TerminationStatus
                 var text: String?
                 switch output {
+                case .probe:
+                    let result = try await Subprocess.run(target, arguments: .init(args),
+                        output: .string(limit: 4096), error: .string(limit: 16 * 1024))
+                    status = result.terminationStatus
+                    if case .exited(255) = status {
+                        throw GuestReadiness.sshFailure(result.standardError)
+                    }
+                    text = result.standardOutput
                 case .metrics:
                     let result = try await Subprocess.run(target, arguments: .init(args),
                         output: .string(limit: 16 * 1024), error: .discarded)
@@ -76,7 +86,12 @@ enum Remote {
                 }
                 return RemoteResult(machine: machine.name, exitCode: code, stdout: text)
             }
-            if let timeout {
+            if case .probe(let deadline) = output {
+                group.addTask {
+                    try await Task.sleep(until: deadline, clock: .continuous)
+                    throw Failure("Guest readiness probe timed out.", code: 124)
+                }
+            } else if let timeout {
                 group.addTask {
                     try await Task.sleep(for: .seconds(timeout))
                     throw Failure("Timed out on \(machine.name). The remote process may still be running.", code: 124)

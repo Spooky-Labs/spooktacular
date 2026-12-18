@@ -71,53 +71,140 @@ struct SSHGreeting {
     }
 }
 
+/// The last observed stage of the SSH greeting probe.
+enum SSHProbeIssue: Error, Equatable {
+    /// Network.framework explicitly reported a local network policy denial.
+    case denied
+    /// The destination refused port 22.
+    case refused
+    /// No usable route to the guest was reported.
+    case unreachable
+    /// The TCP connection did not become ready.
+    case connection
+    /// TCP opened but no valid SSH identification line arrived.
+    case greeting
+
+    /// Classify only an explicit policy signal as a privacy denial.
+    static func classify(_ error: NWError, reason: NWPath.UnsatisfiedReason?) -> Self {
+        if reason == .localNetworkDenied { return .denied }
+        switch error {
+        case .posix(.ECONNREFUSED): return .refused
+        case .posix(.ENETUNREACH), .posix(.EHOSTUNREACH), .posix(.ENETDOWN): return .unreachable
+        default: return .connection
+        }
+    }
+
+    /// Advice specific to the failed stage without logging guest data.
+    var explanation: String {
+        switch self {
+        case .denied:
+            return "macOS denied local network access. Check Privacy & Security > Local Network on the host and retry from the same launch context."
+        case .refused: return "TCP port 22 refused the connection."
+        case .unreachable: return "No route to the guest."
+        case .connection: return "TCP port 22 did not connect."
+        case .greeting: return "TCP connected without a valid SSH greeting."
+        }
+    }
+}
+
 private final class SSHProbe: Sendable {
     let connection: NWConnection
     let finished = DispatchSemaphore(value: 0)
+    let events = AsyncStream.makeStream(of: Result<Bool, SSHProbeIssue>.self, bufferingPolicy: .bufferingNewest(1))
     let greeting = Mutex(SSHGreeting())
+    let state = Mutex<(connected: Bool, result: Result<Bool, SSHProbeIssue>?)>((false, nil))
 
     init(_ ip: String) {
         connection = NWConnection(host: .init(ip), port: 22, using: .tcp)
+    }
+
+    func finish(_ result: Result<Bool, SSHProbeIssue>) {
+        let accepted = state.withLock {
+            guard $0.result == nil else { return false }
+            $0.result = result
+            return true
+        }
+        guard accepted else { return }
+        finished.signal()
+        events.continuation.yield(result)
+        events.continuation.finish()
     }
 
     func read() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] data, _, done, error in
             guard let self else { return }
             if let data, greeting.withLock({ $0.consume(data) }) {
-                finished.signal()
+                finish(greeting.withLock { $0.ready } ? .success(true) : .failure(.greeting))
             } else if done || error != nil {
-                finished.signal()
+                finish(.failure(.greeting))
             } else {
                 read()
             }
         }
     }
 
-    func check(until deadline: DispatchTime) -> Bool {
-        connection.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .ready: self?.read()
-            case .failed, .waiting: self?.finished.signal()
+    func start() {
+        connection.stateUpdateHandler = { [weak self] next in
+            guard let self else { return }
+            switch next {
+            case .ready:
+                state.withLock { $0.connected = true }
+                read()
+            case .failed(let error), .waiting(let error):
+                let issue = SSHProbeIssue.classify(error, reason: connection.currentPath?.unsatisfiedReason)
+                finish(.failure(issue == .connection && state.withLock { $0.connected } ? .greeting : issue))
             default: break
             }
         }
         connection.start(queue: .global())
+    }
+
+    func checkAsync(until deadline: ContinuousClock.Instant) async throws -> Bool {
+        let timer = Task {
+            try await Task.sleep(until: deadline, clock: .continuous)
+            finish(.failure(state.withLock { $0.connected ? .greeting : .connection }))
+        }
+        defer {
+            timer.cancel()
+            connection.cancel()
+        }
+        try Task.checkCancellation()
+        start()
+        for await result in events.stream {
+            try Task.checkCancellation()
+            return try result.get()
+        }
+        throw CancellationError()
+    }
+
+    func check(until deadline: DispatchTime) throws -> Bool {
+        start()
         defer { connection.cancel() }
-        guard finished.wait(timeout: deadline) == .success else { return false }
-        return greeting.withLock { $0.ready }
+        _ = finished.wait(timeout: deadline)
+        return try state.withLock { $0.result ?? .failure($0.connected ? .greeting : .connection) }.get()
     }
 }
 
 /// Checks for an SSH greeting on port 22 by an absolute deadline without attempting login.
-func probeSSH(_ ip: String, until deadline: DispatchTime) -> Bool {
+func probeSSH(_ ip: String, until deadline: DispatchTime) throws -> Bool {
     let probe = SSHProbe(ip)
-    return withExtendedLifetime(probe) { probe.check(until: deadline) }
+    return try withExtendedLifetime(probe) { try probe.check(until: deadline) }
+}
+
+/// Probe without blocking a cooperative executor thread during diagnostics.
+func probeSSHAsync(_ ip: String, until deadline: ContinuousClock.Instant) async throws -> Bool {
+    let probe = SSHProbe(ip)
+    return try await probe.checkAsync(until: deadline)
 }
 
 extension CLI {
     /// Verifies that the named guest is still running at the expected address with the same SSH identity.
     func checkSSHGuest(_ machine: Machine) throws {
-        let current = try inspect(machine.name)
+        try checkSSHGuest(machine, current: inspect(machine.name))
+    }
+
+    /// Reject stale results if the guest changed during an asynchronous probe.
+    func checkSSHGuest(_ machine: Machine, current: Status) throws {
         guard current.state == "running" else { throw Failure("Guest stopped before SSH became available.") }
         guard current.machine.hostAlias == machine.hostAlias, current.machine.ip == machine.ip else {
             throw Failure("The VM identity or address changed while waiting for SSH. Check spook inspect \(machine.name).")
@@ -135,13 +222,19 @@ extension CLI {
     func waitForSSH(_ machine: Machine, timeout: TimeInterval) throws {
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         let deadline = DispatchTime.now() + timeout
+        var last = SSHProbeIssue.connection
         while DispatchTime.now() < deadline {
             try checkSSHGuest(machine)
-            if try sshReady(machine.ip, min(deadline, .now() + 10)) { return }
+            do {
+                if try sshReady(machine.ip, min(deadline, .now() + 10)) { return }
+            } catch let issue as SSHProbeIssue {
+                if issue == .denied { throw Failure("\(machine.ip) — \(issue.explanation)") }
+                last = issue
+            }
             let now = DispatchTime.now()
             guard now < deadline else { break }
             Thread.sleep(forTimeInterval: min(2, Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9))
         }
-        throw Failure("No SSH greeting at reserved address \(machine.ip) within \(Int(timeout)) seconds. Check Remote Login and the DHCP lease for \(machine.mac). Retry with spook wait \(machine.name).")
+        throw Failure("No SSH greeting at reserved address \(machine.ip) within \(Int(timeout)) seconds. \(last.explanation) Check Remote Login and the DHCP lease for \(machine.mac). Retry with spook wait \(machine.name).")
     }
 }

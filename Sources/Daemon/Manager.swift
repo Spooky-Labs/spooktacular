@@ -35,6 +35,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private var busy = Set<String>()
     private var errors = [String: String]()
     private var installing: Guest?
+    private var activeInstall: (name: String, job: InstallJob)?
+    private let checkSpace: @Sendable (URL) throws -> UInt64
     private var fetching = false
 
     /// Opens the machine library and loads its saved records.
@@ -46,6 +48,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///   - fetchImage: A provider for the latest compatible restore image.
     ///   - routes: A provider of IPv4 destinations to avoid when allocating subnets.
     ///   - resolveMount: Resolves an independently mounted APFS filesystem.
+    ///   - checkSpace: Free bytes on each installation volume.
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL, operatorID: uid_t = geteuid(),
@@ -53,7 +56,9 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
          routes: @escaping () throws -> [Network.Route] = Network.routes,
          resolveMount: @escaping @Sendable (String) throws -> LibraryLocation = GuestStorage.mounted,
+         checkSpace: @escaping @Sendable (URL) throws -> UInt64 = LibraryStorage.available,
          maintenance: @escaping () -> Bool = { false }) throws {
+        self.checkSpace = checkSpace
         self.resolveMount = resolveMount
         self.makeGuest = makeGuest
         self.fetchImage = fetchImage
@@ -189,11 +194,26 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             mount = nil
             parent = machines
         }
+        // Destination preparation suspended the actor. Recheck the global slot before claiming it.
+        guard installing == nil else { throw Failure("Another installation is in progress.") }
         if let source = request.source { return try await instantiate(request, source: source, image: image, parent: parent, mount: mount) }
         try checkCapacity(request.guest)
         installing = request.guest
         defer { installing = nil }
-        guard try LibraryStorage.available(parent) > 512 * 1024 * 1024 else { throw Failure("Less than 512 MiB available on the VM volume.") }
+        var paths = [parent]
+        if request.guest == .macos && image == nil {
+            paths += [images, FileManager.default.temporaryDirectory]
+        }
+        let job = InstallJob(paths: paths, available: checkSpace)
+        activeInstall = (name, job)
+        defer { activeInstall = nil }
+        return try await job.run {
+            try await self.install(request, image: image, parent: parent, mount: mount)
+        }
+    }
+
+    private func install(_ request: Request, image: FileHandle?, parent: URL, mount: LibraryLocation?) async throws -> Response {
+        let name = request.name
         Activity.current?(JobProgress(stage: "Preparing VM storage"))
         let stage = parent.appendingPathComponent(".install-\(UUID().uuidString)")
         let fm = FileManager.default
@@ -213,7 +233,9 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             } else {
                 ipsw = try await latest()
             }
+            try Task.checkCancellation()
             let metadata = try await VZMacOSRestoreImage.image(from: ipsw)
+            try Task.checkCancellation()
             guard metadata.operatingSystemVersion.majorVersion >= 27,
                   let requirements = metadata.mostFeaturefulSupportedConfiguration else {
                 throw Failure("A compatible macOS 27 or later IPSW is required.")
@@ -251,6 +273,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             try await vm.install(from: restore)
             if image != nil { try fm.removeItem(at: restore) }
         }
+        // Publication is synchronous on the VM actor after this final cancellation point.
+        try Task.checkCancellation()
         try save(record, to: stage)
         try publish(record, stage: stage, mount: mount)
         return Response(message: "Created \(name). Start with spook run \(name).")
@@ -346,6 +370,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         default: break
         }
         guard Self.validName(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
+        if request.command == .installCancel {
+            guard let activeInstall, activeInstall.name == name, activeInstall.job.cancel() else {
+                throw Failure("No cancellable installation for \(name).")
+            }
+            return Response(message: "Cancellation requested for \(name). Wait for create to finish cleanup before retrying.")
+        }
         // Keep the destination and name reserved across storage awaits. Unrelated
         // library operations can proceed until a real installation starts.
         let reservesMount = [.createPlaced, .storageAttach, .storageMove].contains(request.command)

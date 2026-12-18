@@ -81,6 +81,11 @@ extension CLI {
     ///
     /// - Throws: A failure with exit code 3 if any reported check fails.
     func doctor(storage: String? = nil) throws {
+        try reportChecks(hostChecks(storage: storage))
+    }
+
+    /// Collect the local checks before starting any optional asynchronous guest work.
+    func hostChecks(storage: String?) throws -> [Check] {
         if let storage { try validateMountPath(storage) }
         let info = ProcessInfo.processInfo
         let service = try? send(Request(command: .info))
@@ -110,6 +115,11 @@ extension CLI {
                 checks.append(Check(name: label, ok: false, remedy: error.localizedDescription))
             }
         }
+        return checks
+    }
+
+    /// Emit a single diagnostic report and preserve the doctor exit status.
+    func reportChecks(_ checks: [Check]) throws {
         if asJSON { try json(checks) }
         else {
             for check in checks {
@@ -117,7 +127,7 @@ extension CLI {
                 output(colors.paint(clear ? "✓ " : "! ", clear ? .success : .warning) + check.summary)
             }
         }
-        if !checks.allSatisfy(\.ok) { throw Failure("Some host checks failed.", code: 3) }
+        if !checks.allSatisfy(\.ok) { throw Failure("Some diagnostic checks failed.", code: 3) }
     }
 
     /// Validates a finite sampling interval from 0.25 to 3,600 seconds.

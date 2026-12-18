@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.5.1"
+let spookVersion = "0.5.2"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -50,6 +50,8 @@ struct Request: Codable {
         case create
         /// Place a new VM on a dedicated volume. Older daemons must reject this request.
         case createPlaced
+        /// Cancel a named, unpublished installation.
+        case installCancel
         /// Register a complete guest from a mounted APFS volume.
         case storageAttach
         /// Forget a VM locally, preserving the volume.

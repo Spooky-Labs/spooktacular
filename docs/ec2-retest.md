@@ -1,4 +1,4 @@
-# Spooktacular 0.5.1 retest on EC2 Mac
+# Spooktacular 0.5.2 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.1. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.2. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -69,6 +69,28 @@ spook ps -a
 
 Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
 
+## Check unattended SSH and guest HTTPS
+
+Before stopping the disposable guest in the first-boot test, run these as the registered operator. Alternatively, start it again with `spook run qa-mac --wait`.
+
+```sh
+spook doctor --guest qa-mac --json
+spook wait qa-mac --https github.com --timeout 120
+```
+
+Expect separate successful SSH greeting and batch login checks, then an HTTPS response. The second probe checks the root path and accepts 2xx or 3xx. Test the recipe’s full endpoints separately.
+
+1. Repeat both commands from the actual automation job. Let it start the checks after the initiating SSH session closes. Save the exit codes and stage names in a private job log. After a planned reboot, restart the guest and repeat with no interactive login. If the workload requires a console session, record that dependency.
+2. In an isolated job without the guest login key or SSH agent, confirm that the greeting can pass while batch login fails and doctor exits 3. Restore the original job context. Keep strict host verification on.
+3. If macOS reports a Local Network denial, expect the CLI to name that permission promptly. Record an unobserved denial as untested. A closed port, wrong lease or a missing greeting must never be labelled a privacy denial on its own.
+4. In a disposable guest, exercise a temporary DNS or outbound HTTPS interruption during recipe preflight. Restore access before the last attempt. Check that setup runs once and the checksum is verified. Repeat with a persistent block and expect a bounded failure before the runner directory exists. Leave host networking and security policy untouched.
+
+## Cancel a disposable install
+
+Use an unused name on an idle test host. Start `spook create qa-cancel`. During installation, run `spook install cancel qa-wrong` from another terminal and confirm the active operation continues. Run `spook install cancel qa-cancel`. Expect a cancellation acknowledgement, then a nonzero exit from the original create command. Confirm `spook ps -a` contains no partial VM, existing guests remain intact and a new installation with the same name can finish. Repeating cancel after completion must fail and preserve the VM.
+
+For the space safeguard, use only an isolated test volume with a quota and sufficient room on the host. Check the preflight failure at 1 GiB free or less. If a safely bounded fixture is available, exercise the threshold during an install and check cleanup and retry. Never fill the host startup disk. Record untested cases.
+
 ## Prepared and fresh clones
 
 Run the next block only with a trusted source and trusted siblings. A prepared clone initially shares its source's server keys and account. Rotate before opening any SSH session under the new alias.
@@ -97,7 +119,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.1](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.1). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.2](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.2). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -108,6 +130,6 @@ spook environment apply qa-runner gitlab-runner.json
 guest_secret | spook stop qa-runner --ssh --password-stdin
 ```
 
-Both installations should report successful checks. On a separate disposable guest with blocked outbound HTTPS and working SSH, confirm that applying a runner recipe fails before creating the runner directory and names the endpoint and suggests checking the URL, DNS, TLS, outbound TCP 443 and proxy rules for HTTPS HEAD requests. Leave host routes and firewall rules alone. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
+Both installations should report successful checks. Repeat on a separate prepared clone with no runner installed, using `spook environment apply` for each recipe. Record fresh and prepared outcomes separately. On a separate disposable guest with blocked outbound HTTPS and working SSH, confirm that applying a runner recipe fails before creating the runner directory and names the endpoint and suggests checking the URL, DNS, TLS, outbound TCP 443 and proxy rules for HTTPS HEAD requests. Leave host routes and firewall rules alone. Confirm that `spook create qa-invalid --disk -5G --dry-run` exits with code 2 and identifies the invalid size. After confirming that `qa-absent` is absent, try `spook create qa-invalid --from qa-absent` and `spook template rm qa-absent --yes`. Both should suggest `spook template list`.
 
 When finished, remove only the disposable resources you created. The persistent guest `qa-mac` and the templates `qa-clean` and `qa-prepared` remain until explicitly removed.

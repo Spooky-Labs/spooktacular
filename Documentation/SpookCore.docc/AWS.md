@@ -132,6 +132,12 @@ Set the guest password at first boot. `--wait` checks the SSH greeting. The firs
 
 Repeat with a second name such as `build`. Two macOS guests can be active, including paused guests. The host can reach each guest over its private subnet. Check routing and firewall rules before trusting guest isolation. Keep the service local to the host.
 
+### Check automation after disconnecting
+
+Run `spook doctor --guest dev --json` and `spook wait dev --https github.com --timeout 120` with v0.5.2 or later from the actual job. Repeat after the initiating SSH connection closes and after a planned reboot, once the guest is running again. An agent may depend on an SSH agent socket or credentials that disappeared with the session. Compare the greeting and login checks separately before changing network settings.
+
+Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
+
 ### Run CI and recover from failure
 
 Follow <doc:GuestAccess> for noninteractive login and <doc:Environments> for runner setup. Review recipes before execution. Register each runner separately. Keep credentials out of templates, shell arguments and logs. Before accepting untrusted jobs, verify guest access to other guests, host services and [EC2 instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) is blocked. Test without retrieving credentials. Review [GitHub’s runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).

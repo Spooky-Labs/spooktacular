@@ -30,6 +30,15 @@ struct CLI {
     /// A bounded probe for an SSH identification line.
     var sshReady: (String, DispatchTime) throws -> Bool = probeSSH
 
+    /// Asynchronous greeting check used by diagnostics.
+    var asyncGreeting: (String, ContinuousClock.Instant) async throws -> Bool = probeSSHAsync
+    /// Inventory lookup constrained by the same deadline as the guest checks.
+    var readinessLookup: (Request, ContinuousClock.Instant) async throws -> Response = readinessRequest
+    /// An authenticated read-only SSH operation for guest diagnostics and readiness.
+    var guestProbe: (Machine, String, ContinuousClock.Instant) async throws -> RemoteResult = { machine, command, deadline in
+        try await Remote.ssh(machine, command: command, timeout: nil, output: .probe(deadline))
+    }
+
     /// Sends a request and checks the reply's wire version.
     ///
     /// - Throws: The transport error or a version mismatch if the daemon and CLI are incompatible.
@@ -62,6 +71,13 @@ struct CLI {
     /// Looks up a guest without blocking the cooperative executor.
     func inspectAsync(_ name: String) async throws -> Status {
         try machineStatus(await sendAsync(Request(command: .inspect, name: name)))
+    }
+
+    /// Check the daemon protocol before using an address for an SSH probe.
+    func readinessStatus(_ name: String, deadline: ContinuousClock.Instant) async throws -> Status {
+        try Task.checkCancellation()
+        let response = try await readinessLookup(Request(command: .inspect, name: name), deadline)
+        return try machineStatus(checked(response))
     }
 
     private func machineStatus(_ response: Response) throws -> Status {
@@ -104,10 +120,18 @@ struct CLI {
         case let a as Spook.EnvPush: try publishEnvironment(a)
         case let a as Spook.EnvPull: try downloadEnvironment(a)
         case is Spook.Info: try hostInfo()
-        case let a as Spook.Doctor: try doctor(storage: a.storage)
+        case let a as Spook.Doctor:
+            if let name = a.guest {
+                let checks = try hostChecks(storage: a.storage)
+                pending = { try await cli.diagnoseGuest(name, hostChecks: checks) }
+            } else {
+                try doctor(storage: a.storage)
+            }
         case is Spook.StatusCommand:
             let report = try send(Request(command: .info))
             if asJSON { try json(report) } else { output(colors.serviceStatus(report.message)) }
+        case let a as Spook.InstallCancel:
+            try result(send(Request(command: .installCancel, name: a.name)).message)
         case is Spook.Pull: try install(Request(command: .image))
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
@@ -123,8 +147,17 @@ struct CLI {
         case let a as Spook.Add: try addAccount(a)
         case let a as Spook.Wait:
             let timeout = try settings.timeout(a.timeout)
-            try waitForSSH(inspect(a.name).machine, timeout: timeout)
-            try result("Guest SSH server responded. Login has not been verified.")
+            if let host = a.https {
+                try GuestReadiness.validate(host)
+                let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
+                pending = {
+                    let target = try await cli.sshTarget(a.name, deadline: deadline)
+                    try await cli.waitForHTTPS(target, host: host, deadline: deadline)
+                }
+            } else {
+                try waitForSSH(inspect(a.name).machine, timeout: timeout)
+                try result("Guest SSH server responded. Login has not been verified.")
+            }
         case let a as Spook.Provision: try provision(a)
         case let a as Spook.Inspect: try json(inspect(a.name))
         case let a as Spook.Ip:

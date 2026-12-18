@@ -55,6 +55,13 @@ extension VZVirtualMachine: GuestRuntime {
             report?(JobProgress(stage: "Installing macOS", completed: Int64(progress.fractionCompleted * 100), total: 100))
         }
         defer { observation.invalidate() }
-        try await installer.install()
+        let progress = installer.progress
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try await installer.install()
+        } onCancel: {
+            // Never stop or pause a VM during installation. Await install() before cleanup.
+            progress.cancel()
+        }
     }
 }

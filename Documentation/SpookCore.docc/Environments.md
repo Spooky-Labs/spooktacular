@@ -25,6 +25,8 @@ If `build` is already running, has SSH access and has no runner installed, you c
 
     spook environment apply build runner.json
 
+The v0.5.2 recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
+
 ### Connect the runner to GitHub
 
 With this recipe, both paths check HTTPS from the guest, verify the archive’s SHA-256 checksum and print the installed runner version. A successful check leaves the VM running. It does not install Xcode, register a runner or start a job.
