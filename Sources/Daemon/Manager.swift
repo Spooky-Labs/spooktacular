@@ -28,8 +28,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private let maintenance: () -> Bool
     private var busy = Set<String>()
     private var errors = [String: String]()
-    private var installing: Guest?
-    private var activeInstall: (name: String, job: InstallJob)?
+    // Cloning and migration reserve the same slot but have no cancellable installer.
+    private var installing: (guest: Guest, name: String, job: InstallJob?)?
     private let checkSpace: @Sendable (URL) throws -> UInt64
     private var fetching = false
 
@@ -127,12 +127,17 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     private func checkCapacity(_ guest: Guest) throws {
         let count = live.keys.filter { records[$0]?.guest == .macos }.count
-        if guest == .macos && count + (installing == .macos ? 1 : 0) >= 2 {
+        if guest == .macos && count + (installing?.guest == .macos ? 1 : 0) >= 2 {
             throw Failure("Two macOS guests are already active. Stop one before starting or installing another.")
         }
     }
 
     // MARK: - Image retrieval and VM creation
+
+    private func allocateSubnet() throws -> String {
+        let destinations = try routes()
+        return try Network.allocate(excluding: Set(records.values.map(\.subnet)), destinations: destinations)
+    }
 
     private func latest() async throws -> URL {
         guard !fetching else { throw Failure("An image download is already in progress.") }
@@ -152,7 +157,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                   account.fullName.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.contains("\0") }) ?? true
             else { throw Failure("Check macOS account options. SSH keys require Remote Login.") }
         }
-        try checkResources(request.cpus, request.memory)
+        try Hardware.checkResources(request.cpus, request.memory)
         let mount: LibraryLocation?
         let parent: URL
         if request.command == .createPlaced {
@@ -168,15 +173,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         guard installing == nil else { throw Failure("Another installation is in progress.") }
         if let source = request.source { return try await instantiate(request, source: source, image: image, parent: parent, mount: mount) }
         try checkCapacity(request.guest)
-        installing = request.guest
-        defer { installing = nil }
         var paths = [parent]
         if request.guest == .macos && image == nil {
             paths += [images, FileManager.default.temporaryDirectory]
         }
         let job = InstallJob(paths: paths, available: checkSpace)
-        activeInstall = (name, job)
-        defer { activeInstall = nil }
+        installing = (request.guest, name, job)
+        defer { installing = nil }
         return try await job.run {
             try await self.install(request, image: image, parent: parent, mount: mount)
         }
@@ -190,51 +193,10 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: stage) }
         let hardware = Hardware(folder: stage)
-        var cpu = request.cpus ?? 4
-        var memory = request.memory ?? Machine.defaultMemoryGiB * gib
-        var disk = request.disk ?? 64 * gib
-        var restore: URL?
-        switch request.guest {
-        case .macos:
-            let ipsw: URL
-            if let image {
-                ipsw = stage.appendingPathComponent("source.ipsw")
-                try await Images.copy(image, to: ipsw)
-            } else {
-                ipsw = try await latest()
-            }
-            try Task.checkCancellation()
-            let metadata = try await VZMacOSRestoreImage.image(from: ipsw)
-            try Task.checkCancellation()
-            guard metadata.operatingSystemVersion.majorVersion >= 27,
-                  let requirements = metadata.mostFeaturefulSupportedConfiguration else {
-                throw Failure("A compatible macOS 27 or later IPSW is required.")
-            }
-            let minimumCPU = requirements.minimumSupportedCPUCount
-            let minimumRAM = requirements.minimumSupportedMemorySize
-            if request.cpus == nil { cpu = max(cpu, minimumCPU) }
-            if request.memory == nil { memory = max(memory, minimumRAM) }
-            guard cpu >= minimumCPU, memory >= minimumRAM, disk > 0, disk <= UInt64(Int64.max) else {
-                throw Failure("Image requires at least \(minimumCPU) CPUs and \(minimumRAM / (1 << 20)) MiB of memory. Check disk size too.")
-            }
-            try checkResources(cpu, memory)
-            Activity.current?(JobProgress(stage: "Creating virtual disk"))
-            try hardware.initializeMac(requirements.hardwareModel, size: disk)
-            restore = ipsw
-        case .linux:
-            guard let image, request.disk == nil else {
-                throw Failure("Linux needs an installed ARM64 EFI raw disk. Its size is inherited.")
-            }
-            try await Images.copy(image, to: hardware.disk)
-            guard let size = try fm.attributesOfItem(atPath: hardware.disk.path)[.size] as? NSNumber else { throw Failure("Missing disk size.") }
-            disk = size.uint64Value
-            _ = try VZEFIVariableStore(creatingVariableStoreAt: hardware.variables)
-        }
-        let destinations = try routes()
-        let excluded = Set(records.values.map(\.subnet))
+        let (cpu, memory, disk, restore) = try await hardware.prepareInstallation(request, image: image, latest: latest)
         let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
-                             subnet: try Network.allocate(excluding: excluded, destinations: destinations),
+                             subnet: try allocateSubnet(),
                              firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
         Activity.current?(JobProgress(stage: "Reserving private network"))
         let vm = try makeGuest(hardware, record)
@@ -276,17 +238,6 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                 return try await dispatch(request, image: image)
             }
             return try await activity.perform(request) { try await dispatch(request, image: image) }
-        }
-    }
-
-    private func checkResources(_ cpus: Int?, _ memory: UInt64?) throws {
-        let limits = VZVirtualMachineConfiguration.self
-        if let cpus, !(limits.minimumAllowedCPUCount...limits.maximumAllowedCPUCount).contains(cpus) {
-            throw Failure("Choose between \(limits.minimumAllowedCPUCount) and \(limits.maximumAllowedCPUCount) virtual CPUs.")
-        }
-        let mib: UInt64 = 1 << 20
-        if let memory, !(limits.minimumAllowedMemorySize...limits.maximumAllowedMemorySize).contains(memory) || !memory.isMultiple(of: mib) {
-            throw Failure("Choose a whole number of MiB between \(limits.minimumAllowedMemorySize / mib) and \(limits.maximumAllowedMemorySize / mib).")
         }
     }
 
@@ -344,7 +295,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         let name = request.name
         guard validIdentifier(name) else { throw Failure("Use a lowercase machine name starting with a letter, up to 63 characters.") }
         if request.command == .installCancel {
-            guard let activeInstall, activeInstall.name == name, activeInstall.job.cancel() else {
+            guard let installing, installing.name == name, let job = installing.job, job.cancel() else {
                 throw Failure("No cancellable installation for \(name).")
             }
             return Response(message: "Cancellation requested for \(name). Wait for create to finish cleanup before retrying.")
@@ -420,7 +371,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         let name = record.name
         guard live[name] == nil else { throw Failure("\(name) is already active.") }
         try checkCapacity(record.guest)
-        try checkResources(record.cpus, record.memory)
+        try Hardware.checkResources(record.cpus, record.memory)
         let names = request.volumes ?? []
         guard Set(names).count == names.count else { throw Failure("Repeated data volume.") }
         let disks = try names.map { try availableVolume($0) }
@@ -576,7 +527,7 @@ extension Manager {
         let stage = parent.appendingPathComponent(".branch-\(UUID())")
         defer { try? FileManager.default.removeItem(at: stage) }
         if mount != nil {
-            installing = base.guest
+            installing = (base.guest, request.name, nil)
             defer { installing = nil }
             try await GuestStorage.copy(template, to: stage)
             try GuestStorage.validateFiles(stage)
@@ -589,13 +540,11 @@ extension Manager {
         if base.guest == .macos {
             try VZMacMachineIdentifier().dataRepresentation.write(to: hardware.identifier, options: .atomic)
         }
-        let routes = try self.routes()
-        let used = Set(records.values.map(\.subnet))
         let child = Machine(name: request.name, guest: base.guest,
                             user: base.firstBoot && request.account != nil ? request.user : base.user,
                             cpus: request.cpus ?? base.cpus, memory: request.memory ?? base.memory, disk: base.disk,
                             mac: VZMACAddress.randomLocallyAdministered().string,
-                            subnet: try Network.allocate(excluding: used, destinations: routes),
+                            subnet: try allocateSubnet(),
                             firstBoot: base.firstBoot, account: request.account ?? base.account,
                             layers: count + 1, template: source, ephemeral: request.ephemeral,
                             templateInstanceID: base.firstBoot ? nil : base.instanceID, instanceID: UUID())
@@ -833,7 +782,7 @@ extension Manager {
     private func register(_ request: Request, entry: GuestStorage) throws -> Response {
         let record = entry.machine
         let id = entry.macIdentifier
-        try checkResources(record.cpus, record.memory)
+        try Hardware.checkResources(record.cpus, record.memory)
         let name = record.name
         let mount = entry.mount
         for other in records.values {
@@ -880,7 +829,7 @@ extension Manager {
         let entry = GuestStorage(mount: mount, machine: record, macIdentifier: id)
         _ = try await prepare(mount, preview: preview)
         if preview { return Response(message: "Would move \(name) to \(mount.url.path). Folder readable. Write access unverified.") }
-        installing = record.guest
+        installing = (record.guest, name, nil)
         defer { installing = nil }
         return try await entry.migrate(from: source, snapshots: oldHistory, reader: reader) {
             try persist(name, entry)

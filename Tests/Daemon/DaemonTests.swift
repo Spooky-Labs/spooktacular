@@ -85,6 +85,14 @@ private final class Host {
         return try await exchangeAsync(request, image: image, over: connection, deadline: .now + .seconds(10))
     }
 
+    func importLinuxFixture() async throws {
+        let disk = try temporaryFile(String(repeating: "x", count: 1024 * 1024))
+        defer { try? FileManager.default.removeItem(at: disk) }
+        let image = try FileHandle(forReadingFrom: disk)
+        defer { try? image.close() }
+        try await call(Request(command: .create, name: "dev", guest: .linux), image: image)
+    }
+
     func status(_ name: String = "dev") async throws -> Status {
         let response = try await call(Request(command: .inspect, name: name))
         return try #require(response.machines.first)
@@ -107,11 +115,7 @@ struct DaemonTests {
     @Test func failedMigrationRestoresGuestAndSnapshots() async throws {
         let h = try Host([])
         let fm = FileManager.default
-        let disk = try temporaryFile(String(repeating: "x", count: 1024 * 1024))
-        defer { try? fm.removeItem(at: disk) }
-        let image = try FileHandle(forReadingFrom: disk)
-        defer { try? image.close() }
-        try await h.call(Request(command: .create, name: "dev", guest: .linux), image: image)
+        try await h.importLinuxFixture()
         try await h.call(Request(command: .snapshotCreate, name: "dev", source: "clean"))
         let record = try await h.status().machine
         let root = h.root.resolvingSymlinksInPath()
@@ -138,6 +142,28 @@ struct DaemonTests {
         #expect(try MachineFiles.readRecord(history.appendingPathComponent("clean")).instanceID == record.instanceID)
         #expect(try fm.contentsOfDirectory(atPath: entry.directory.path).isEmpty)
         try await h.call(Request(command: .snapshotRestore, name: "dev", source: "clean", force: true))
+    }
+
+    @Test func volumeReaderRejectsReplacedGuestAndMount() async throws {
+        // Stage real files in a temporary library. Only mount resolution is simulated.
+        let h = try Host([])
+        try await h.importLinuxFixture()
+        let root = h.root.resolvingSymlinksInPath()
+        let volume = try #require(root.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString)
+        let mount = LibraryLocation(url: root, volume: volume)
+        let reader = GuestVolumeReader { _ in mount }
+        let directory = root.appendingPathComponent("Spooktacular")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        try Disks.clone(root.appendingPathComponent("machines/dev"), to: directory.appendingPathComponent("machine"))
+        let entry = try reader.readAttachment(mount, name: "dev")
+        #expect(try reader.current(entry).instanceID == entry.machine.instanceID)
+        let changed = GuestVolumeReader { _ in LibraryLocation(url: root, volume: "replacement") }
+        #expect(throws: Failure.self) { try changed.current(entry) }
+        var replacement = entry.machine
+        replacement.instanceID = UUID()
+        try MachineFiles.save(replacement, to: entry.folder)
+        #expect(throws: Failure.self) { try reader.current(entry) }
     }
 
     @Test func mismatchedSnapshotLeavesOriginalUntouched() async throws {
