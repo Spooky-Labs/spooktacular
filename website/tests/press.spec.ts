@@ -51,9 +51,26 @@ test('the product tile follows theme changes and fits a narrow header', async ({
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('press/')
   const logo = page.locator('header img').first()
-  await expect(logo).toHaveAttribute('src', /spooktacular-mark-black\.svg$/)
+  await expect(logo).toHaveAttribute('src', /spooktacular-horizontal-black\.svg$/)
   await expect(logo).toHaveCSS('filter', 'none')
   await page.getByRole('button', { name: 'Toggle theme' }).click()
   await expect(logo).toHaveCSS('filter', 'invert(1)')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('the visible type and symbol share the same height in each lockup', async ({ page }) => {
+  for (const id of ['spooktacular', 'spooky-labs']) {
+    for (const layout of ['horizontal', 'stacked']) {
+      const source = readFileSync(`build/press-kit/${id}-${layout}-black.svg`, 'utf8')
+      await page.setContent(source)
+      const sizes = await page.locator('svg').evaluate((svg) => {
+        const symbol = svg.firstElementChild!.getBoundingClientRect()
+        const text = svg.lastElementChild!.getBoundingClientRect()
+        return { symbol: symbol.height, text: text.height, offset: Math.abs(symbol.top - text.top) }
+      })
+      expect(sizes.symbol).toBeGreaterThan(100)
+      expect(sizes.text).toBeCloseTo(sizes.symbol, 1)
+      if (layout === 'horizontal') expect(sizes.offset).toBeLessThan(0.1)
+    }
+  }
 })

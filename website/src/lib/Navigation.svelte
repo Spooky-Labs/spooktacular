@@ -59,22 +59,23 @@
 {/snippet}
 
 <header class="sticky top-0 z-20 border-b bg-background">
-  <nav class="shell flex h-[68px] items-center gap-1 sm:gap-3 md:gap-5 lg:gap-8" aria-label="Main">
+  <nav
+    class="shell flex h-[68px] max-[440px]:w-[calc(100%-1.5rem)]! items-center gap-1 sm:gap-3 md:gap-5 lg:gap-8"
+    aria-label="Main"
+  >
     <a
-      class="mr-auto flex items-center gap-1.5 text-base min-[380px]:text-lg sm:gap-2 sm:text-xl font-semibold tracking-[-.045em]"
+      class="mr-auto min-w-0 w-[278px] max-[440px]:pr-2 lg:max-w-[25%] xl:max-w-none"
       href={import.meta.env.BASE_URL}
       aria-label={page === 'docs' ? 'Spooktacular home' : undefined}
     >
       <img
-        class="size-10 max-[370px]:size-8 dark:invert"
-        src={import.meta.env.BASE_URL + 'press-kit/spooktacular-mark-black.svg'}
-        alt=""
-        width="40"
-        height="40"
-      />Spooktacular
+        class="w-full dark:invert"
+        src={import.meta.env.BASE_URL + 'press-kit/spooktacular-horizontal-black.svg'}
+        alt="Spooktacular"
+      />
     </a>
     <div
-      class="hidden items-center gap-7 text-sm font-medium text-muted-foreground min-[1000px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"
+      class="hidden items-center gap-5 xl:gap-7 text-sm font-medium text-muted-foreground min-[1000px]:flex [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-foreground"
     >
       {@render pageLink(menu[0])}
       <Popover.Root bind:open={opened}>

@@ -43,16 +43,14 @@
       <div class="flex flex-col items-start">
         <a
           href="https://spookylabs.ai/"
-          class="inline-flex items-center gap-2 text-2xl font-semibold tracking-[-.045em]"
+          class="block w-full max-w-[264px]"
+          aria-label="Spooky Labs Inc."
         >
           <img
-            class="ghost"
-            src={import.meta.env.BASE_URL + 'ghost.png'}
-            alt=""
-            width="48"
-            height="48"
+            class="w-full dark:invert"
+            alt="Spooky Labs"
+            src={import.meta.env.BASE_URL + 'press-kit/spooky-labs-horizontal-black.svg'}
           />
-          Spooky Labs Inc.
         </a>
         <p class="mt-4 max-w-68 text-sm leading-relaxed text-muted-foreground">
           We maintain Spooktacular, an open source CLI for running macOS VMs on Apple Silicon.

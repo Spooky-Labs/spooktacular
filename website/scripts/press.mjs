@@ -64,15 +64,27 @@ try {
   const art = {}
   for (const id of Object.keys(brands)) {
     const { width: w, paths } = await master(id)
+    // Match the actual ink height, including ascenders and descenders.
+    // The company ghost has one empty row on each side of its 32px grid.
+    await page.setContent(svg(w, 88, paths))
+    const box = await page.locator('svg').evaluate((el) => {
+      const { x, y, width, height } = el.getBBox()
+      return { x, y, width, height }
+    })
+    const inset = id === 'spooktacular' ? 0 : 4
+    const scale = (128 - 2 * inset) / box.height
+    const length = Math.ceil(box.width * scale)
+    const start = id === 'spooktacular' ? 160 : 140
     for (const color of ['black', 'white']) {
       const white = color === 'white'
       const face = mark(id === 'spooktacular')
         .replaceAll('currentColor', color)
         .replaceAll('var(--face)', white ? 'black' : 'white')
       const type = `<g fill="${color}">${paths}</g>`
+      const letters = group(-box.x * scale, inset - box.y * scale, type, scale)
       const forms = {
-        horizontal: [w + 154, 128, face + group(154, 20, type)],
-        stacked: [w, 296, group((w - 192) / 2, 0, face, 1.5) + group(0, 208, type)],
+        horizontal: [length + start, 128, face + group(start, 0, letters)],
+        stacked: [length, 296, group((length - 128) / 2, 0, face) + group(0, 168, letters)],
         mark: [128, 128, face],
         wordmark: [w, 88, type],
       }
@@ -122,7 +134,7 @@ try {
   for (const color of ['black', 'white']) {
     await page.setViewportSize({ width: 1120, height: 240 })
     await page.setContent(
-      `<style>${styles}body{margin:0}div{display:flex;gap:36px;align-items:center;justify-content:center;box-sizing:border-box;border:4px solid;border-radius:40px;width:1120px;height:240px;color:${color};font:550 70px Geist;letter-spacing:-3px}svg{width:146px;height:146px}</style><div>${art['spooktacular-mark-' + color]} Powered by Spooktacular</div>`,
+      `<style>${styles}body{margin:0}div{display:flex;gap:19px;align-items:center;justify-content:center;box-sizing:border-box;border:4px solid;border-radius:40px;width:1120px;height:240px;color:${color};font:550 70px Geist;letter-spacing:-3px}svg{width:66px;height:66px}</style><div>${art['spooktacular-mark-' + color]} Powered by Spooktacular</div>`,
     )
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({
