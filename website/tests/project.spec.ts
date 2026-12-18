@@ -135,12 +135,83 @@ test('a new GitHub flowchart uses the active theme and respects reduced motion',
   await expect(graph).toHaveCount(1)
 })
 
-test('the built flowchart draws its connections when it enters view', async ({ page }) => {
+test('roadmap branches open checklists, replay and expand with the keyboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('roadmap/')
-  const flow = page.locator('[data-roadmap-flow]').first()
-  await flow.scrollIntoViewIfNeeded()
-  await expect(flow).toHaveClass(/playing/)
-  await expect(flow).not.toHaveClass(/waiting/)
-  await expect(flow.locator('.edge path').first()).not.toHaveCSS('animation-name', 'none')
+  const flow = page.locator('[data-roadmap-flow]')
+  await page.getByRole('button', { name: 'Explore EBS' }).click()
+  await expect(page.getByRole('tab', { name: 'EBS' })).toHaveAttribute('aria-selected', 'true')
+  await expect(flow).toContainText('Restore A')
+  await expect(flow).toContainText('Probe VM B')
+  await page.getByRole('button', { name: 'Replay', exact: true }).click()
+  await expect
+    .poll(() => flow.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Expand diagram' }).click()
+  await expect(page.getByRole('dialog').locator('svg.mermaid')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const name of ['Installs', 'EBS', 'CI']) {
+    await page.getByRole('tab', { name, exact: true }).click()
+    await expect(flow.locator('svg')).toHaveAccessibleName(name)
+    await page.getByRole('link', { name: /View \d+ checks/ }).click()
+    await expect(page.locator('h3:target')).toBeVisible()
+  }
+})
+
+test('the map pans inside the phone screen and the EBS illustration restores A', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('roadmap/')
+  await page.getByRole('button', { name: 'Explore EBS' }).click()
+  await expect(page.locator('[data-scene="disks"] .replace text')).toHaveText('SpookA')
+  await expect(page.locator('[data-roadmap-flow]')).toContainText('Probe VM B')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await page.getByRole('button', { name: 'Expand', exact: true }).click()
+  await expect(page.getByRole('dialog').locator('.node')).not.toHaveCount(0)
+  await page.getByRole('button', { name: 'Close diagram' }).click()
+  await expect(page.locator('[data-roadmap-flow]')).toContainText('Probe VM B')
+})
+
+test('timeline filters release highlights, preserves links and expands notes in compact view', async ({
+  page,
+}) => {
+  const published = { draft: false, prerelease: false, published_at: '2026-12-13T00:00:00Z' }
+  await page.route(api + '/releases?per_page=100&page=1', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...published,
+          tag_name: 'v1.1.0',
+          body: 'Use EBS. Follow the [guide](docs/setup.md).\n\n### Install\n\nOnly in the details.',
+        },
+        { ...published, tag_name: 'v1.0.1', body: '- Verify SSH. Log in with a key.' },
+      ],
+    }),
+  )
+  await page.goto('changelog/')
+  const rows = page.locator('article section')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().locator('.summary a')).toHaveAttribute(
+    'href',
+    repository + '/blob/v1.1.0/docs/setup.md',
+  )
+  await rows.first().getByRole('button', { name: 'EBS' }).click()
+  await expect(rows).toHaveCount(1)
+  await page.getByRole('button', { name: /Filter by topic/ }).click()
+  await page.getByRole('menuitemradio', { name: 'SSH' }).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(rows).toContainText('Verify SSH')
+  const input = page.getByRole('searchbox')
+  await input.fill('only in the details')
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(rows).toHaveCount(2)
+  await input.fill('only in the details')
+  await expect(rows).toHaveCount(1)
+  await page.getByRole('button', { name: 'Compact view' }).click()
+  await expect(rows.locator('.track')).toBeHidden()
+  await rows.locator('summary').click()
+  await expect(rows.getByText('Only in the details.')).toBeVisible()
 })

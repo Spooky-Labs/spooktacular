@@ -2,27 +2,49 @@
 
 The first target is a headless Apple silicon Mac running macOS 27 with two independent macOS builders. Keep the CLI usable over SSH, with a single per-host service and local XPC. Checkboxes track source changes. A checked item still needs release and host validation.
 
-```mermaid
-flowchart TD
-    accTitle: Development after v0.5.0
-    accDescr: Work on install recovery, CI readiness and build benchmarks continues in parallel with EBS access, recovery testing and M4 validation.
-    start("v0.5.0") --> install("Recover installs")
-    start --> ebs("Test EBS access")
-    install --> ci("Check CI readiness")
-    ebs --> recovery("Restore disks")
-    ci --> compare("Compare builds")
-    recovery --> m4("Verify on M4")
-```
-
 ## Priorities through December 2027
 
 Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. A hosted fleet control plane, remote daemon listener and automatic execution of community recipes are outside this plan. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities after v0.5.0
 
+```mermaid
+flowchart TD
+    accTitle: Overview
+    accDescr: The target is two independent macOS builders on one Mac. Installation fixes can ship while we test storage recovery on EC2 Mac.
+    release(["v0.5.0"]):::start
+    subgraph installs["01  /  INSTALLS"]
+        access("Check destination") --> cancel("Cancel one job") --> retry(["Retry safely"]):::goal
+    end
+    subgraph ebs["02  /  EBS STORAGE"]
+        mounts[("APFS on EBS")] --> restore("Restore VM A") --> live(["VM B stays live"]):::goal
+    end
+    subgraph ci["03  /  CI READINESS"]
+        login("Verify SSH") --> isolation("Test boundaries") --> builds(["Compare runs"]):::goal
+    end
+    release --> installs
+    release --> ebs
+    release --> ci
+```
+
 **Goal.** An operator can start a build, diagnose a failed install and retry safely over SSH. A second guest should keep working throughout. These are proposed changes, not commands available in v0.5.0.
 
 ### 1. Make installation failures recoverable on every Mac
+
+```mermaid
+flowchart TD
+    accTitle: Installs
+    accDescr: Check both disks before downloading. If an install fails, reclaim just its staging files so the other VM keeps running.
+    create(["spook create"]):::start --> access("Check access")
+    create --> room("Check capacity")
+    access & room --> check{"Ready?"}
+    check -->|No| explain("Explain failure"):::hold
+    check -->|Yes| install("Install guest")
+    install -->|Done| boot(["Boot VM A"]):::goal
+    install -->|Cancel| stop("Clear staging")
+    stop --> retry(["Safe to retry"]):::goal
+    explain -.-> retry
+```
 
 - [ ] **Check the real destination before a download.** Add `spook doctor --storage PATH` and reuse its validation in create and move. Run checks in the signed service. Report the mount, ownership, available bytes and the failing operation. Distinguish access denied, wrong disk, offline storage and insufficient space. Never infer a TCC grant from an error code. Keep dry runs read-only. Require explicit consent for a temporary create, write and remove probe.
 - [ ] **Budget for both filesystems.** Account for the cached download, local IPSW staging, install writes and a host reserve. Avoid counting the same APFS container’s capacity twice. Explain estimates in text and JSON. Recheck during long operations and handle out-of-space errors without committing an incomplete guest.
@@ -31,11 +53,41 @@ Focus on safe single-host operation, reliable guest provisioning, bounded concur
 
 ### 2. Validate independent EBS storage in parallel
 
+```mermaid
+flowchart TD
+    accTitle: EBS
+    accDescr: Test two mounted disks on the same Mac with SIP enabled. Restore A from a snapshot while B answers every probe.
+    service(["spookd"]):::start --> probe{"Access?"}
+    probe -->|No| fallback("Keep root EBS"):::hold
+    probe -->|Yes| a[("Volume A")]
+    probe -->|Yes| b[("Volume B")]
+    a --> restore("Restore A") --> verify("Verify UUID")
+    b --> ping("Probe VM B")
+    verify --> pass(["A restored, B live"]):::goal
+    ping --> pass
+```
+
 - [ ] Start with the [AWS deployment guide](Documentation/SpookCore.docc/AWS.md) and the [no-grant experiment](docs/ec2-storage.md#test-without-changing-privacy-settings). Compare the default library, one extra library disk and a disk per VM using the same signed build. Record mount identities, OS build, responsible code and outcomes. Keep SIP enabled and privacy policy unchanged.
 - [ ] If a separate mount fails, document the exact blocked operation. Only evaluate managed or interactive grants in a separate, explicitly approved test. Keep the root EBS path available. Do not delay installation fixes while waiting for a fleet policy decision.
 - [ ] Before recommending separate EBS disks, pass cold restart, missing and wrong-volume refusal, move, detach, reattach and snapshot recovery. Restore A while B answers every probe. Recheck on an M4 or M4 Pro before making claims about those hosts.
 
 ### 3. Make CI readiness predictable, then scale
+
+```mermaid
+flowchart TD
+    accTitle: CI
+    accDescr: An open SSH port is only the first check. Verify login, setup, network access and isolation before comparing the same build across three configurations.
+    boot(["Boot guest"]):::start --> auth("Verify SSH")
+    auth --> setup("Check setup")
+    auth --> web("Test HTTPS")
+    setup & web --> secure{"Isolated?"}
+    secure -->|No| stop("Hold jobs"):::hold
+    secure -->|Yes| test("Run same build")
+    test --> bare("Bare Mac")
+    test --> one("One VM")
+    test --> two("Two VMs")
+    bare & one & two --> report(["Compare runs"]):::goal
+```
 
 - [ ] Distinguish booted, SSH greeting, authenticated command, setup completion and workload HTTPS in machine-readable output. Keep the existing `--wait` behavior. A CI run must be able to identify a bad key, a failed script or a blocked endpoint without parsing human text.
 - [ ] Verify access boundaries between the host, guests and EC2 metadata before running untrusted jobs. Test one clean runner and one independent long-lived guest across a host reboot.

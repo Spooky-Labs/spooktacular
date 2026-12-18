@@ -41,7 +41,7 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
     },
     { threshold: 0.35 },
   )
-  document.querySelectorAll('.scene, [data-roadmap-flow]').forEach((scene) => {
+  document.querySelectorAll('.scene:not(.playing)').forEach((scene) => {
     scene.classList.add('playing', 'waiting')
     observer.observe(scene)
     scene
