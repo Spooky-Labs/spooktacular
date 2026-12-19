@@ -90,12 +90,19 @@ The rotation command verifies the source alias with strict host checking, checks
 
 > Warning: The source and sibling clones can impersonate each other until rotation. Use this only on a trusted network with trusted images and siblings. Prefer a template captured before first boot. Rotation leaves accounts, authorized keys and other copied credentials intact.
 
+### Provision a Mac from an unattended job
+
+In the development build, if macOS explicitly denies both greeting checks during key installation or clone key rotation, the operator’s CLI asks OpenSSH for an Ed25519 response at the same guest address. This includes first boot with saved keys and macOS environment creation. The check shares the original timeout and stops if the guest changes boots. A guest without an Ed25519 host key cannot complete this fallback.
+
+The CLI discards the response. It never uses that key to identify the guest. First contact still requires a trusted network. Rotation still requires the template’s trusted host key and a working login key. The CLI never retries a password or rotation through this check.
+
+Start a prepared clone with `spook run ci`, then let `spook provision ci --rotate-host-keys` handle readiness. A separate plain `wait` can stop a script before provisioning runs. After provisioning, use `spook wait ci --authenticated` to verify login. Plain `wait` and `doctor --guest` continue to report greeting denials.
+
 ### Recover a password-only guest or a timed-out first boot
 
-If first boot times out, check `spook ps -a` before retrying. For a running VM, wait for the greeting, then supply the current guest password and the desired public key. This leaves the saved creation settings intact. `run --password-stdin` only applies to the first macOS boot.
+If first boot times out, check `spook ps -a` before retrying. For a running VM, let `provision` wait for SSH and supply the current guest password and the desired public key. This leaves the saved creation settings intact. `run --password-stdin` only applies to the first macOS boot.
 
 ```shell
-spook wait ci --timeout 1200
 security find-generic-password -s spook-ci -w | spook provision ci --ssh-key ~/.ssh/id_ed25519.pub --password-stdin --timeout 1200 --no-input
 spook exec ci --no-input -- sw_vers
 ```

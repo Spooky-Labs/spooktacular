@@ -30,6 +30,7 @@ func testCLI() -> CLI {
     cli.readPassword = { _ in throw unexpected("password prompt") }
     cli.connect = { _, _, _ in throw unexpected("SSH connection") }
     cli.localGreeting = { _, _ in throw unexpected("local SSH greeting") }
+    cli.provisioningExchange = { _, _ in throw unexpected("provisioning key exchange") }
     cli.localGreetingAsync = { _, _ in throw unexpected("async local SSH greeting") }
     cli.guestProbe = { _, _, _ in throw unexpected("guest probe") }
     cli.authorize = { _, _, _ in throw unexpected("key installation") }

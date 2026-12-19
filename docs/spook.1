@@ -1,4 +1,4 @@
-.Dd December 18, 2026
+.Dd December 19, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -359,7 +359,14 @@ By default, spookd waits for the SSH server to send its identification line on p
 Only an explicit Local Network denial to spookd triggers a retry from the
 operator's session, within the original timeout and for the same boot.
 This also applies to run, restart and provision when they wait for SSH.
-If both checks are denied, the command fails.
+If both checks are denied, a plain greeting wait fails.
+For macOS key installation or clone key rotation only, the CLI can still
+check the same boot with
+.Pa /usr/bin/ssh-keyscan
+within the remaining timeout.
+It requests an Ed25519 response from the reserved guest address and discards it.
+This check uses no password and adds no trust record.
+The subsequent SSH session retains the usual host key checks.
 Check the VM's state before retrying a start.
 An open TCP port alone is insufficient during boot.
 By default a successful probe does not verify authentication.

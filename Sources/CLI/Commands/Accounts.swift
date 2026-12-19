@@ -19,15 +19,16 @@ extension CLI {
     func provision(_ options: Spook.Provision) throws {
         let timeout = try settings.timeout(options.timeout)
         if noInput && !options.passwordStdin { throw Failure("Supply --password-stdin.") }
-        let machine = try inspect(options.name).machine
+        let initial = try send(Request(command: .inspect, name: options.name))
+        let machine = try machineStatus(initial).machine
         guard machine.guest == .macos else { throw Failure("SSH key provisioning requires a macOS guest.") }
         if options.rotateHostKeys {
             guard options.keys.isEmpty, machine.templateInstanceID != nil else {
                 throw Failure("Use --rotate-host-keys alone on a new clone of a provisioned Mac. A fresh template uses --ssh-key instead.")
             }
-            try waitForSSH(machine, timeout: timeout)
+            let boot = try waitForSSH(machine, timeout: timeout, provisioning: true, expectedBoot: initial.bootID)
             let secret = try readPassword(options.passwordStdin)
-            try checkSSHGuest(machine)
+            try checkSSHGuest(machine, boot: boot)
             try rotateKeys(machine, secret)
             return try result("Rotated the clone's SSH host keys. Verify login with spook exec \(machine.name) -- sw_vers.")
         }
@@ -35,10 +36,10 @@ extension CLI {
         guard !keys.isEmpty else {
             throw Failure("No saved SSH keys. Supply a public key with spook provision \(machine.name) --ssh-key FILE.")
         }
-        try waitForSSH(machine, timeout: timeout)
+        let boot = try waitForSSH(machine, timeout: timeout, provisioning: true, expectedBoot: initial.bootID)
         message("Provisioning accepts the first SSH host key for \(machine.hostAlias). Use a trusted network.", .warning)
         let password = try readPassword(options.passwordStdin)
-        try checkSSHGuest(machine)
+        try checkSSHGuest(machine, boot: boot)
         try authorize(machine, keys, password)
         try result("Installed SSH public keys.")
     }

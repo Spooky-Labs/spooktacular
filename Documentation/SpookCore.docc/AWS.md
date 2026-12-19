@@ -148,6 +148,8 @@ Keep plain `--wait` for a greeting check. Starting in v0.5.4, if macOS explicitl
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
 
+For new macOS runners on the development build, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
+
 For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktacular.io/ec2-retest.md). Apple documents a system-wide Ethernet exception. Its applicability to a particular VM network needs validation. The installer and CLI leave this setting unchanged.
 
 ### Run CI and recover from failure

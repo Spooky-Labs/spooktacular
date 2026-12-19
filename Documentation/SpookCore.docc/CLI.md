@@ -34,8 +34,9 @@ To follow one invocation across both processes, see <doc:Architecture>.
 
 ### Access the guest
 
-- ``checkSSHGuest(_:)``
-- ``waitForSSH(_:timeout:)``
+- ``checkSSHGuest(_:boot:)``
+- ``waitForSSH(_:timeout:provisioning:expectedBoot:)``
+- ``waitForProvisioningExchange(_:boot:deadline:)``
 - ``provision(_:)``
 - ``addAccount(_:)``
 - ``executeRemote(_:)``

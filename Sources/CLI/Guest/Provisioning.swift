@@ -119,8 +119,7 @@ struct GuestShell {
         let data = try output.fileHandleForReading.readToEnd() ?? Data()
         let fields = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         guard fields.count >= 2, fields[0] == "ssh-ed25519",
-              let key = Data(base64Encoded: String(fields[1])), key.count == 51,
-              key.starts(with: Data([0,0,0,11]) + Data("ssh-ed25519".utf8) + Data([0,0,0,32])) else {
+              let key = ed25519PublicKey(fields[1]) else {
             throw Failure("Cannot verify the rotated public key. Check the guest before reconnecting.")
         }
         let line = "\n\(machine.hostAlias) ssh-ed25519 \(key.base64EncodedString())\n"
