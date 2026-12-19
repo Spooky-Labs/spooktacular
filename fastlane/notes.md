@@ -1,16 +1,52 @@
 ## Spooktacular 0.5.5 for Apple Silicon
 
-Stop all guests and finish pending operations before upgrading. Update the CLI and service together.
+Wait for a verified SSH login before starting a CI build. The job runs a fresh SSH command against the same VM boot, using its own credentials.
 
-### Wait for a verified SSH login in CI
+### What’s new
 
-On a provisioned VM, use `spook wait build --authenticated --timeout 120` to confirm that the job can sign in and run `true`. For a stopped VM use `spook run build --wait-authenticated`. To reboot a persistent guest use `spook restart build --wait-authenticated`.
+- Use `spook wait build --authenticated` on a running VM. For a stopped VM or a reboot, use `run --wait-authenticated` or `restart --wait-authenticated`.
+- OpenSSH checks the trusted host key and runs `true` without prompting. The CLI retries recognized startup connection errors within the timeout and rejects a different VM boot.
+- Plain `--wait` still checks the SSH greeting. Check outbound connectivity separately with `spook wait build --https github.com`.
 
-- The operator’s OpenSSH client opens a fresh connection with strict host verification. The check requires a trusted host key and credentials available to the job. It skips the separate greeting probe.
-- The CLI retries recognized startup connection errors within the timeout. It rejects a different VM boot and stops on trust or login errors. After a failed start or restart, check `spook ps -a` before retrying.
-- Plain `--wait` still checks the greeting. Keep the existing first-boot and key rotation steps. Use `spook wait build --https github.com` to check outbound HTTPS separately.
+### Setup and prerequisites
 
-This release leaves macOS privacy settings unchanged. Verify unattended access in the job’s own session after logout and after reboot.
+Stop all guests and finish pending operations before upgrading. Update the CLI and service together. Check `spook --version` and `spook service status`.
+
+Use a disposable persistent VM on an Apple Silicon host running macOS 27 or later. Substitute its name for `build`. Complete first boot, enable Remote Login and verify the SSH host key before testing. The registered operator needs credentials available to the job after logout. Leave host privacy settings unchanged.
+
+### Testing focus areas
+
+| Scenario | Try this | Expected result |
+| --- | --- | --- |
+| Cold start | With the VM stopped, run `spook run build --wait-authenticated --timeout 120` followed by `spook exec build --no-input --timeout 15 -- true`. | Both commands exit 0 without a prompt. |
+| Detached job | Run `spook wait build --authenticated --timeout 120` in the job after the initiating SSH session closes. Repeat after a planned host reboot and guest start. | Login works with the job’s own credentials. Compare the separate greeting and login checks in `spook doctor --guest build --json`. |
+| Missing credentials | Repeat the authenticated wait in an isolated job with the trusted host entry but no login key or agent. Restore the normal job afterward. | Login fails without a password prompt or a new trust entry. |
+| Guest replacement | During a pending authenticated wait, stop the disposable VM from another session. Start it again at its original address. | The original wait fails. A new wait can succeed on the new boot. |
+| Conflicting flags | With the guest stopped, run `spook run build --wait --wait-authenticated`. | The CLI rejects the flags before starting the guest. |
+
+[Follow the complete EC2 Mac procedure](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.5/docs/ec2-retest.md#verify-authenticated-readiness)
+
+#### Optional storage comparison
+
+On a disposable dedicated volume, follow the [AWS benchmark guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.5/Documentation/SpookCore.docc/Benchmarking.md). Compare a stopped guest’s backing volume from the host with the guest’s own filesystem after boot. Keep all three 4 GiB write timings in order, including the first. Record time since boot, volume origin and throughput settings. Compare an immediate run with a separate boot after a fixed idle interval.
+
+If the first trial is slower, compare fresh files with rewrites of the same file. Time file creation, the first write, remaining writes, final `fsync` and close separately when instrumenting the workload. The guide’s aggregate rate cannot identify a slow first write. Keep durability settings and EBS provisioning unchanged.
+
+#### Optional Ethernet policy comparison
+
+Consider this only for a reproducible Local Network denial of the **greeting** check, for example during provisioning before credentials are available. Skip it for routine authenticated CI. Apple’s Ethernet exception affects every program reaching the selected address on applicable interfaces. Whether it applies to a VM’s virtual route needs testing.
+
+With administrator approval on a disposable host, follow the [controlled comparison and rollback](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.5/docs/ec2-retest.md#optional-ethernet-policy-comparison). Keep a second guest as a control and restore the original settings afterward.
+
+### Known issues
+
+- A job can lose access to a forwarded SSH agent at logout. Verify credentials in the job’s actual session.
+- Local Network privacy can still block the greeting even when batch login succeeds. First boot and clone key rotation still use their normal provisioning steps.
+- A failed wait can leave the VM running. Check `spook ps -a` before retrying a start or restart.
+
+### How to report feedback
+
+[Search existing issues](https://github.com/Spooky-Labs/spooktacular/issues) or [report a bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml). Include the release, host and guest OS versions, session type, sanitized command, exit status, expected and actual results, and final VM state. Keep credentials, addresses, identifiers, raw logs and benchmark data private. [Report security issues privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new).
 
 ### Verify a CI-built download
 
@@ -28,8 +64,6 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
 ```
 
 The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
-
-[EC2 Mac retest checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.5/docs/ec2-retest.md)
 
 ### Install on a clean Mac
 

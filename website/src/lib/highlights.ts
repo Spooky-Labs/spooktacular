@@ -34,6 +34,33 @@ function plain(tokens: Token[]): string {
     .join('')
 }
 
+// Enhance only releases with the published testing format. Keep older notes readable as-is.
+function testingGuide(tokens: Token[]) {
+  const section = (heading: string) => {
+    const index = tokens.findIndex(
+      (t) => t.type === 'heading' && t.depth === 3 && t.text === heading,
+    )
+    if (index < 0) return []
+    const after = tokens.slice(index + 1)
+    const end = after.findIndex((t) => t.type === 'heading' && t.depth <= 3)
+    return end < 0 ? after : after.slice(0, end)
+  }
+  const [first, ...more] = section('Testing focus areas')
+  if (first?.type !== 'table') return
+  const table = first as Tokens.Table
+  if (
+    table.header.map((cell) => cell.text).join('|') !== 'Scenario|Try this|Expected result' ||
+    !table.rows.length ||
+    table.rows.some((row) => row.length !== 3 || row.some((cell) => !cell.text.trim()))
+  )
+    return
+  const setup = section('Setup and prerequisites')
+  const issues = section('Known issues')
+  const feedback = section('How to report feedback')
+  if (!setup.length || !issues.length || !feedback.length) return
+  return { setup, checks: table.rows, more, issues, feedback }
+}
+
 export function highlights(entry: ReleaseEntry) {
   const tokens = marked.lexer(entry.body).filter((t) => t.type !== 'space' && t.type !== 'html')
   const first = tokens[0]
@@ -71,6 +98,7 @@ export function highlights(entry: ReleaseEntry) {
           : 'Major'
   return {
     tokens,
+    guide: testingGuide(tokens),
     topics,
     headline,
     kind,

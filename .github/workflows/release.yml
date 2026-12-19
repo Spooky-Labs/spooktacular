@@ -58,6 +58,8 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
+      - name: Validate both release descriptions
+        run: bundle exec fastlane mac release_notes
       - name: Test the tagged source before publishing a staged build
         run: bundle exec fastlane mac test
       - name: Check tagged parsers under AddressSanitizer
@@ -89,6 +91,8 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
+      - name: Validate both release descriptions
+        run: bundle exec fastlane mac release_notes
       - name: Check Swift style and error handling
         run: ruby .github/scripts/check-swift-style.rb
       - name: Run Swift Testing suites

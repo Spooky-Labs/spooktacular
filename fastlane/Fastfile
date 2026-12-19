@@ -9,6 +9,7 @@ require "securerandom"
 default_platform(:mac)
 ROOT = File.expand_path("..", __dir__)
 require_relative "installer"
+require_relative "release_notes"
 REPO = "Spooky-Labs/spooktacular"
 VERSION_PATTERN = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\z/
 
@@ -296,6 +297,25 @@ platform :mac do
     end
   end
 
+  desc "Preview both release descriptions and optionally review commits since a tag"
+  lane :release_notes do |options|
+    version = release_version
+    source = File.read("#{ROOT}/Sources/Shared/Protocol.swift")
+    UI.user_error!("Tag and CLI versions differ") unless source.include?(%Q(let spookVersion = "#{version}"))
+    output = "#{ROOT}/build/release-notes"
+    FileUtils.mkdir_p(output)
+    %w[ci local].each do |kind|
+      body = ReleaseNotes.render(version, local: kind == "local")
+      File.write("#{output}/#{kind}.md", body + "\n")
+    end
+    UI.success("Validated #{version} notes in #{output}")
+    if options[:since]
+      ref = options[:since].to_s
+      UI.user_error!("Use since:vX.Y.Z") unless ref.start_with?("v") && VERSION_PATTERN.match?(ref.delete_prefix("v"))
+      changelog_from_git_commits(between: [ref, "HEAD"], pretty: "%h %s", merge_commit_filtering: "exclude_merges")
+    end
+  end
+
   desc "Stage verified assets on GitHub and push only the annotated release tag"
   lane :stage do
     ensure_git_status_clean
@@ -303,6 +323,7 @@ platform :mac do
     head = last_git_commit[:commit_hash]
     UI.user_error!("Push reviewed main first") unless head == sh("git", "ls-remote", "origin", "refs/heads/main").split.first
     version = release_version
+    local_notes = ReleaseNotes.render(version, local: true)
     digest = verify_distribution(version: version)
     tag = "v#{version}"
     assets = distribution_assets(version)
@@ -313,13 +334,11 @@ platform :mac do
     end
     token = ENV["GH_TOKEN"] || sh("gh", "auth", "token", log: false).strip
     add_git_tag(tag: tag, message: annotation)
-    install_notes = File.read("#{ROOT}/fastlane/notes.md").partition("### Install on a clean Mac")
-    UI.user_error!("Missing installation guide") if install_notes[1].empty?
-    local_notes = "**Locally built release. No CI build provenance is available.**\n\n" + install_notes.drop(1).join
     draft = set_github_release(repository_name: REPO, api_token: token, tag_name: tag, commitish: head,
                        name: "Spooktacular #{tag}", description: local_notes,
                        is_draft: true, upload_assets: assets)
     UI.user_error!("Unexpected draft assets") unless draft && draft["draft"] && draft.fetch("assets").size == assets.size
+    ReleaseNotes.verify!(draft["body"], version, local: true)
     sh("git", "push", "origin", "refs/tags/#{tag}")
   end
 
@@ -338,6 +357,7 @@ platform :mac do
       UI.user_error!("Installer policy differs from staged tag") unless include_installer? == !pkg_digest.nil?
       assets = distribution_assets(version).map { |f| File.basename(f) }
       UI.user_error!("Expected matching draft assets") unless draft && draft.fetch("assets").map { |a| a["name"] }.sort == assets.sort
+      ReleaseNotes.verify!(draft["body"], version, local: true)
       Dir.mktmpdir("spook-assets") do |work|
         archive = File.join(work, File.basename(distribution(version)))
         assets.each do |file|

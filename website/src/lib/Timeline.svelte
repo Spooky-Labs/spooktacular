@@ -12,6 +12,7 @@
   import { Input } from './components/ui/input'
   import * as Menu from './components/ui/dropdown-menu'
   import { repository } from './links'
+  import ReleaseGuide from './ReleaseGuide.svelte'
   import Markdown from './Markdown.svelte'
   import { highlights, type ReleaseEntry } from './highlights'
 
@@ -129,6 +130,11 @@
                 </Button>
               {/each}
             </div>
+          {/if}
+          {#if row.guide}
+            {#key row.body}
+              <ReleaseGuide guide={row.guide} tag={row.tag} base={repository + '/blob/' + tag + '/'} />
+            {/key}
           {/if}
           {#if row.tokens.length}
             <details>

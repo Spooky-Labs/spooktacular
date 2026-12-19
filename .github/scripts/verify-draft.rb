@@ -1,6 +1,7 @@
 # Compare the complete GitHub draft with the exact files verified by the publisher.
 require "digest"
 require "json"
+require_relative "../../fastlane/release_notes"
 
 def verify_draft(release, tag, paths)
   raise ArgumentError, "Expected a draft for #{tag}" unless release.fetch("draft") == true && release.fetch("tag_name") == tag
@@ -16,7 +17,10 @@ end
 
 if $PROGRAM_NAME == __FILE__
   begin
-    puts verify_draft(JSON.parse($stdin.read), ENV.fetch("GITHUB_REF_NAME"), ARGV)
+    release = JSON.parse($stdin.read)
+    tag = ENV.fetch("GITHUB_REF_NAME")
+    ReleaseNotes.verify!(release.fetch("body"), tag.delete_prefix("v"))
+    puts verify_draft(release, tag, ARGV)
   rescue ArgumentError, KeyError => error
     abort error.message
   end
