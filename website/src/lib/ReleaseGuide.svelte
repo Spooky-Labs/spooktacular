@@ -68,12 +68,11 @@
             <span class="index">{String(i + 1).padStart(2, '0')}</span>
             <h4>{scenario.text}</h4>
           </div>
-          <div class="steps">
-            <Markdown tokens={action.tokens} {base} />
-            <div class="expected">
-              <span>Expected</span>
-              <Markdown tokens={expected.tokens} {base} />
-            </div>
+          <div class="instruction">
+            <Markdown
+              tokens={[...action.tokens, { type: 'text', raw: ' ', text: ' ' }, ...expected.tokens]}
+              {base}
+            />
           </div>
         </li>
       {/each}
@@ -112,8 +111,7 @@
   }
   summary:hover,
   summary :global(svg:first-child),
-  .done .index,
-  .expected span {
+  .done .index {
     color: var(--signal);
   }
   .count,
@@ -173,21 +171,10 @@
     font: 500 0.8rem var(--font-mono);
     color: var(--muted-foreground);
   }
-  .steps {
-    display: grid;
-    gap: 0.8rem;
-    margin-top: 0.45rem;
-  }
-  .expected {
-    border-left: 2px solid var(--border);
-    padding-left: 0.9rem;
-  }
-  .done .expected {
-    border-color: var(--signal);
-  }
-  .expected span {
-    font-size: 0.8rem;
-    font-weight: 550;
+  .instruction {
+    margin-top: 0.4rem;
+    max-width: 76ch;
+    text-wrap: pretty;
   }
   .body :global(.markdown) {
     line-height: 1.6;
@@ -201,12 +188,6 @@
     }
     .progress {
       row-gap: 0.15rem;
-    }
-  }
-  @media (min-width: 960px) {
-    .steps {
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: 1.4rem;
     }
   }
 </style>

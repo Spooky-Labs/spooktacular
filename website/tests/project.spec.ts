@@ -244,5 +244,13 @@ test('release test plan renders the reviewed GFM, tracks local progress and rese
   await expect(guide.locator('li.done')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await entry.getByText('Full release notes', { exact: true }).click()
-  await expect(entry.locator('table tbody tr').first()).toBeVisible()
+  const rows = entry.locator('table tbody tr')
+  await expect(rows).toHaveCount(count)
+  await expect(guide.getByText('Expected', { exact: true })).toHaveCount(0)
+  for (const [i, row] of (await rows.all()).entries()) {
+    const [, action, result] = await row.locator('td').allTextContents()
+    await expect(guide.locator('ol > li').nth(i).locator('.markdown')).toHaveText(
+      action + ' ' + result,
+    )
+  }
 })
