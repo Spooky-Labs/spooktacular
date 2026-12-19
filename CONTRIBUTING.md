@@ -54,6 +54,12 @@ node --check website/scripts/prepare.mjs
 node --check website/scripts/integrate.mjs
 ```
 
+## Prepare release notes
+
+Edit `fastlane/notes.md` in the version PR. Lead with what users can do, then keep the five sections in the existing order. Give each test a starting state, action and expected outcome in the three-column Markdown table. Include a failure case and recovery advice. Keep optional experiments below the table. Link detailed procedures to the release tag, list known limitations and keep private results out of public notes.
+
+Run `bundle exec fastlane mac release_notes` to preview the GitHub Actions and local release descriptions in `build/release-notes/`. Pass `since:v0.5.4` with the preceding tag to review commit subjects. Only the reviewed notes go into the release. GitHub may append its generated changelog. The website uses the published table for its checklist and keeps the full Markdown available. Preserve the verification and installation headings so local builds can omit the CI attestation section.
+
 ## Check documentation and recipes on Linux or macOS
 
 Use Ruby 3.3, Bundler and Node.js. Run from the repository root.

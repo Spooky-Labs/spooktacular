@@ -215,3 +215,34 @@ test('timeline filters release highlights, preserves links and expands notes in 
   await rows.locator('summary').click()
   await expect(rows.getByText('Only in the details.')).toBeVisible()
 })
+
+test('release test plan renders the reviewed GFM, tracks local progress and resets', async ({
+  page,
+}) => {
+  const body = readFileSync('../fastlane/notes.md', 'utf8')
+  const count =
+    body.split('### Testing focus areas')[1].trim().split('\n\n')[0].split('\n').length - 2
+  const release = { tag_name: 'v9.1.0', draft: false, published_at: '2026-01-01T00:00:00Z', body }
+  await page.route(api + '/releases?per_page=100&page=1', (route) =>
+    route.fulfill({ json: [release, { ...release, tag_name: 'v9.0.0', body: 'Older release' }] }),
+  )
+  await page.setViewportSize({ width: 360, height: 760 })
+  await page.goto('changelog/')
+  const entry = page.locator('[id="v9.1.0"]')
+  const guide = entry.locator('details').filter({ hasText: 'Test this release' })
+  await guide.locator('summary').click()
+  const checks = guide.getByRole('button', { name: /^Tried / })
+  await expect(checks).toHaveCount(count)
+  await checks.first().focus()
+  await page.keyboard.press('Space')
+  await expect(checks.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(guide.getByRole('status')).toContainText('1 of ' + count)
+  await guide.getByRole('button', { name: /Reset checks/ }).click()
+  await expect(checks.first()).toHaveAttribute('aria-pressed', 'false')
+  await expect(guide.locator('a[href$="security/advisories/new"]')).toBeVisible()
+  await expect(page.locator('[id="v9.0.0"]')).not.toContainText('Test this release')
+  await expect(guide.locator('li.done')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await entry.getByText('Full release notes', { exact: true }).click()
+  await expect(entry.locator('table tbody tr').first()).toBeVisible()
+})
