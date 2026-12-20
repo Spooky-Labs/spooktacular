@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Operates only on unpublished VM files. The operator authorizes the two guest file writes.
+/// Operates only on unpublished VM files. The operator authorizes the guest file writes.
 enum GuestPreparation {
     /// Holds the originating connection exclusively during the reverse XPC call.
     final class Caller: Sendable {
@@ -20,7 +20,7 @@ enum GuestPreparation {
     /// Wait for the guest writer and disk ejection before allowing publication.
     static func stage(_ folder: URL, layers: Int, user: String) async throws {
         guard let caller else { throw Failure("Missing user data connection.") }
-        Activity.current?(JobProgress(stage: "Preparing first-boot script"))
+        Activity.current?(JobProgress(stage: "Preparing guest files"))
         try await StorageIO.write {
             try withVolume(folder, layers: layers) { path, device in
                 try caller.write(path: path, device: device, user: user)

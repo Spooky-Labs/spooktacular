@@ -344,9 +344,22 @@ Avoid embedding secrets in the image.
 .It Fl -ssh-key Ar file
 Authorize one OpenSSH public key from a local file on first macOS boot.
 Repeat for additional keys.
-Requires Remote Login and implies waiting for SSH on first boot.
+Requires Remote Login and waits for SSH on first boot unless combined with
+.Fl -offline-keys .
 See
 .Sx FIRST BOOT AND SSH .
+.It Fl -offline-keys
+Install the public keys supplied with
+.Fl -ssh-key
+on a fresh macOS disk or unbooted template during creation.
+Requires host sudo and guest Remote Login.
+The first boot still needs an administrator password, but key installation makes no SSH connection.
+Verify the guest host key on first login.
+The guest reads both the usual home file and
+.Pa /etc/ssh/spooktacular/authorized_keys/USERNAME .
+Revoke offline grants in the latter file as guest root.
+Snapshot restores can reinstate keys.
+Create templates before adding offline keys.
 .It Fl -ephemeral
 Delete the VM and its snapshots on normal shutdown or explicit power-off.
 An abnormal exit may require manual cleanup.
@@ -590,6 +603,7 @@ Repeat
 .Fl -ssh-key
 to install multiple keys.
 With no files, retry the keys saved at creation.
+Offline keys are already on disk and are excluded from this list.
 Supplying files adds only those keys to the guest and leaves the saved list unchanged.
 Use a trusted network because provisioning accepts a new host key on first contact.
 Supply the existing guest password interactively or on one line

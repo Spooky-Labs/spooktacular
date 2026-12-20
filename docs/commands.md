@@ -533,6 +533,7 @@ OPTIONS:
   --interactive           Choose settings in the terminal.
   --profile <profile>     Named configuration profile.
   --os <os>               macos (default) or linux.
+  --offline-keys          Install --ssh-key files before boot on fresh macOS (requires host sudo).
   --user-data <user-data> Stage a first-boot Bash script as guest root (fresh macOS only).
   --ipsw <ipsw>           Local macOS restore image.
   --image <image>         Installed ARM64 EFI raw disk.

@@ -151,6 +151,16 @@ A successful `run` means the VM started. To check the result from inside the gue
 
 Use a fresh restore or a template captured before first boot. Supply a nonempty UTF-8 file of at most 1 MiB without NUL bytes. Never put credentials in the script. An image copied before execution carries the script with it, and each restored copy can run it again.
 
+### Give an operator SSH access before guest boot
+
+For a fresh macOS guest, provide a public key file readable by the registered operator. From host user data running as root, invoke the installed CLI as that operator.
+
+```shell
+sudo -n -H -u ec2-user -- /usr/local/bin/spook create worker-keyed --user builder --ssh-key /Users/ec2-user/builder.pub --offline-keys --no-input
+```
+
+The operator must be able to run the signed writer with noninteractive sudo. Keep the private key off the guest. Supply the first-boot password as above, using `worker-keyed` as the VM name. No SSH connection or Ethernet policy change is needed to install the public key. Verify the guest host key before relying on batch login. See <doc:GuestAccess> for the key locations and revocation steps.
+
 ### Check automation after disconnecting
 
 On v0.5.5 or later, provision the guest and verify its SSH host key before running this check. Use the actual job account and its normal credentials. Run each command independently and capture its exit status.

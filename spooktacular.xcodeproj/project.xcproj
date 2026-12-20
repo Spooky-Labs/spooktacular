@@ -108,7 +108,7 @@
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Spooktacular checks when the SSH server on your virtual Mac or Linux guest is ready.",
         "INFOPLIST_KEY_NSRemovableVolumesUsageDescription": "Spooktacular reads and writes virtual machines and snapshots on storage volumes you select.",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.5.6",
+        "MARKETING_VERSION": "0.5.7",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",

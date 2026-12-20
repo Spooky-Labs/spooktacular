@@ -1,14 +1,42 @@
 import Foundation
 import Synchronization
 
+/// Private payload for the signed local writer. The daemon never receives these bytes.
+struct GuestFiles: Codable, Sendable {
+    /// Optional first-boot Bash script.
+    let script: Data?
+    /// Canonical OpenSSH records without options or comments.
+    let keys: [String]
+
+    /// Bound the input and revalidate it on both sides of the privilege boundary.
+    func validate() throws {
+        if let script {
+            guard !script.isEmpty, script.count <= GuestScript.limit, !script.contains(0),
+                  String(data: script, encoding: .utf8) != nil else { throw Failure("Invalid first-boot script.") }
+        }
+        guard script != nil || !keys.isEmpty, keys.count <= 64 else {
+            throw Failure("Supply a script or up to 64 offline SSH public keys.", code: 2)
+        }
+        for key in keys {
+            let parts = key.split(separator: " ", omittingEmptySubsequences: false)
+            guard parts.count == 2, key.utf8.count <= 8192, supportedKeyTypes.contains(parts[0]),
+                  let blob = Data(base64Encoded: String(parts[1])), blob.count > 4 + parts[0].utf8.count,
+                  blob.prefix(4).elementsEqual([0, 0, 0, UInt8(parts[0].utf8.count)]),
+                  blob.dropFirst(4).starts(with: parts[0].utf8) else {
+                throw Failure("Invalid offline SSH public key.", code: 2)
+            }
+        }
+    }
+}
+
 /// One callback, on the same authenticated connection as create. No file path or script in Request.
 final class ScriptWriter: NSObject, UserDataWriter, Sendable {
-    private let payload: Mutex<Data?>
+    private let payload: Mutex<GuestFiles?>
     private let noInput: Bool
 
     /// Retain the validated payload until the service requests its single write.
-    init(script: Data, noInput: Bool) {
-        payload = Mutex(script)
+    init(files: GuestFiles, noInput: Bool) {
+        payload = Mutex(files)
         self.noInput = noInput
     }
 
@@ -16,7 +44,7 @@ final class ScriptWriter: NSObject, UserDataWriter, Sendable {
     func stage(_ path: String, device: Int32, user: String, reply: @escaping @Sendable (String?) -> Void) {
         do {
             guard let data = payload.withLock({ value in defer { value = nil }; return value }) else {
-                throw Failure("Already received a user data write request.")
+                throw Failure("Already received a guest file request.")
             }
             try GuestScript.authorize(data, path: path, device: device, user: user, noInput: noInput)
             reply(nil)
@@ -29,7 +57,7 @@ enum GuestScript {
     /// Maximum accepted script length in bytes.
     static let limit = 1024 * 1024
     /// Private entry point for the installed, signed CLI under sudo.
-    static let writerFlag = "--internal-stage-user-data"
+    static let writerFlag = "--internal-stage-guest-files"
     /// Fixed guest filename beneath Library.
     static let script = "spooktacular-user-data.sh"
     /// Fixed guest LaunchDaemon filename.
@@ -56,7 +84,7 @@ enum GuestScript {
     }
 
     /// Run the installed writer with terminal authorization or noninteractive sudo.
-    static func authorize(_ bytes: Data, path: String, device: dev_t, user: String, noInput: Bool) throws {
+    static func authorize(_ files: GuestFiles, path: String, device: dev_t, user: String, noInput: Bool) throws {
         let executable = "/Applications/Spooktacular.app/Contents/Helpers/spook"
         let verify = Process()
         verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
@@ -66,10 +94,12 @@ enum GuestScript {
         verify.waitUntilExit()
         guard verify.terminationStatus == 0 else { throw Failure("Cannot verify the installed Spooktacular writer.") }
         // Use an anonymous regular file so sudo can read the terminal separately from stdin.
-        guard let tmp = tmpfile() else { throw Failure("Cannot stage first-boot script input.") }
+        guard let tmp = tmpfile() else { throw Failure("Cannot stage guest files.") }
         defer { fclose(tmp) }
         let input = FileHandle(fileDescriptor: fileno(tmp), closeOnDealloc: false)
-        try input.write(contentsOf: bytes)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        try input.write(contentsOf: encoder.encode(files))
         try input.seek(toOffset: 0)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
@@ -79,7 +109,7 @@ enum GuestScript {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw Failure("Could not stage guest user data. Check sudo authorization, disk access and the installed Spooktacular version.")
+            throw Failure("Could not stage guest files. Check sudo authorization, disk access and the installed Spooktacular version.")
         }
     }
 
@@ -90,7 +120,15 @@ enum GuestScript {
               let device = dev_t(args[1]) else { throw Failure("Invalid guest mount request.") }
         let fd = try openMount(args[0], device: device)
         defer { close(fd) }
-        try writePair(root: fd, device: device, owner: 0, group: 0, user: args[2], scriptBytes: read(.standardInput))
+        let input = FileHandle.standardInput
+        var info = stat()
+        guard fstat(input.fileDescriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_size > 0, info.st_size <= 2 * limit,
+              let bytes = try input.read(upToCount: 2 * limit + 1), bytes.count == info.st_size else {
+            throw Failure("Invalid guest file input.")
+        }
+        let files = try JSONDecoder().decode(GuestFiles.self, from: bytes)
+        try writePair(root: fd, device: device, owner: 0, group: 0, user: args[2], scriptBytes: files.script, keys: files.keys)
     }
 
     /// Return a descriptor for an isolated APFS volume, never the host filesystem.
@@ -146,29 +184,60 @@ enum GuestScript {
 
     /// Create new root-owned files relative to the pinned Data mount without following links.
     static func writePair(root: Int32, device: dev_t, owner: uid_t, group: gid_t,
-                          user: String, scriptBytes: Data) throws {
+                          user: String, scriptBytes: Data?, keys: [String] = []) throws {
+        guard validIdentifier(user) else { throw Failure("Invalid first-boot account.") }
+        try GuestFiles(script: scriptBytes, keys: keys).validate()
         func folder(_ parent: Int32, _ leaf: String) throws -> Int32 {
             let fd = openat(parent, leaf, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard fd >= 0 else { throw Failure("Unsafe guest Library or LaunchDaemons directory.") }
+            guard fd >= 0 else { throw Failure("Unsafe or missing guest directory.") }
             var s = stat()
             guard fstat(fd, &s) == 0, s.st_dev == device, s.st_uid == owner,
                   s.st_mode & 0o022 == 0 else {
                 close(fd)
-                throw Failure("Unsafe guest Library or LaunchDaemons directory.")
+                throw Failure("Unsafe or missing guest directory.")
             }
             return fd
         }
         func create(_ parent: Int32, _ name: String, _ bytes: Data, _ mode: mode_t) throws {
             let fd = openat(parent, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-            guard fd >= 0 else { throw Failure("Cannot create guest user data files. Check for existing files and privacy restrictions.") }
+            guard fd >= 0 else { throw Failure("Cannot create guest files. Check for existing files and privacy restrictions.") }
             let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             try file.write(contentsOf: bytes)
             guard fchown(fd, owner, group) == 0, fchmod(fd, mode) == 0 else {
-                throw Failure("Cannot create guest user data files. Check for existing files and privacy restrictions.")
+                throw Failure("Cannot create guest files. Check for existing files and privacy restrictions.")
             }
             try file.synchronize()
             try file.close()
         }
+        if !keys.isEmpty {
+            func directory(_ parent: Int32, _ leaf: String) throws -> Int32 {
+                guard mkdirat(parent, leaf, 0o700) == 0 else {
+                    throw Failure("Cannot create guest SSH directory. Check for existing files or access restrictions.")
+                }
+                let fd = try folder(parent, leaf)
+                guard fchown(fd, owner, group) == 0, fchmod(fd, 0o755) == 0 else {
+                    close(fd)
+                    throw Failure("Cannot set guest SSH directory permissions.")
+                }
+                return fd
+            }
+            let top = try folder(root, "private")
+            defer { close(top) }
+            let etc = try folder(top, "etc")
+            defer { close(etc) }
+            let ssh = try folder(etc, "ssh")
+            defer { close(ssh) }
+            let configs = try folder(ssh, "sshd_config.d")
+            defer { close(configs) }
+            let managed = try directory(ssh, "spooktacular")
+            defer { close(managed) }
+            let accounts = try directory(managed, "authorized_keys")
+            defer { close(accounts) }
+            let config = "AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/spooktacular/authorized_keys/%u\n"
+            try create(accounts, user, Data((keys.joined(separator: "\n") + "\n").utf8), 0o644)
+            try create(configs, "50-spooktacular.conf", Data(config.utf8), 0o644)
+        }
+        guard let scriptBytes else { return }
         let library = try folder(root, "Library")
         defer { close(library) }
         let jobs = try folder(library, "LaunchDaemons")

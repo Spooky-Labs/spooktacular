@@ -194,6 +194,8 @@ extension Spook {
         @Option(help: "Named configuration profile.", completion: .profiles) var profile: String?
         /// macos (default) or linux.
         @Option(help: "macos (default) or linux.", completion: .list(["macos","linux"])) var os: String?
+        /// Place public keys directly on the unbooted guest disk.
+        @Flag(help: "Install --ssh-key files before boot on fresh macOS (requires host sudo).") var offlineKeys = false
         /// Bash script to run once as guest root on a fresh macOS installation.
         @Option(help: "Stage a first-boot Bash script as guest root (fresh macOS only).", completion: .file()) var userData: String?
         /// Local macOS restore image.

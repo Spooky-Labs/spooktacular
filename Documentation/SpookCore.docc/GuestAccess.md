@@ -4,6 +4,23 @@ A guest can answer on port 22 and still reject a CI job. Check the VM, the SSH g
 
 ## Overview
 
+### Install a public key before boot
+
+On a fresh macOS restore or an unbooted macOS template, use `--offline-keys` to install a public key while the disk is mounted. The host operator needs sudo and access to the guest Data volume. Omit the flag to keep the usual first-boot SSH installation.
+
+```shell
+spook create worker --user builder --ssh-key ~/.ssh/id_ed25519.pub --offline-keys
+spook run worker
+```
+
+Set the guest administrator password when prompted. macOS creates the account and enables Remote Login. The key is already on disk. A plain `run` returns after startup without sending the password over SSH, probing port 22 or waiting for a login. You can add `--user-data ./setup.sh` during creation to run a separate script as guest root.
+
+Once Remote Login is available, run `spook ssh worker` with the matching private key available to OpenSSH. Verify the host fingerprint through a trusted channel before accepting it. The offline writer cannot establish host trust. After that first connection, use `spook wait worker --authenticated` for batch checks. A connection made directly to the IP uses a different known-hosts entry.
+
+Repeat `--ssh-key` for additional public keys, up to 64. The guest’s `/etc/ssh/sshd_config.d/50-spooktacular.conf` tells OpenSSH to look in both `~/.ssh/authorized_keys` and `/etc/ssh/spooktacular/authorized_keys/%u`, where `%u` expands to the login name. The guest reads the root-owned file directly. No key-copy job runs at boot.
+
+To revoke access, remove the matching line from `/etc/ssh/spooktacular/authorized_keys/builder` as a guest administrator, substituting the actual login name. Check the home file for a separate grant. Test a new connection before closing your recovery session. Restoring an older snapshot can restore a key. Capture templates **before** adding offline keys. Spooktacular refuses to turn a VM created with this option into a template.
+
 ### Check three different signals
 
 @Image(source: "Access.png", alt: "First check runtime state with spook ps, then the SSH greeting with spook wait, then authenticated access with spook exec.")
@@ -55,9 +72,9 @@ security find-generic-password -s spook-ci -w | spook run ci --password-stdin --
 spook exec ci --no-input -- sw_vers
 ```
 
-If you already created the VM without a key, supply `--ssh-key` on the first run. Only keys supplied at creation are saved for provisioning retries.
+If you already created the VM without a key, supply `--ssh-key` on the first run. The CLI saves keys for provisioning retries only when you use `create --ssh-key` without `--offline-keys`.
 
-On macOS 27, the Virtualization framework creates the initial account and enables Remote Login. The CLI then uses OpenSSH to install the public key. OpenSSH invokes `spook` through `SSH_ASKPASS` for that single login. A private pipe carries the password. The remote key installation command receives no password on standard input. Provisioning accepts the first server key for the VM alias and refuses a changed key. First contact depends on trust in the network. For stronger assurance verify the server fingerprint through a trusted independent channel before provisioning.
+On macOS 27, the Virtualization framework creates the initial account and enables Remote Login. In this example the CLI then uses OpenSSH to install the public key. OpenSSH invokes `spook` through `SSH_ASKPASS` for that single login. A private pipe carries the password. The remote key installation command receives no password on standard input. Provisioning accepts the first server key for the VM alias and refuses a changed key. First contact depends on trust in the network. For stronger assurance verify the server fingerprint through a trusted independent channel before provisioning.
 
 ### Add a local user
 

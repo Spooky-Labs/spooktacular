@@ -24,6 +24,8 @@ struct Account: Codable {
     var autoLogin: Bool
     /// OpenSSH public keys to install after the first boot.
     var keys: [String]
+    /// A persistent guest authorization was staged outside the user's home.
+    var offlineKeys: Bool?
 }
 
 /// The saved identity, resource allocation, and boot settings of one VM.

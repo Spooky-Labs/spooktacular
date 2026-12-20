@@ -1,4 +1,4 @@
-# Spooktacular 0.5.6 retest on EC2 Mac
+# Spooktacular 0.5.7 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.6. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.7. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -68,6 +68,22 @@ spook ps -a
 ```
 
 Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
+
+## Verify offline public keys
+
+Use a disposable, unbooted macOS template or a fresh restore. Confirm the registered operator can authorize the signed writer. For the negative check use an unrelated temporary key. Never use a production identity for this test.
+
+```shell
+spook create qa-key --user builder --ssh-key ~/.ssh/id_ed25519.pub --offline-keys
+spook run qa-key
+```
+
+Set the guest password. Startup should return without installing keys over SSH. Once Remote Login starts, connect with `spook ssh qa-key`, verify the fingerprint independently and confirm `id -un` returns `builder`. In the guest compare the fingerprint from `ssh-keygen -lf /etc/ssh/spooktacular/authorized_keys/builder` with the intended public key. Check that no copy appeared in the home file.
+
+1. Authenticate with only the matching key, then only the unrelated key. Disable password fallback and agent identities for both attempts. Keep host key checks on. Only the matching key should work.
+2. Shut down cleanly, start again and repeat the successful login. A stopped VM with offline keys must refuse template capture.
+3. In the guest remove the offline authorization as an administrator. Keep an existing session open and confirm a new login with that key fails. Restore a separate home-file authorization and verify it still works.
+4. Repeat creation with `--no-remote-login` or a booted template. Each must fail without publishing another VM. On a new disposable guest combine offline keys with the script below, leaving Remote Login enabled. Verify the key still works after the script cleans up.
 
 ## Stage a guest script without SSH
 
@@ -203,7 +219,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.6](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.6). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.7](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.7). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -
