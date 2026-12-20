@@ -131,11 +131,11 @@ Apple’s Virtualization framework delivers the request to the guest. Run `spook
 
 An **environment** is a JSON recipe with installation steps and checks. Spooktacular runs them over SSH inside the guest. You supply the OS and connect the software to your account after installation. Each VM can use a different recipe.
 
-| Download a v0.5.5 recipe | Guest | Next step |
+| Download a v0.5.6 recipe | Guest | Next step |
 | --- | --- | --- |
-| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
-| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
-| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
+| [GitHub Actions Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.6/github-runner.json) | macOS 27 | Register the self-hosted runner with GitHub. |
+| [GitLab Runner](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.6/gitlab-runner.json) | macOS 27 | Register the runner and configure its user session. |
+| [OpenClaw](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.6/openclaw.json) | ARM64 Linux | Onboard the gateway with your own credentials. |
 
 <p align="center">
   <img src="docs/assets/recipe.svg" width="600" alt="The host combines two JSON recipes. The build VM installs and checks the runner over SSH. Registration happens separately." />
@@ -143,7 +143,7 @@ An **environment** is a JSON recipe with installation steps and checks. Spooktac
 
 ### Set up a GitHub Actions runner
 
-Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.5/environments.sha256) into the same directory. Verify the file and review the commands before running them.
+Download `github-runner.json` above and the [matching checksums](https://github.com/Spooky-Labs/spooktacular/releases/download/v0.5.6/environments.sha256) into the same directory. Verify the file and review the commands before running them.
 
 ```sh
 grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
@@ -242,7 +242,8 @@ Run `spook config list` to inspect defaults. Command flags take precedence over 
 
 - Set the first Mac administrator with `create --user` and `--full-name`. Remote Login is enabled by default. `--no-remote-login` disables SSH, including the readiness probe and key provisioning. `--auto-login` requests graphical login and may expose the desktop to anyone with console access.
 - To add a standard account, pipe the administrator password and the new password on separate lines to `spook account add dev --user tester --password-stdin`. This requires trusted key access and leaves the guest’s Remote Login policy unchanged.
-- For a one-time task, use `spook run dev --setup bootstrap.sh` with a stopped, key-provisioned guest. The host streams the script to `/bin/sh -se` as the guest user. A failed script leaves the VM running for inspection.
+- For a fresh guest, run `spook create worker --user-data ./setup.sh --no-remote-login`, then `spook run worker`. The host requests sudo to stage the script. The guest runs it as root on first boot. [Check the result and plan for retries](Documentation/SpookCore.docc/AWS.md#run-a-guest-script-without-ssh).
+- For a one-time task over SSH, use `spook run dev --setup bootstrap.sh` with a stopped, key-provisioned guest. The host streams the script to `/bin/sh -se` as the guest user. A failed script leaves the VM running for inspection.
 
 </details>
 
@@ -415,7 +416,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📋 Releases
 
-[v0.5.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.5) adds authenticated SSH readiness for provisioned guests. A CI job can check that its own credentials work on the same boot before starting a build.
+[v0.5.6](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.6) adds first-boot Bash scripts without SSH and improves unattended SSH key provisioning. [Try the release checks](docs/ec2-retest.md#stage-a-guest-script-without-ssh).
 
 ## 📄 License
 

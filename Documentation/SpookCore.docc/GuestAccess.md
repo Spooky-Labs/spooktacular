@@ -92,7 +92,7 @@ The rotation command verifies the source alias with strict host checking, checks
 
 ### Provision a Mac from an unattended job
 
-In the development build, if macOS explicitly denies both greeting checks during key installation or clone key rotation, the operator’s CLI asks OpenSSH for an Ed25519 response at the same guest address. This includes first boot with saved keys and macOS environment creation. The check shares the original timeout and stops if the guest changes boots. A guest without an Ed25519 host key cannot complete this fallback.
+Starting with v0.5.6, if macOS explicitly denies both greeting checks during key installation or clone key rotation, the operator’s CLI asks OpenSSH for an Ed25519 response at the same guest address. This includes first boot with saved keys and macOS environment creation. The check shares the original timeout and stops if the guest changes boots. A guest without an Ed25519 host key cannot complete this fallback.
 
 The CLI discards the response. It never uses that key to identify the guest. First contact still requires a trusted network. Rotation still requires the template’s trusted host key and a working login key. The CLI never retries a password or rotation through this check.
 

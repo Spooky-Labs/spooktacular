@@ -132,7 +132,7 @@ Set the guest password at first boot. `--wait` checks the SSH greeting. The firs
 
 Repeat with a second name such as `build`. Two macOS guests can be active, including paused guests. The host can reach each guest over its private subnet. Check routing and firewall rules before trusting guest isolation. Keep the service local to the host.
 
-### Run a guest script without SSH (development builds)
+### Run a guest script without SSH
 
 EC2 user data runs on the host. To run a separate Bash file **inside a new macOS guest**, give the operator read access to a trusted file such as `/Users/ec2-user/setup.sh`. Use the installed CLI and service from the same build. If the host script runs as root and the registered operator is `ec2-user`, create the VM as follows.
 
@@ -167,7 +167,7 @@ Keep plain `--wait` for a greeting check. Starting in v0.5.4, if macOS explicitl
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
 
-For new macOS runners on the development build, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
+For new macOS runners on v0.5.6 or later, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
 
 For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktacular.io/ec2-retest.md). Apple documents a system-wide Ethernet exception. Its applicability to a particular VM network needs validation. The installer and CLI leave this setting unchanged.
 

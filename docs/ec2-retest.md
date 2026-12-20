@@ -1,4 +1,4 @@
-# Spooktacular 0.5.5 retest on EC2 Mac
+# Spooktacular 0.5.6 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.5. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.6. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -69,7 +69,7 @@ spook ps -a
 
 Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
 
-## Stage a guest script without SSH (development builds)
+## Stage a guest script without SSH
 
 Use a matching signed package whose `spook create --help` lists `--user-data`. Use an unused name and a fresh restore. Check that the registered operator can authorize the installed writer without a prompt for the headless test. Prepare this trusted file as `probe.sh` on the host.
 
@@ -126,7 +126,7 @@ Use a disposable, persistent guest with Remote Login enabled, a verified host ke
 3. With credentials withheld in an isolated job, expect login failure. With an untrusted key in an isolated SSH configuration, expect a trust failure. Neither case should prompt, enroll a key or run setup. Restore the normal job configuration. Never remove a production trust entry for this test.
 4. During a pending authenticated wait on a disposable VM, stop the VM from another session. Expect failure even if it boots again at the same address. Verify that a new wait succeeds on the new boot. Check that `--wait` and `--wait-authenticated` together fail before starting or stopping a guest.
 
-### Exercise unattended provisioning on the development build
+### Exercise unattended provisioning
 
 Use matching CLI and service builds. Keep host privacy settings unchanged. Run the [template checks](#prepared-and-fresh-clones) twice with different disposable names, first over SSH and then in the job that stays running after that session closes. Use a trusted network. Make sure the job has access to its own secrets and SSH keys after logout.
 
@@ -203,7 +203,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.5). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.6](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.6). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -
