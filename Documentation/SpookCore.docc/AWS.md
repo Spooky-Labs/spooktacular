@@ -132,6 +132,25 @@ Set the guest password at first boot. `--wait` checks the SSH greeting. The firs
 
 Repeat with a second name such as `build`. Two macOS guests can be active, including paused guests. The host can reach each guest over its private subnet. Check routing and firewall rules before trusting guest isolation. Keep the service local to the host.
 
+### Run a guest script without SSH
+
+EC2 user data runs on the host. To run a separate Bash file **inside a new macOS guest**, give the operator read access to a trusted file such as `/Users/ec2-user/setup.sh`. Use the installed CLI and service from the same build. If the host script runs as root and the registered operator is `ec2-user`, create the VM as follows.
+
+```shell
+sudo -n -H -u ec2-user -- /usr/local/bin/spook create worker \
+  --user-data /Users/ec2-user/setup.sh --no-remote-login --no-input
+```
+
+The service mounts the new guest’s Data volume before boot. The CLI calls the signed writer under sudo to install two guest files with root ownership. The operator needs noninteractive sudo for this step and macOS must allow disk access. Check both permissions before automating. An interactive Mac can request administrator authorization during creation. A dry run validates the input file only.
+
+For first boot, pipe one password line from your secret provider into `sudo -n -H -u ec2-user -- /usr/local/bin/spook run worker --password-stdin --no-input`. Protect the password as you would any administrator credential. Remote Login is disabled in this example, so omit SSH waits and arrange another way to observe the workload.
+
+The guest runs the file with `/bin/bash` as root once the first account and home directory exist. The job makes one attempt per disk and removes the script and launch job on normal exit, including script errors. It waits up to about three minutes for the account. It does not wait for networking or a desktop session. Handle those dependencies in the script and send a completion signal to your own service if required.
+
+A successful `run` means the VM started. To check the result from inside the guest, read `/private/var/db/com.spooktacular.user-data/exit-code` as root. Account timeout records 75. A power loss after the job claims the directory can leave no exit code and no automatic retry. Recreate from a clean base to try again.
+
+Use a fresh restore or a template captured before first boot. Supply a nonempty UTF-8 file of at most 1 MiB without NUL bytes. Never put credentials in the script. An image copied before execution carries the script with it, and each restored copy can run it again.
+
 ### Check automation after disconnecting
 
 On v0.5.5 or later, provision the guest and verify its SSH host key before running this check. Use the actual job account and its normal credentials. Run each command independently and capture its exit status.
@@ -147,6 +166,8 @@ Repeat after the initiating SSH session closes and after a planned reboot, once 
 Keep plain `--wait` for a greeting check. Starting in v0.5.4, if macOS explicitly denies the daemon Local Network access, the CLI tries the greeting in the job’s session. Neither a successful interactive check nor a purpose string guarantees unattended access.
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
+
+For new macOS runners on v0.5.6 or later, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
 
 For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktacular.io/ec2-retest.md). Apple documents a system-wide Ethernet exception. Its applicability to a particular VM network needs validation. The installer and CLI leave this setting unchanged.
 

@@ -5,7 +5,7 @@ require "fileutils"
 require "open3"
 
 abort "Run service checks as a non-root user" if Process.uid.zero?
-Dir.mktmpdir("spook-service") do |root|
+check_service = lambda do |root, account, uid|
   source = File.read(File.expand_path("../Service/service-control", __dir__))
   fixture = source.sub('[[ $EUID == 0 ]]', '[[ $EUID != 0 ]]')
                   .gsub("/Library/", "#{root}/Library/")
@@ -16,6 +16,9 @@ Dir.mktmpdir("spook-service") do |root|
         case "$*" in
             "-un 501") echo operator ;;
             "-u 501"|"-u operator") echo 501 ;;
+            "-un _vmservice") echo _vmservice ;;
+            "-u _vmservice") echo 502 ;;
+            "-un root") echo root ;;
             "-u root") echo 0 ;;
             *) return 1 ;;
         esac
@@ -23,10 +26,10 @@ Dir.mktmpdir("spook-service") do |root|
     stat() {
         case "$3" in
             *Operator) echo 0:700 ;;
-            *) echo 501:700 ;;
+            *) echo "$TEST_UID:700" ;;
         esac
     }
-    chown() { :; }
+    chown() { [[ "$1" == "$TEST_ACCOUNT" && "$2" == "$storage" ]]; }
     install() { cp "$7" "$8"; }
     launchctl() {
         case "$1" in
@@ -50,7 +53,8 @@ Dir.mktmpdir("spook-service") do |root|
   storage = "#{root}/Library/Application Support/Spooktacular"
   [File.dirname(job), File.dirname(storage)].each { |dir| FileUtils.mkdir_p(dir) }
   call = lambda do |args, report = "ready", success = true|
-    env = { "TEST_ROOT" => root, "TEST_REPORT" => report, "SUDO_UID" => "501" }
+    env = { "TEST_ROOT" => root, "TEST_REPORT" => report, "SUDO_UID" => "501",
+            "TEST_ACCOUNT" => account, "TEST_UID" => uid }
     out, err, status = Open3.capture3(env, "/bin/bash", script, *args)
     raise "Unexpected #{args} result for #{report}: #{out} #{err}" unless status.success? == success
     raise "Stale gate" if File.exist?("#{root}/com.spooktacular.app.maintenance")
@@ -58,12 +62,14 @@ Dir.mktmpdir("spook-service") do |root|
   call.call(["restore"])
   raise "Unattended install selected an operator" if File.exist?(job)
   call.call(["configure", "root"], "ready", false)
+  call.call(["configure", "operator", "root"], "ready", false)
   FileUtils.mkdir_p(storage)
   call.call(["configure"], "ready", false)
   Dir.rmdir(storage)
-  call.call(["configure"])
+  call.call(account == "operator" ? ["configure"] : ["configure", "operator", account])
   original = File.read(job)
   raise "Wrong operator" unless original.include?("<string>501</string>")
+  raise "Wrong service user" unless original.include?("<key>UserName</key><string>#{account}</string>")
   File.write("#{storage}/disk", "preserved")
   %w[busy unknown unavailable].each do |report|
     call.call(["detach"], report, false)
@@ -75,7 +81,10 @@ Dir.mktmpdir("spook-service") do |root|
   call.call(["configure"])
   raise "Operator changed" unless File.read(job) == original
   raise "Data loss" unless File.read("#{storage}/disk") == "preserved"
-  puts "Service fixture passed: first install, operator, busy/error refusal, removal, restore and disk retention"
+  puts "Verified service install, maintenance, restore and disk retention for #{account}"
+end
+{ "operator" => "501", "_vmservice" => "502" }.each do |account, uid|
+  Dir.mktmpdir("spook-service") { |root| check_service.call(root, account, uid) }
 end
 
 # Simulate a receipt-less package on a throwaway volume. All paths, signature

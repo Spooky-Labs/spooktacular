@@ -7,6 +7,15 @@ func startCLI() async -> Int32 {
         FileHandle.standardError.write(Data("spook requires macOS 27 or later on Apple Silicon.\n".utf8))
         return 1
     }
+    if CommandLine.arguments.dropFirst().first == GuestScript.writerFlag {
+        do {
+            try GuestScript.writeAsAdministrator(Array(CommandLine.arguments.dropFirst(2)))
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            return 1
+        }
+    }
     if ProcessInfo.processInfo.environment["SPOOK_SSH_ASKPASS"] == "1" {
         do { try GuestShell.answerPasswordRequest(); return 0 }
         catch { return 1 }

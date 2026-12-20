@@ -23,6 +23,11 @@ extension CLI {
             try validateMountPath(mount)
             guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
         }
+        let script = try o.userData.map { path in
+            guard guest == .macos else { throw Failure("--user-data requires a fresh macOS guest.", code: 2) }
+            request.command = .createUserData
+            return try GuestScript.read(path)
+        }
         request.source = o.from
         request.ephemeral = o.ephemeral
         guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }
@@ -47,11 +52,13 @@ extension CLI {
         let image = try (o.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
         defer { try? image?.close() }
         if dryRun {
-            let target = o.storage.map { " on \($0). Storage access unverified. Run spook doctor --storage \($0) to check an existing folder" } ?? ""
-            return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target).")
+            let target = o.storage.map { " on \($0)" } ?? ""
+            let staging = script == nil ? "" : " and stage a first-boot script as guest root (requires sudo)"
+            let notice = o.storage.map { " Storage access unverified. Run spook doctor --storage \($0) to check an existing folder." } ?? ""
+            return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target)\(staging).\(notice)")
         }
         if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
-        try install(request, image: image)
+        try install(request, image: image, script: script)
     }
 
     private func prompt(_ o: inout Spook.Create, defaults: [String:String]) throws {

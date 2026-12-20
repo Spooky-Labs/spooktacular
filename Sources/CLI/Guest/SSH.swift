@@ -43,8 +43,12 @@ func ssh(_ status: Status, command: [String], shutdown: Bool) throws {
 
 extension CLI {
     /// Verifies that the named guest is still running at the expected address with the same SSH identity.
-    func checkSSHGuest(_ machine: Machine) throws {
-        try checkSSHGuest(machine, current: inspect(machine.name))
+    func checkSSHGuest(_ machine: Machine, boot: UUID? = nil) throws {
+        if let boot {
+            try validateBoot(send(Request(command: .inspect, name: machine.name)), machine: machine, boot: boot)
+        } else {
+            try checkSSHGuest(machine, current: inspect(machine.name))
+        }
     }
 
     /// Reject stale results if the guest changed during an asynchronous probe.
@@ -94,13 +98,17 @@ extension CLI {
     /// - Parameters:
     ///   - machine: The expected identity and address.
     ///   - timeout: The total probe budget in seconds.
+    ///   - provisioning: Allow a credential-free exchange for macOS key installation or rotation.
+    ///   - expectedBoot: The boot started by this invocation, when available.
+    /// - Returns: The service boot identity to revalidate after prompting for a password.
     /// - Throws: An error if Remote Login is disabled, the machine changes, or the deadline expires.
-    ///
-    /// Receiving a greeting neither verifies the host key nor authenticates the user.
-    func waitForSSH(_ machine: Machine, timeout: TimeInterval) throws {
+    @discardableResult
+    func waitForSSH(_ machine: Machine, timeout: TimeInterval, provisioning: Bool = false,
+                    expectedBoot: UUID? = nil) throws -> UUID? {
         guard machine.account?.remoteLogin != false else { throw Failure("Remote Login is disabled.") }
         let deadline = DispatchTime.now() + timeout
         var last = SSHProbeIssue.connection
+        var expected = expectedBoot
         var operatorBoot: UUID?
         while true {
             let remaining = DispatchTime.now()
@@ -112,7 +120,11 @@ extension CLI {
                     try localGreeting(machine.ip, min(deadline, remaining + 10))
                     received = true
                 } catch let issue as SSHProbeIssue {
-                    if issue == .denied { throw Failure(SSHProbeIssue.bothDenied) }
+                    if issue == .denied {
+                        guard provisioning, machine.guest == .macos else { throw Failure(SSHProbeIssue.bothDenied) }
+                        try waitForProvisioningExchange(machine, boot: boot, deadline: deadline)
+                        return boot
+                    }
                     last = issue
                     received = false
                     let now = DispatchTime.now()
@@ -122,10 +134,14 @@ extension CLI {
                 guard DispatchTime.now() < deadline else { break }
                 let current = try send(Request(command: .inspect, name: machine.name), deadline: deadline)
                 try validateBoot(current, machine: machine, boot: boot)
-                if received { return }
+                if received { return boot }
             } else {
                 let response = try send(greetingRequest(machine, milliseconds: milliseconds), deadline: deadline + 1)
-                guard let issue = try greetingIssue(response, machine: machine) else { return }
+                if let expected, response.bootID != expected {
+                    throw Failure("The guest stopped or changed while waiting for SSH.")
+                }
+                expected = response.bootID
+                guard let issue = try greetingIssue(response, machine: machine) else { return response.bootID }
                 if issue == .denied {
                     operatorBoot = try fallbackBoot(response)
                     message("macOS denied spookd Local Network access. Checking the SSH greeting from spook.", .warning)

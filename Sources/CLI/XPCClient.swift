@@ -58,8 +58,14 @@ private func decodeResponse(_ bytes: Data) throws -> Response {
 }
 
 /// Sends a synchronous, single-use request to the signed service.
-func sendRequest(_ request: Request, image: FileHandle?, timeout: DispatchTime? = nil) throws -> Response {
-    try exchange(request, image: image, over: serviceConnection(), timeout: timeout)
+func sendRequest(_ request: Request, image: FileHandle?, timeout: DispatchTime? = nil,
+                 writer: UserDataWriter? = nil) throws -> Response {
+    let connection = serviceConnection()
+    if let writer {
+        connection.exportedInterface = NSXPCInterface(with: UserDataWriter.self)
+        connection.exportedObject = writer
+    }
+    return try exchange(request, image: image, over: connection, timeout: timeout)
 }
 
 /// Performs a blocking exchange only for synchronous commands. Keep this off the daemon's main actor.
@@ -70,7 +76,7 @@ func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConn
     activate(connection, finish: pending.finish)
     defer { connection.invalidate() }
     submit(data, image: image, over: connection, finish: pending.finish)
-    let slow: [Request.Command] = [.create, .createPlaced, .storageMove, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
+    let slow: [Request.Command] = [.create, .createPlaced, .createUserData, .storageMove, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
     // Allow delivery of the final probe result without falling back to a minute-long service timeout.
     let budget = request.command == .sshGreeting ? Double(request.greeting?.milliseconds ?? 0) / 1000 + 1 : 60
     let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + budget)

@@ -87,8 +87,8 @@ extension CLI {
             return
         }
         if let secret = request.password, !keys.isEmpty {
-            try waitForSSH(status.machine, timeout: timeout)
-            try checkSSHGuest(status.machine)
+            let boot = try waitForSSH(status.machine, timeout: timeout, provisioning: true, expectedBoot: response.bootID)
+            try checkSSHGuest(status.machine, boot: boot)
             try authorize(status.machine, keys, secret)
             if !asJSON { message("Installed SSH public keys.") }
         } else if wait {

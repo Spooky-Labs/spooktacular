@@ -29,6 +29,8 @@ struct CLI {
     var setupScript: (FileHandle, Machine) throws -> Void = GuestShell.system.runSetup
     /// Operator-side greeting readers used only on an explicit service privacy denial.
     var localGreeting: (String, DispatchTime) throws -> Void = probeSSH
+    /// A credential-free check confined to provisioning after both native checks were denied.
+    var provisioningExchange: (String, DispatchTime) throws -> Bool = { try ProvisioningReadiness.exchange($0, until: $1) }
     /// The cancellable operator-side reader for guest diagnostics.
     var localGreetingAsync: (String, ContinuousClock.Instant) async throws -> Void = probeSSHAsync
     /// An authenticated read-only SSH operation for guest diagnostics and readiness.
@@ -39,10 +41,10 @@ struct CLI {
     /// Sends a request and checks the reply's wire version.
     ///
     /// - Throws: The transport error or a version mismatch if the daemon and CLI are incompatible.
-    func send(_ request: Request, image: FileHandle? = nil, deadline: DispatchTime? = nil) throws -> Response {
+    func send(_ request: Request, image: FileHandle? = nil, deadline: DispatchTime? = nil, script: Data? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
         if let transport { return try checked(transport(request, image)) }
-        return try checked(sendRequest(request, image: image, timeout: deadline))
+        return try checked(sendRequest(request, image: image, timeout: deadline, writer: script.map { ScriptWriter(script: $0, noInput: noInput) }))
     }
 
     /// Suspends until a validated reply arrives or the local request is cancelled.
@@ -72,7 +74,8 @@ struct CLI {
         try machineStatus(await sendAsync(Request(command: .inspect, name: name), deadline: deadline))
     }
 
-    private func machineStatus(_ response: Response) throws -> Status {
+    /// Read the first status from a checked inspection while retaining the response's boot identity.
+    func machineStatus(_ response: Response) throws -> Status {
         guard let status = response.machines.first else {
             throw Failure("No machine details returned.")
         }

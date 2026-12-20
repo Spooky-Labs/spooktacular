@@ -1,4 +1,4 @@
-# Spooktacular 0.5.5 retest on EC2 Mac
+# Spooktacular 0.5.6 retest on EC2 Mac
 
 For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
 
@@ -24,7 +24,7 @@ spook ps -a
 spook template list
 ```
 
-Expect the cask, client and service to report 0.5.5. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Expect the cask, client and service to report 0.5.6. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
 
 ## Dedicated storage checks
 
@@ -69,6 +69,27 @@ spook ps -a
 
 Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
 
+## Stage a guest script without SSH
+
+Use a matching signed package whose `spook create --help` lists `--user-data`. Use an unused name and a fresh restore. Check that the registered operator can authorize the installed writer without a prompt for the headless test. Prepare this trusted file as `probe.sh` on the host.
+
+```bash
+set -eu
+umask 077
+/usr/bin/id -u >> /private/var/db/spook-probe-runs
+```
+
+Run the following as the operator. Use the same protected password source as above.
+
+```sh
+spook create qa-script --user-data ./probe.sh --no-remote-login --no-input
+guest_secret | spook run qa-script --password-stdin --no-input
+```
+
+Inspect the guest through an independent console or inspect its Data volume read-only **after** a clean shutdown. A VM start alone does not prove success. In the guest, `/private/var/db/spook-probe-runs` should contain one line with `0`, and `/private/var/db/com.spooktacular.user-data/exit-code` should contain `0`. Both `/Library/spooktacular-user-data.sh` and `/Library/LaunchDaemons/com.spooktacular.user-data.plist` should be gone. Repeat a cold boot without supplying a new password. The file should still contain one line. If you cannot observe the guest, report this check as unverified.
+
+Repeat with a fresh unbooted template and append `exit 42` to the probe. Check for one invocation, status 42 and an unchanged template. Try a prepared template and an empty file separately. Both should fail without publishing a VM. On a separate host where the operator lacks noninteractive authorization, creation with `--no-input` should fail without a prompt or a registered VM. Check for leftover mounts with `diskutil list` before retrying.
+
 ## Check unattended SSH and guest HTTPS
 
 Before stopping the disposable guest in the first-boot test, run these as the registered operator. Alternatively, start it again with `spook run qa-mac --wait`.
@@ -105,15 +126,45 @@ Use a disposable, persistent guest with Remote Login enabled, a verified host ke
 3. With credentials withheld in an isolated job, expect login failure. With an untrusted key in an isolated SSH configuration, expect a trust failure. Neither case should prompt, enroll a key or run setup. Restore the normal job configuration. Never remove a production trust entry for this test.
 4. During a pending authenticated wait on a disposable VM, stop the VM from another session. Expect failure even if it boots again at the same address. Verify that a new wait succeeds on the new boot. Check that `--wait` and `--wait-authenticated` together fail before starting or stopping a guest.
 
+### Exercise unattended provisioning
+
+Use matching CLI and service builds. Keep host privacy settings unchanged. Run the [template checks](#prepared-and-fresh-clones) twice with different disposable names, first over SSH and then in the job that stays running after that session closes. Use a trusted network. Make sure the job has access to its own secrets and SSH keys after logout.
+
+For a prepared clone, start without `--wait`, then run `provision --rotate-host-keys`. For a fresh template, install a login key at first boot. In both cases, verify `spook wait NAME --authenticated --timeout 120` and a fresh `spook exec NAME --no-input -- true` before shutdown. Repeat with a disposable macOS environment recipe. Keep the template source fingerprint available for comparison. The rotated fingerprint must differ.
+
+If both greeting readers report a Local Network denial, look for the OpenSSH availability message. The check must leave host trust unchanged until the actual install or rotation. Plain `wait` and the greeting part of `doctor --guest` should still report the denial. If the warning never appeared, mark this path untested. In a separate disposable account with no trusted template key, rotation must fail without recording a clone key. Never remove a real trust record to induce this case.
+
+### Compare the service accounts
+
+Use two clean, disposable hosts with the same OS build, console login state, network and signed package. Follow the [package installation guide](https://spooktacular.io/docs/documentation/spooktacular/installation/). On the first host use the normal operator as the service user. On the second, supply an existing dedicated non-root local account as the final argument at initial configuration. The operator stays the same. Substitute the approved account name for `_vmservice`.
+
+```sh
+sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER" _vmservice
+```
+
+Use the default library and omit directory sharing, which requires matching accounts. Do not migrate existing data or change ownership. Confirm the service starts and the operator can boot a guest. If either fails, record that stage separately. Leave the Ethernet preference unchanged on both hosts.
+
+Run the following checks independently as the operator in each context, including after a reboot. Use a running guest with verified key login. Keep the addresses and diagnostic output private.
+
+```sh
+spook ip qa-mac
+route -n get "$(spook ip qa-mac)"
+spook wait qa-mac --timeout 30
+spook doctor --guest qa-mac --json
+spook wait qa-mac --authenticated --timeout 30
+```
+
+Record which process read the greeting. An advisory crediting the CLI means the daemon was still denied. Compare the same job with the same credentials. A working login alone cannot establish that the service account changed privacy enforcement.
+
 ### Optional Ethernet policy comparison
 
 This experiment tests the separate greeting check. It is optional and requires an administrator and a disposable, unmanaged Mac. Skip it if the host is shared, the policy is managed, or you cannot restore its exact prior state. [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) documents the Ethernet setting. Whether it applies to the guest’s virtual route is an open question.
 
-1. With two provisioned guests, confirm which IP belongs to each. Use `spook ip qa-mac` and `route -n get <guest-ip>` with the actual address. Record each route and baseline greeting, doctor and authenticated results in the failing job context. If there is no reproducible denial, mark this comparison inconclusive.
+1. With two provisioned guests, confirm which IP belongs to each. Use `spook ip qa-mac` and `route -n get <guest-ip>` with the actual address. Record each route and baseline greeting, doctor and authenticated results in the failing job context. Before changing any preference, repeat after a normal reboot to control for the login session. If either guest lacks a reproducible denial, mark this comparison inconclusive.
 2. Record whether `AllowedEthernetLocalNetworkAddresses` exists in the system `com.apple.network.local-network` defaults domain and preserve its complete array. Stop if you cannot distinguish an absent key from a read failure. Keep the second guest outside the exception as a control.
-3. Only with explicit administrator approval, add the first guest’s IPv4 address as a single `/32` to that array, preserving existing entries. Use Apple’s system preference procedure with `sudo`. This exempts **every program** from Local Network privacy checks for that address on applicable interfaces, across all ports, even if the address is reassigned. Leave Wi-Fi, SIP and the privacy database untouched.
+3. Only with explicit administrator approval, add the first guest’s IPv4 address as a single `/32` to that array, preserving existing entries. Use Apple’s system preference procedure with `sudo`. The example in TN3179 uses `-array`, which replaces the entire list. Use `-array-add` to append one entry to a verified array. This exempts **every program** from Local Network privacy checks for that address on applicable interfaces, across all ports, even if the address is reassigned. Leave Wi-Fi, SIP and the privacy database untouched.
 4. Shut down both guests cleanly and restart the Mac. Confirm both guest addresses and routes are unchanged after starting them. Repeat the same checks for both guests in the same session conditions. A successful authenticated check alone says nothing about the Ethernet exception.
-5. Even if the trial fails, restore the entire original array or remove only the trial key if it was absent. Shut down guests and restart the Mac again. Verify the setting and repeat both controls. If the baseline does not return or both guests change, record the result as inconclusive.
+5. Even if the trial fails, restore the entire original array or remove only the trial key if it was absent. Shut down guests and restart the Mac again. Verify the setting and repeat both controls. Only a change confined to the selected guest that reverses on rollback supports this policy for that host. If neither guest changes, record no observed benefit. If the baseline does not return or both guests change, record the result as inconclusive.
 
 ## Cancel a disposable install
 
@@ -131,7 +182,7 @@ Start with `qa-mac` stopped. Use a trusted network, source and siblings. Keep th
 ```sh
 spook template create qa-prepared --from qa-mac
 spook create qa-copy --from qa-prepared --ephemeral
-spook run qa-copy --wait
+spook run qa-copy
 guest_secret | spook provision qa-copy --rotate-host-keys --password-stdin --no-input
 spook exec qa-copy --no-input -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 guest_secret | spook stop qa-copy --ssh --password-stdin
@@ -152,7 +203,7 @@ Run `spook stats --guest --watch --interval 1`. Interrupt during a sample and ch
 
 ## Recipes and error handling
 
-Download the two macOS runner JSON files and `environments.sha256` from [v0.5.5](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.5). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
+Download the two macOS runner JSON files and `environments.sha256` from [v0.5.6](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.6). Verify both checksums, then review the installation commands. Neither version check requires registration. OpenClaw needs a separate ARM64 Linux guest.
 
 ```sh
 grep -E '  (github|gitlab)-runner.json$' environments.sha256 | shasum -a 256 -c -

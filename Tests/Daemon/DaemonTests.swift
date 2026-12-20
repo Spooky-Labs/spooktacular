@@ -39,6 +39,7 @@ private final class Endpoint: NSObject, NSXPCListenerDelegate {
     init(_ manager: Manager) { service = Service(manager: manager, owner: geteuid()) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        connection.remoteObjectInterface = NSXPCInterface(with: UserDataWriter.self)
         connection.exportedInterface = NSXPCInterface(with: SpookService.self)
         connection.exportedObject = service
         connection.resume()
@@ -1049,5 +1050,73 @@ extension DaemonTests {
         try FileManager.default.moveItem(at: root.appendingPathComponent("backup"), to: disk)
         let recovered = try Disks.inspect(root, count: 2)
         #expect(recovered.map(\.uuid) == layers.map(\.uuid))
+    }
+}
+
+private final class TrialWriter: NSObject, UserDataWriter, Sendable {
+    let deny: Bool
+    init(deny: Bool) { self.deny = deny }
+    func stage(_ path: String, device: Int32, user: String, reply: @escaping @Sendable (String?) -> Void) {
+        #expect(path == "mock-mount" && device == 42 && user == "builder")
+        reply(deny ? "Authorization denied" : nil)
+    }
+}
+
+extension DaemonTests {
+    @Test(arguments: [false, true])
+    func userDataRoundTrip(denied: Bool) async throws {
+        let host = try Host([sample(firstBoot: true)])
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "gold"))
+        host.manager.prepareUserData = { folder, layers, user in
+            #expect(layers == 1 && folder.lastPathComponent.hasPrefix(".branch-"))
+            let caller = try #require(GuestPreparation.caller)
+            try await StorageIO.write {
+                try caller.write(path: "mock-mount", device: 42, user: user)
+            }
+        }
+        let connection = NSXPCConnection(listenerEndpoint: host.listener.endpoint)
+        connection.exportedInterface = NSXPCInterface(with: UserDataWriter.self)
+        connection.exportedObject = TrialWriter(deny: denied)
+        let request = Request(command: .createUserData, name: "child", source: "gold")
+        do {
+            _ = try await exchangeAsync(request, image: nil, over: connection, deadline: .now + .seconds(10))
+            #expect(!denied)
+            #expect(try await host.status("child").machine.firstBoot)
+        } catch let failure as Failure {
+            #expect(denied && failure.localizedDescription == "Authorization denied")
+            #expect(!FileManager.default.fileExists(atPath: host.root.appendingPathComponent("machines/child").path))
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: host.root.appendingPathComponent("machines").path)
+        #expect(!files.contains { $0.hasPrefix(".branch-") })
+        try await host.call(Request(command: .templateRemove, name: "gold", force: true))
+    }
+
+    @Test func userDataRejectsPreparedTemplate() async throws {
+        let host = try Host()
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "prepared"))
+        await #expect(throws: Failure.self) {
+            try await host.call(Request(command: .createUserData, name: "child", source: "prepared"))
+        }
+    }
+}
+
+extension DaemonTests {
+    @Test func userDataRetainsAttachedDiskWithoutPublishing() async throws {
+        let host = try Host([sample(firstBoot: true)])
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "base"))
+        host.manager.prepareUserData = { _, _, _ in
+            throw GuestPreparation.AttachedDisk(errorDescription: "Ejection failed")
+        }
+        let request = Request(command: .createUserData, name: "child", source: "base")
+        await #expect(throws: GuestPreparation.AttachedDisk.self) {
+            try await host.manager.handle(request, image: nil)
+        }
+        let folder = host.root.appendingPathComponent("machines")
+        let staged = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix(".branch-") }
+        try #require(staged.count == 1)
+        #expect(FileManager.default.fileExists(atPath: staged[0].appendingPathComponent("disk.img").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("child").path))
+        try await host.call(Request(command: .create, name: "child", source: "base"))
     }
 }

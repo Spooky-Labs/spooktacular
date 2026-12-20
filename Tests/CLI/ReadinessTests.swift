@@ -3,7 +3,9 @@ import Network
 import Testing
 @testable import SpookCore
 
-@Suite("Guest readiness", .tags(.guestSSH), .timeLimit(.minutes(1)))
+// These deadline tests launch real SSH stand-ins. Keep those processes from competing
+// for the same short budgets while the independent CLI and daemon suites run in parallel.
+@Suite("Guest readiness", .serialized, .tags(.guestSSH), .timeLimit(.minutes(1)))
 struct ReadinessTests {
     private func fixture() -> CLI {
         var cli = testCLI()

@@ -10,7 +10,7 @@ The startup request stays on the host. A later `spook ssh dev` opens a separate 
 
 ### 1. Parse the command
 
-For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:)``.
+For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:script:)``.
 
 ### 2. Cross the process boundary
 
@@ -21,6 +21,12 @@ The CLI opens the launchd Mach service and requires the daemon's signing identit
 For `spook stats --guest`, ``CLI/sendAsync(_:deadline:)`` suspends while the daemon returns a snapshot. Cancellation ends the local wait and invalidates that connection. Always check state before retrying an interrupted mutation.
 
 ``GuestReading/collect(_:includeUsage:probe:)`` reads up to two running guests concurrently over OpenSSH. Only the parent updates the result array, preserving the order of the snapshot. A probe failure affects one row. A cancelled sample produces no partial report.
+
+#### First-boot scripts (development builds)
+
+For `create --user-data`, the operator’s CLI reads the script and keeps it out of the XPC request. The service holds the new VM’s name while it attaches the unbooted disk and verifies which APFS Data volume belongs to the guest system. It asks the same CLI connection to stage the files. The CLI verifies its installed writer, obtains administrator authorization through sudo, and passes the script through an anonymous file descriptor.
+
+The writer checks the mounted device and creates two files with fixed names inside the guest. The service ejects the image before it registers the VM. The host never runs the supplied script. On first boot the guest’s own launchd runs the job, which claims a directory before starting Bash. See <doc:AWS> for unattended setup and result handling.
 
 ### 3. Build the hardware
 

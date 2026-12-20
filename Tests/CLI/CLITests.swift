@@ -170,6 +170,7 @@ struct CLITests {
         ("install cancel dev", "installCancel"),
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
+        ("create dev --user-data SCRIPT --no-remote-login", "createUserData"),
         ("storage attach dev --storage /Volumes/One", "storageAttach"),
         ("storage move dev --storage /Volumes/One --yes", "storageMove"),
         ("storage detach dev --yes", "storageDetach"),
@@ -197,7 +198,9 @@ struct CLITests {
     @Test(arguments: commands)
     func dispatch(command: String, expected: String) throws {
         let t = Terminal()
-        do { try t.run(command.components(separatedBy: " ")) }
+        let file = expected == "createUserData" ? try temporaryFile("echo private-token") : nil
+        defer { if let file { try? FileManager.default.removeItem(at: file) } }
+        do { try t.run(command.components(separatedBy: " ").map { $0 == "SCRIPT" ? file?.path ?? "" : $0 }) }
         catch let error as Failure where expected == "storageCheck" && error.code == 3 {
             // The simulated service has no entitlement or disk metrics.
             #expect(t.output.contains { $0.contains("Dedicated storage read access") })
@@ -205,7 +208,12 @@ struct CLITests {
         let request = try #require(t.requests.last)
         #expect(request.command.rawValue == expected)
         #expect(t.requests.filter { $0.command == request.command }.count == 1)
-        if [.image, .create, .createPlaced].contains(request.command) {
+        if let file {
+            #expect(request.account?.remoteLogin == false)
+            let encoded = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+            #expect(!encoded.contains("private-token") && !encoded.contains(file.lastPathComponent))
+        }
+        if [.image, .create, .createPlaced, .createUserData].contains(request.command) {
             #expect(request.operation != nil)
         }
         if command.contains("dev") { #expect(request.name == "dev") }
@@ -364,6 +372,19 @@ struct CLITests {
         }
         cli.authorize = { _, _, _ in Issue.record("Provisioned a replaced VM") }
         #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
+    }
+
+    @Test(.tags(.storage)) func firstBootScriptPreview() throws {
+        let file = try temporaryFile("echo private-input")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let terminal = Terminal()
+        try terminal.run(["create", "dev", "--from", "base", "--user-data", file.path,
+                          "--storage", "/Volumes/One", "--no-remote-login", "--dry-run", "--no-input"])
+        #expect(terminal.requests.isEmpty)
+        let text = terminal.output.joined()
+        #expect(text.contains("from base on /Volumes/One and stage a first-boot script as guest root"))
+        #expect(text.contains("requires sudo") && text.contains("Storage access unverified"))
+        #expect(!text.contains("private-input") && !text.contains(file.lastPathComponent))
     }
 
     @Test(.tags(.storage)) func storagePreviewAndDoctor() throws {

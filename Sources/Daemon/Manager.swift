@@ -164,7 +164,10 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         try Hardware.checkResources(request.cpus, request.memory)
         let mount: LibraryLocation?
         let parent: URL
-        if request.command == .createPlaced {
+        if request.command == .createUserData && request.guest != .macos {
+            throw Failure("--user-data requires macOS.")
+        }
+        if request.command == .createPlaced || (request.command == .createUserData && request.storageMount != nil) {
             guard request.ephemeral != true else { throw Failure("Dedicated storage requires a persistent VM.") }
             let target = try await destination(request)
             parent = try await prepare(target, preview: false)
@@ -189,13 +192,17 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
     }
 
+    /// Stage only on an unpublished disk, with the creation reservation still held.
+    var prepareUserData: @Sendable (URL, Int, String) async throws -> Void = GuestPreparation.stage
+
     private func install(_ request: Request, image: FileHandle?, parent: URL, mount: LibraryLocation?) async throws -> Response {
         let name = request.name
         Activity.current?(JobProgress(stage: "Preparing VM storage"))
         let stage = parent.appendingPathComponent(".install-\(UUID().uuidString)")
         let fm = FileManager.default
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
-        defer { try? fm.removeItem(at: stage) }
+        var keepAttachedDisk = false
+        defer { if !keepAttachedDisk { try? fm.removeItem(at: stage) } }
         let hardware = Hardware(folder: stage)
         let (cpu, memory, disk, restore) = try await hardware.prepareInstallation(request, image: image, latest: latest)
         let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
@@ -203,11 +210,17 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                              subnet: try allocateSubnet(),
                              firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
         Activity.current?(JobProgress(stage: "Reserving private network"))
-        let vm = try makeGuest(hardware, record)
-        if let restore {
-            Activity.current?(JobProgress(stage: "Installing macOS"))
-            try await vm.install(from: restore)
-            if image != nil { try fm.removeItem(at: restore) }
+        do {
+            let vm = try makeGuest(hardware, record)
+            if let restore {
+                Activity.current?(JobProgress(stage: "Installing macOS"))
+                try await vm.install(from: restore)
+                if image != nil { try fm.removeItem(at: restore) }
+            }
+        }
+        if request.command == .createUserData {
+            do { try await prepareUserData(stage, 0, record.user) }
+            catch let error as GuestPreparation.AttachedDisk { keepAttachedDisk = true; throw error }
         }
         // Publication is synchronous on the VM actor after this final cancellation point.
         try Task.checkCancellation()
@@ -306,13 +319,13 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         // Keep the destination and name reserved across storage awaits. Unrelated
         // library operations can proceed until a real installation starts.
-        let reservesMount = [.createPlaced, .storageAttach, .storageMove].contains(request.command)
+        let reservesMount = [.createPlaced, .createUserData, .storageAttach, .storageMove].contains(request.command)
         if reservesMount {
             guard !placing else { throw Failure("Another storage placement is in progress.") }
             placing = true
         }
         defer { if reservesMount { placing = false } }
-        if [.storageAttach, .create, .createPlaced].contains(request.command) {
+        if [.storageAttach, .create, .createPlaced, .createUserData].contains(request.command) {
             return try await withReservation(name) {
                 if request.command == .storageAttach { return try await attach(request) }
                 return try await create(request, image: image)
@@ -563,14 +576,20 @@ extension Manager {
         let template = templates.appendingPathComponent(source)
         try MachineFiles.requireEntry(template)
         let base = try MachineFiles.readRecord(template)
+        let scripting = request.command == .createUserData
+        if scripting && (base.guest != .macos || !base.firstBoot) {
+            throw Failure("--user-data requires a macOS template captured before its first boot.")
+        }
         guard base.firstBoot || request.account == nil else {
             throw Failure("A provisioned template inherits its existing account.")
         }
         let stage = parent.appendingPathComponent(".branch-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: stage) }
+        var keepAttachedDisk = false
+        defer { if !keepAttachedDisk { try? FileManager.default.removeItem(at: stage) } }
+        let reserved = mount != nil || scripting
+        if reserved { installing = (base.guest, request.name, nil) }
+        defer { if reserved { installing = nil } }
         if mount != nil {
-            installing = (base.guest, request.name, nil)
-            defer { installing = nil }
             try await GuestStorage.copy(template, to: stage)
             try GuestStorage.validateFiles(stage)
         } else {
@@ -590,6 +609,11 @@ extension Manager {
                             firstBoot: base.firstBoot, account: request.account ?? base.account,
                             layers: count + 1, template: source, ephemeral: request.ephemeral,
                             templateInstanceID: base.firstBoot ? nil : base.instanceID, instanceID: UUID())
+        if scripting {
+            do { try await prepareUserData(stage, count + 1, child.user) }
+            catch let error as GuestPreparation.AttachedDisk { keepAttachedDisk = true; throw error }
+            try Task.checkCancellation()
+        }
         _ = try makeGuest(hardware, child)
         try MachineFiles.save(child, to: stage)
         try publish(child, stage: stage, mount: mount)
