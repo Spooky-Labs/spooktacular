@@ -10,7 +10,7 @@ The startup request stays on the host. A later `spook ssh dev` opens a separate 
 
 ### 1. Parse the command
 
-For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:script:)``.
+For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:files:)``.
 
 ### 2. Cross the process boundary
 
