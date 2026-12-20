@@ -5,7 +5,7 @@ Install an SSH public key on a new virtual Mac before its first boot. The guest 
 ### What’s new
 
 - `spook create worker --user builder --ssh-key ~/.ssh/id_ed25519.pub --offline-keys` authorizes a public key without a guest login or a startup job. Omit `--offline-keys` for the existing first-boot SSH flow.
-- Add `--user-data ./setup.sh` to run a separate first-boot script. The key survives script cleanup and reboot.
+- Add `--user-data ./setup.sh` to run a separate first-boot script. The script cleans up its own files separately from the key.
 - Capture your template first. Spooktacular refuses to turn a VM with offline keys into a template so future clones cannot inherit those grants.
 
 ### Setup and prerequisites
@@ -38,6 +38,8 @@ Consider this only for a reproducible Local Network denial of the **greeting** c
 With administrator approval on a disposable host, follow the [controlled comparison and rollback](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md#optional-ethernet-policy-comparison). Keep a second guest as a control and restore the original settings afterward.
 
 ### Known issues
+
+- Live verification of offline keys is pending. Before rollout, use a disposable guest to check first login, rejection of an unrelated key, access after a cold boot and revocation.
 
 - Offline placement authorizes a client key. You still set the guest password at first boot and verify its host key before using batch login. For first-boot scripts use `create --user-data` instead of `run --setup` with offline keys.
 - Removing a key from the home file leaves a separate offline grant active. [Revoke the managed key](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/Documentation/SpookCore.docc/GuestAccess.md#install-a-public-key-before-boot) inside the guest. Restoring an earlier snapshot can restore access.
