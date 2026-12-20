@@ -38,6 +38,12 @@ struct Failure: LocalizedError, Sendable {
     func perform(_ request: Data, image: FileHandle?, reply: @escaping @Sendable (Data) -> Void)
 }
 
+/// Reverse call on the authenticated create connection. The script stays in the calling CLI.
+@objc(SpookUserDataWriter) protocol UserDataWriter {
+    /// Write to a private, verified mount and return an error message or nil.
+    func stage(_ path: String, device: Int32, user: String, reply: @escaping @Sendable (String?) -> Void)
+}
+
 /// A single versioned operation sent to the VM service.
 ///
 /// Only fields relevant to the selected command need values. Some operations carry a password or an open file descriptor. Do not persist or print the full request.
@@ -50,6 +56,8 @@ struct Request: Codable {
         case create
         /// Place a new VM on a dedicated volume. Older daemons must reject this request.
         case createPlaced
+        /// Stage a first-boot script before publishing. Older daemons must reject this request.
+        case createUserData
         /// Cancel a named, unpublished installation.
         case installCancel
         /// Register a complete guest from a mounted APFS volume.

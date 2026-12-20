@@ -317,8 +317,30 @@ Verify the console user before running work that requires a desktop session.
 Disable macOS Remote Login.
 By default SSH access is enabled.
 Disabling it prevents key provisioning, waiting for SSH and running setup
-scripts through this tool.
+scripts with
+.Fl -setup .
 Arrange another way to access the guest first.
+.It Fl -user-data Ar file
+Stage one trusted Bash script on the guest disk before first boot.
+Use a fresh macOS restore or a template captured before its first boot.
+The file must be nonempty UTF-8 without NUL bytes, at most 1 MiB.
+The installed writer requires host administrator authorization during creation.
+With
+.Fl -no-input ,
+sudo must already be available without prompting.
+The script runs as root inside the guest after its account and home appear.
+It works with
+.Fl -no-remote-login .
+It does not wait for a desktop or network connectivity.
+Neither creation nor starting the VM reports the script result.
+Read
+.Pa /private/var/db/com.spooktacular.user-data/exit-code
+as root in the guest.
+A timeout waiting for the account records 75.
+An interruption after the job claims its directory can leave no result.
+The job does not retry after a claim.
+Copies or restores of a disk taken before that claim can run the script again.
+Avoid embedding secrets in the image.
 .It Fl -ssh-key Ar file
 Authorize one OpenSSH public key from a local file on first macOS boot.
 Repeat for additional keys.

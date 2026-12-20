@@ -19,6 +19,7 @@ final class Service: NSObject, NSXPCListenerDelegate, SpookService, Sendable {
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == owner else { return false }
         connection.setCodeSigningRequirement(requirement("com.spooktacular.app.cli"))
+        connection.remoteObjectInterface = NSXPCInterface(with: UserDataWriter.self)
         connection.exportedInterface = NSXPCInterface(with: SpookService.self)
         connection.exportedObject = self
         connection.resume()
@@ -29,11 +30,16 @@ final class Service: NSObject, NSXPCListenerDelegate, SpookService, Sendable {
     ///
     /// The reply carries a service error if decoding or execution fails. No raw request data is written to the journal.
     func perform(_ request: Data, image: FileHandle?, reply: @escaping @Sendable (Data) -> Void) {
+        let caller: GuestPreparation.Caller?
+        if let connection = NSXPCConnection.current() { caller = GuestPreparation.Caller(connection) }
+        else { caller = nil }
         Task { @MainActor in
             let response: Response
             do {
                 let command = try JSONDecoder().decode(Request.self, from: request)
-                response = try await manager.handle(command, image: image)
+                response = try await GuestPreparation.$caller.withValue(caller) {
+                    try await manager.handle(command, image: image)
+                }
             } catch {
                 response = Response(error: error.localizedDescription)
             }

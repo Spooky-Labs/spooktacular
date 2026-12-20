@@ -10,7 +10,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 - ``showHelp()``
 - ``run(_:)``
 - ``perform(_:)``
-- ``send(_:image:deadline:)``
+- ``send(_:image:deadline:script:)``
 - ``inspect(_:)``
 - ``sendAsync(_:deadline:)``
 - ``inspectAsync(_:deadline:)``
@@ -18,7 +18,7 @@ To follow one invocation across both processes, see <doc:Architecture>.
 ### Manage machines
 
 - ``create(_:)``
-- ``install(_:image:)``
+- ``install(_:image:script:)``
 - ``startMachine(_:wait:setupPath:seconds:piped:restart:force:viaSSH:volumes:share:firstKeys:sudoStdin:authenticated:)``
 - ``controlMachine(_:_:force:viaSSH:sudoStdin:)``
 - ``shutdown(_:force:viaSSH:sudoStdin:timeout:)``

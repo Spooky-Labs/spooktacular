@@ -69,6 +69,27 @@ spook ps -a
 
 Expect the guest OS version, HTTP 200, two lines of shell output and the literal text `a b`. Keep the fingerprint locally for comparison. The restart and shutdown should finish without a prompt. Check that the service reports `stopped` before proceeding. Plain `spook stop` still depends on guest cooperation.
 
+## Stage a guest script without SSH (development builds)
+
+Use a matching signed package whose `spook create --help` lists `--user-data`. Use an unused name and a fresh restore. Check that the registered operator can authorize the installed writer without a prompt for the headless test. Prepare this trusted file as `probe.sh` on the host.
+
+```bash
+set -eu
+umask 077
+/usr/bin/id -u >> /private/var/db/spook-probe-runs
+```
+
+Run the following as the operator. Use the same protected password source as above.
+
+```sh
+spook create qa-script --user-data ./probe.sh --no-remote-login --no-input
+guest_secret | spook run qa-script --password-stdin --no-input
+```
+
+Inspect the guest through an independent console or inspect its Data volume read-only **after** a clean shutdown. A VM start alone does not prove success. In the guest, `/private/var/db/spook-probe-runs` should contain one line with `0`, and `/private/var/db/com.spooktacular.user-data/exit-code` should contain `0`. Both `/Library/spooktacular-user-data.sh` and `/Library/LaunchDaemons/com.spooktacular.user-data.plist` should be gone. Repeat a cold boot without supplying a new password. The file should still contain one line. If you cannot observe the guest, report this check as unverified.
+
+Repeat with a fresh unbooted template and append `exit 42` to the probe. Check for one invocation, status 42 and an unchanged template. Try a prepared template and an empty file separately. Both should fail without publishing a VM. On a separate host where the operator lacks noninteractive authorization, creation with `--no-input` should fail without a prompt or a registered VM. Check for leftover mounts with `diskutil list` before retrying.
+
 ## Check unattended SSH and guest HTTPS
 
 Before stopping the disposable guest in the first-boot test, run these as the registered operator. Alternatively, start it again with `spook run qa-mac --wait`.
