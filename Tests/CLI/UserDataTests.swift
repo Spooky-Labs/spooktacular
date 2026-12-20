@@ -78,6 +78,62 @@ struct UserDataTests {
         }
     }
 
+    private var publicKey: String {
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+
+    @Test(arguments: [false, true])
+    func offlineKeysAlongsideOptionalScript(_ includeScript: Bool) throws {
+        try withRoot { root, fd, device in
+            let ssh = root.appendingPathComponent("private/etc/ssh")
+            let config = ssh.appendingPathComponent("sshd_config.d/50-spooktacular.conf")
+            let keys = ssh.appendingPathComponent("spooktacular/authorized_keys/builder")
+            let fm = FileManager.default
+            try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let payload = GuestFiles(script: includeScript ? Data("true".utf8) : nil, keys: [publicKey])
+            let files = try JSONDecoder().decode(GuestFiles.self, from: JSONEncoder().encode(payload))
+            try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+                                      user: "builder", scriptBytes: files.script, keys: files.keys)
+            #expect(try String(contentsOf: keys, encoding: .utf8) == publicKey + "\n")
+            #expect(try String(contentsOf: config, encoding: .utf8) ==
+                    "AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/spooktacular/authorized_keys/%u\n")
+            for url in [config, keys, keys.deletingLastPathComponent()] {
+                var s = stat()
+                try #require(lstat(url.path, &s) == 0)
+                #expect(s.st_uid == geteuid() && s.st_gid == getegid())
+                #expect(s.st_mode & 0o777 == (url == keys || url == config ? 0o644 : 0o755))
+            }
+            #expect(fm.fileExists(atPath: root.appendingPathComponent("Library/LaunchDaemons/\(GuestScript.job)").path) == includeScript)
+            #expect(!fm.fileExists(atPath: root.appendingPathComponent("Users").path))
+        }
+    }
+
+    @Test(arguments: ["symlink", "existing", "writable", "invalidUser", "injectedLine"])
+    func offlineKeysFailClosed(_ scenario: String) throws {
+        try withRoot { root, fd, device in
+            let ssh = root.appendingPathComponent("private/etc/ssh")
+            let configs = ssh.appendingPathComponent("sshd_config.d")
+            let config = configs.appendingPathComponent("50-spooktacular.conf")
+            let fm = FileManager.default
+            try fm.createDirectory(at: ssh, withIntermediateDirectories: true)
+            if scenario == "symlink" {
+                try fm.createSymbolicLink(at: configs, withDestinationURL: root)
+            } else {
+                try fm.createDirectory(at: configs, withIntermediateDirectories: false)
+            }
+            if scenario == "writable" { try #require(chmod(ssh.path, 0o777) == 0) }
+            if scenario == "existing" { try Data("keep".utf8).write(to: config) }
+            let user = scenario == "invalidUser" ? "../root" : "builder"
+            let record = scenario == "injectedLine" ? publicKey + "\n" + publicKey : publicKey
+            #expect(throws: Failure.self) {
+                try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+                                          user: user, scriptBytes: nil, keys: [record])
+            }
+            if scenario == "existing" { #expect(try Data(contentsOf: config) == Data("keep".utf8)) }
+            else { #expect(!fm.fileExists(atPath: config.path)) }
+        }
+    }
+
     @Test func refusesRedirection() throws {
         try withRoot { root, fd, device in
             let victim = root.appendingPathComponent("original")

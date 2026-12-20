@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.5.6"
+let spookVersion = "0.5.7"
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -38,7 +38,7 @@ struct Failure: LocalizedError, Sendable {
     func perform(_ request: Data, image: FileHandle?, reply: @escaping @Sendable (Data) -> Void)
 }
 
-/// Reverse call on the authenticated create connection. The script stays in the calling CLI.
+/// Reverse call on the authenticated create connection. Guest file contents stay in the calling CLI.
 @objc(SpookUserDataWriter) protocol UserDataWriter {
     /// Write to a private, verified mount and return an error message or nil.
     func stage(_ path: String, device: Int32, user: String, reply: @escaping @Sendable (String?) -> Void)
@@ -58,6 +58,8 @@ struct Request: Codable {
         case createPlaced
         /// Stage a first-boot script before publishing. Older daemons must reject this request.
         case createUserData
+        /// Require a service that records offline authorization and protects it from template capture.
+        case createOfflineKeys
         /// Cancel a named, unpublished installation.
         case installCancel
         /// Register a complete guest from a mounted APFS volume.
@@ -208,4 +210,9 @@ struct Response: Codable {
     var greeting: GreetingResponse?
     /// Ephemeral identity shared by startup, inspection and greeting replies for the same VM boot.
     var bootID: UUID?
+}
+
+extension Request.Command {
+    /// Both operations mount and modify a new disk before publication.
+    var stagesGuestFiles: Bool { self == .createUserData || self == .createOfflineKeys }
 }

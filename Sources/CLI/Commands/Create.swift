@@ -23,10 +23,19 @@ extension CLI {
             try validateMountPath(mount)
             guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
         }
+        if o.offlineKeys && (o.keys.isEmpty || guest != .macos || o.noRemoteLogin) {
+            throw Failure("--offline-keys requires --ssh-key and a fresh macOS guest with Remote Login.", code: 2)
+        }
+        let keys = try o.keys.map(publicKey)
         let script = try o.userData.map { path in
             guard guest == .macos else { throw Failure("--user-data requires a fresh macOS guest.", code: 2) }
-            request.command = .createUserData
             return try GuestScript.read(path)
+        }
+        var files: GuestFiles?
+        if script != nil || o.offlineKeys {
+            request.command = o.offlineKeys ? .createOfflineKeys : .createUserData
+            files = GuestFiles(script: script, keys: o.offlineKeys ? keys : [])
+            try files?.validate()
         }
         request.source = o.from
         request.ephemeral = o.ephemeral
@@ -34,7 +43,7 @@ extension CLI {
         if o.fullName != nil || o.autoLogin || o.noRemoteLogin || !o.keys.isEmpty || (o.from != nil && user != nil) {
             guard guest == .macos, !o.noRemoteLogin || o.keys.isEmpty else { throw Failure("Account options require macOS. SSH keys require Remote Login.") }
             request.account = Account(fullName: o.fullName, remoteLogin: !o.noRemoteLogin, autoLogin: o.autoLogin,
-                                      keys: try o.keys.map(publicKey))
+                                      keys: o.offlineKeys ? [] : keys, offlineKeys: o.offlineKeys ? true : nil)
         }
         request.cpus = o.cpus ?? defaults["cpus"].flatMap(Int.init)
         if let cpu = request.cpus, cpu <= 0 { throw Failure("CPU count must be positive.", code: 2) }
@@ -53,12 +62,14 @@ extension CLI {
         defer { try? image?.close() }
         if dryRun {
             let target = o.storage.map { " on \($0)" } ?? ""
-            let staging = script == nil ? "" : " and stage a first-boot script as guest root (requires sudo)"
+            var staging = script == nil ? "" : " and stage a first-boot script as guest root"
+            if o.offlineKeys { staging += " and install SSH public keys before boot" }
+            if files != nil { staging += " (requires sudo)" }
             let notice = o.storage.map { " Storage access unverified. Run spook doctor --storage \($0) to check an existing folder." } ?? ""
             return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target)\(staging).\(notice)")
         }
         if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
-        try install(request, image: image, script: script)
+        try install(request, image: image, files: files)
     }
 
     private func prompt(_ o: inout Spook.Create, defaults: [String:String]) throws {

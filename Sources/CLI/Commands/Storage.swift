@@ -69,7 +69,7 @@ extension CLI {
     }
 
     /// Tracks an installation or image pull with a job identifier and clears its progress display on exit.
-    func install(_ request: Request, image: FileHandle? = nil, script: Data? = nil) throws {
+    func install(_ request: Request, image: FileHandle? = nil, files: GuestFiles? = nil) throws {
         if dryRun { return try result("Would fetch the latest compatible restore image.") }
         var job = request
         let id = UUID()
@@ -79,7 +79,7 @@ extension CLI {
             let renderer = ProgressRenderer(cli: self)
             renderer.start(id)
             defer { renderer.stop() }
-            reply = try send(job, image: image, script: script)
+            reply = try send(job, image: image, files: files)
         }
         if job.command == .image && !asJSON { output(reply.message) }
         else { try result(reply.message) }

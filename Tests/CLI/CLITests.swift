@@ -171,6 +171,7 @@ struct CLITests {
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
         ("create dev --user-data SCRIPT --no-remote-login", "createUserData"),
+        ("create dev --offline-keys --ssh-key INPUT --storage /Volumes/One", "createOfflineKeys"),
         ("storage attach dev --storage /Volumes/One", "storageAttach"),
         ("storage move dev --storage /Volumes/One --yes", "storageMove"),
         ("storage detach dev --yes", "storageDetach"),
@@ -198,9 +199,13 @@ struct CLITests {
     @Test(arguments: commands)
     func dispatch(command: String, expected: String) throws {
         let t = Terminal()
-        let file = expected == "createUserData" ? try temporaryFile("echo private-token") : nil
+        let file: URL? = switch expected {
+        case "createUserData": try temporaryFile("echo private-token")
+        case "createOfflineKeys": try temporaryFile("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        default: nil
+        }
         defer { if let file { try? FileManager.default.removeItem(at: file) } }
-        do { try t.run(command.components(separatedBy: " ").map { $0 == "SCRIPT" ? file?.path ?? "" : $0 }) }
+        do { try t.run(command.components(separatedBy: " ").map { ["SCRIPT", "INPUT"].contains($0) ? file?.path ?? "" : $0 }) }
         catch let error as Failure where expected == "storageCheck" && error.code == 3 {
             // The simulated service has no entitlement or disk metrics.
             #expect(t.output.contains { $0.contains("Dedicated storage read access") })
@@ -209,11 +214,11 @@ struct CLITests {
         #expect(request.command.rawValue == expected)
         #expect(t.requests.filter { $0.command == request.command }.count == 1)
         if let file {
-            #expect(request.account?.remoteLogin == false)
+            #expect(request.account?.remoteLogin == (expected == "createOfflineKeys"))
             let encoded = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
             #expect(!encoded.contains("private-token") && !encoded.contains(file.lastPathComponent))
         }
-        if [.image, .create, .createPlaced, .createUserData].contains(request.command) {
+        if request.command.stagesGuestFiles || [.image, .create, .createPlaced].contains(request.command) {
             #expect(request.operation != nil)
         }
         if command.contains("dev") { #expect(request.name == "dev") }
@@ -372,6 +377,32 @@ struct CLITests {
         }
         cli.authorize = { _, _, _ in Issue.record("Provisioned a replaced VM") }
         #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
+    }
+
+    @Test func offlineAccessSkipsRuntimeProvisioning() throws {
+        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        let file = try temporaryFile(key + " workstation")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let t = Terminal()
+        let create = ["create", "dev", "--user", "builder", "--offline-keys"]
+        for extra in [[], ["--ssh-key", file.path, "--no-remote-login"], ["--ssh-key", file.path, "--os", "linux"]] {
+            #expect(throws: Failure.self) { try t.run(create + extra) }
+        }
+        try t.run(create + ["--ssh-key", file.path, "--dry-run"])
+        #expect(t.requests.isEmpty)
+        #expect(t.output.joined().contains("install SSH public keys before boot (requires sudo)"))
+        try t.run(create + ["--ssh-key", file.path])
+        let request = try #require(t.requests.first { $0.command == .createOfflineKeys })
+        #expect(request.account?.offlineKeys == true && request.account?.remoteLogin == true)
+        #expect(request.account?.keys.isEmpty == true)
+        #expect(!String(decoding: try JSONEncoder().encode(request), as: UTF8.self).contains(key))
+        t.vm.account = request.account
+        t.vm.firstBoot = true
+        t.input = ["first"]
+        t.state = "stopped"
+        try t.run(["run", "dev", "--password-stdin"])
+        #expect(t.state == "running" && t.events.isEmpty)
+        #expect(!t.output.joined().contains(key))
     }
 
     @Test(.tags(.storage)) func firstBootScriptPreview() throws {

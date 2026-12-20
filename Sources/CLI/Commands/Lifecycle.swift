@@ -44,6 +44,9 @@ extension CLI {
         }
         let keys = try (status.machine.account?.keys ?? []) + firstKeys.map(publicKey)
         if setup != nil && status.machine.firstBoot && keys.isEmpty {
+            if status.machine.account?.offlineKeys == true {
+                throw Failure("Use create --user-data with offline keys or verify the host key before running setup over SSH.")
+            }
             throw Failure("First-boot setup requires an SSH public key. Create the VM with --ssh-key.")
         }
         if sudoStdin && status.state == "stopped" {
@@ -94,7 +97,7 @@ extension CLI {
         } else if wait {
             try waitForSSH(status.machine, timeout: timeout)
             if !asJSON { message("Guest SSH server responded. Login has not been verified.") }
-            if request.password != nil {
+            if request.password != nil && status.machine.account?.offlineKeys != true {
                 message("For unattended login on a trusted network, run spook provision \(name) --ssh-key FILE --password-stdin.", .progress)
             }
         }

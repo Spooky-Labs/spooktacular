@@ -1,5 +1,8 @@
 import Foundation
 
+/// OpenSSH key algorithms accepted for guest access.
+let supportedKeyTypes: Set<Substring> = ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"]
+
 /// Reads and confirms a nonempty guest password from the controlling terminal without echoing it.
 func password() throws -> String {
     func readSecret(_ prompt: String) throws -> String {
@@ -34,7 +37,7 @@ func publicKey(_ path: String) throws -> String {
     let line = try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     let parts = line.split(separator: " ")
     guard !line.contains(where: { $0.isNewline }), parts.count >= 2,
-          ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"].contains(parts[0]),
+          supportedKeyTypes.contains(parts[0]),
           Data(base64Encoded: String(parts[1])) != nil else { throw Failure("Supply one OpenSSH public key per file.") }
     let check = Process()
     check.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")

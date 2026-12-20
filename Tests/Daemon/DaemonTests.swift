@@ -1091,6 +1091,28 @@ extension DaemonTests {
         try await host.call(Request(command: .templateRemove, name: "gold", force: true))
     }
 
+    @Test func offlineKeysStayWithOneGuest() async throws {
+        let host = try Host([sample(firstBoot: true)])
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "gold"))
+        host.manager.prepareUserData = { _, layers, user in
+            #expect(layers == 1 && user == "worker")
+        }
+        var request = Request(command: .create, name: "keyed", source: "gold")
+        request.user = "worker"
+        request.account = Account(remoteLogin: true, autoLogin: false, keys: [], offlineKeys: true)
+        await #expect(throws: Failure.self) { try await host.call(request) }
+        request.command = .createOfflineKeys
+        try await host.call(request)
+        let child = try await host.status("keyed").machine
+        #expect(child.account?.offlineKeys == true && child.account?.keys.isEmpty == true)
+        await #expect(throws: Failure.self) {
+            try await host.call(Request(command: .templateCreate, name: "keyed", source: "leak"))
+        }
+        try await host.call(Request(command: .create, name: "sibling", source: "gold"))
+        let sibling = try await host.status("sibling").machine
+        #expect(sibling.account?.offlineKeys != true)
+    }
+
     @Test func userDataRejectsPreparedTemplate() async throws {
         let host = try Host()
         try await host.call(Request(command: .templateCreate, name: "dev", source: "prepared"))
