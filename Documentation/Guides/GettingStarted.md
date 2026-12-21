@@ -38,7 +38,7 @@ spook inspect dev
 spook network list
 ```
 
-![Example spook ps output. The running guests build and dev have different reserved IP addresses.](../docs/assets/terminal.svg)
+![Example spook ps output. The running guests build and dev have different reserved IP addresses.](../Assets/terminal.svg)
 
 The actual subnet depends on routes and existing reservations. A reserved address can appear before the guest has configured its network.
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs'
 import { api, repository } from '../src/lib/release.mjs'
 
 const license = readFileSync('../LICENSE', 'utf8').replace(/\s+/g, ' ').trim()
@@ -73,12 +73,7 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
   const urls = new Set<string>()
   const guides = [
     ...readdirSync('..').filter((name) => name.endsWith('.md')),
-    ...readdirSync('../docs')
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => 'docs/' + name),
-    ...readdirSync('../Documentation')
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => 'Documentation/' + name),
+    ...globSync('Documentation/**/*.md', { cwd: '..' }),
     'fastlane/notes.md',
     'examples/README.md',
     'website/README.md',
@@ -119,5 +114,34 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
     expect(existsSync(file), href).toBeTruthy()
     if (url.hash)
       expect(readFileSync(file, 'utf8'), href).toContain('id="' + url.hash.slice(1) + '"')
+  }
+})
+
+test('published downloads and links within them survive source moves', () => {
+  const prefix = repository + '/blob/main/'
+  for (const name of [
+    'commands.md',
+    'ec2-retest.md',
+    'ec2-storage.md',
+    'homebrew.md',
+    'migration.md',
+    'openssf.md',
+    'silver.md',
+    'swift-concurrency.md',
+  ]) {
+    const text = readFileSync('build/' + name, 'utf8')
+    for (const [, href] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+      if (href.startsWith(prefix)) {
+        expect(existsSync('../' + href.slice(prefix.length)), href).toBeTruthy()
+      } else if (!href.includes(':')) {
+        expect(href, name).not.toContain('../')
+        expect(existsSync('build/' + href), href).toBeTruthy()
+      }
+    }
+  }
+  for (const name of ['spook.1', 'ThirdPartyNotices.txt']) {
+    expect(readFileSync('build/' + name, 'utf8')).toBe(
+      readFileSync('../Installer/Resources/' + name, 'utf8'),
+    )
   }
 })

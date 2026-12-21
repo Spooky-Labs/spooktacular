@@ -1,10 +1,10 @@
 # Spooktacular roadmap
 
-We want one headless Apple Silicon Mac to run two independent builders. If a job fails, you should be able to diagnose it, replace the affected guest and keep the other job running. Checkboxes track source changes. See [Releases](https://github.com/Spooky-Labs/spooktacular/releases) for shipped behavior and [the migration guide](docs/migration.md) for upcoming CLI changes.
+We want one headless Apple Silicon Mac to run two independent builders. If a job fails, you should be able to diagnose it, replace the affected guest and keep the other job running. Checkboxes track source changes. See [Releases](https://github.com/Spooky-Labs/spooktacular/releases) for shipped behavior and [the migration guide](Documentation/Guides/Migration.md) for upcoming CLI changes.
 
 ## Priorities through December 2027
 
-Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](Documentation/Compliance/Silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/Testing/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities
 
@@ -67,7 +67,7 @@ flowchart TD
     ping --> pass
 ```
 
-- [ ] Start with the [AWS deployment guide](Documentation/AWS.md) and the [no-grant experiment](docs/ec2-storage.md#test-without-changing-privacy-settings). Compare the default library, one extra library disk and a disk per VM using the same signed build. Record mount identities, OS build, responsible code and outcomes. Keep SIP enabled and privacy policy unchanged.
+- [ ] Start with the [AWS deployment guide](Documentation/Guides/AWS.md) and the [no-grant experiment](Documentation/Testing/EC2Storage.md#test-without-changing-privacy-settings). Compare the default library, one extra library disk and a disk per VM using the same signed build. Record mount identities, OS build, responsible code and outcomes. Keep SIP enabled and privacy policy unchanged.
 - [ ] If a separate mount fails, document the exact blocked operation. Only evaluate managed or interactive grants in a separate, explicitly approved test. Keep the root EBS path available. Do not delay installation fixes while waiting for a fleet policy decision.
 - [ ] Before recommending separate EBS disks, pass cold restart, missing and wrong-volume refusal, move, detach, reattach and snapshot recovery. Restore A while B answers every probe. Recheck on an M4 or M4 Pro before making claims about those hosts.
 
@@ -103,7 +103,7 @@ flowchart TD
 
 ## Concurrent guest operations
 
-See [Swift concurrency](docs/swift-concurrency.md) for service boundaries and cancellation tests.
+See [Swift concurrency](Documentation/Architecture/SwiftConcurrency.md) for service boundaries and cancellation tests.
 
 - [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
 - [x] Suspend asynchronous commands during XPC requests and read allocations from inventory.
@@ -123,7 +123,7 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 ## Templates and storage
 
 - [x] Place each persistent guest and its snapshots on a dedicated APFS mount. Support offline moves, detachment and registration.
-- [ ] Verify [independent EBS recovery on EC2 Mac](docs/ec2-storage.md) while a second guest stays available.
+- [ ] Verify [independent EBS recovery on EC2 Mac](Documentation/Testing/EC2Storage.md) while a second guest stays available.
 
 - [x] Capture stopped machines with `spook template create TEMPLATE --from NAME`. Preserve the disk, auxiliary storage or EFI variables, and hardware model. Assign a fresh Mac hardware identifier, MAC address, SSH alias and subnet to each child.
 - [x] Create disposable children with `--from TEMPLATE --ephemeral`. Keep templates independent of the source and allow removing them while children exist.

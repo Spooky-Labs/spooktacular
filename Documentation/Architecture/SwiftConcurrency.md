@@ -2,15 +2,15 @@
 
 The CLI reads inventory, allocation and event snapshots over authenticated XPC. Live commands suspend while waiting for the service. There are no guest SSH connections or remote probes to manage. A guest reports workload completion through its own tools.
 
-![The CLI hands off a start request to the local daemon while the VM continues independently.](assets/run.svg)
+![The CLI hands off a start request to the local daemon while the VM continues independently.](../Assets/run.svg)
 
 ## Swift 6 isolation boundaries
 
 | Owner | Responsibility | Rule at suspension points |
 | --- | --- | --- |
-| [CLI invocation](../Sources/CLI/CLI.swift) | Parse options, request inventory, format one snapshot and set the exit status. | Keep mutable CLI callbacks, terminal state and credentials in the parent. Pass immutable, checked `Sendable` inputs into child tasks. |
-| [XPC service](../Sources/Daemon/XPCService.swift) | Check operator UID and client signature, then hand the request to the main actor. | Keep the signed daemon requirement on the client, protocol version check and one reply per request. |
-| [Manager](../Sources/Daemon/Manager.swift) and [VM runtime](../Sources/Daemon/Virtualization/Runtime.swift) | Own VM references on `@MainActor`. [Hardware](../Sources/Daemon/Virtualization/Hardware.swift) uses the default main queue. | Reserve names, networks, volumes and macOS slots before suspension. Other requests can run while an actor awaits. Recheck identity after suspension and unwind reservations on failure. |
+| [CLI invocation](../../Sources/CLI/CLI.swift) | Parse options, request inventory, format one snapshot and set the exit status. | Keep mutable CLI callbacks, terminal state and credentials in the parent. Pass immutable, checked `Sendable` inputs into child tasks. |
+| [XPC service](../../Sources/Daemon/XPCService.swift) | Check operator UID and client signature, then hand the request to the main actor. | Keep the signed daemon requirement on the client, protocol version check and one reply per request. |
+| [Manager](../../Sources/Daemon/Manager.swift) and [VM runtime](../../Sources/Daemon/Virtualization/Runtime.swift) | Own VM references on `@MainActor`. [Hardware](../../Sources/Daemon/Virtualization/Hardware.swift) uses the default main queue. | Reserve names, networks, volumes and macOS slots before suspension. Other requests can run while an actor awaits. Recheck identity after suspension and unwind reservations on failure. |
 
 Keep Virtualization objects on the VM’s designated queue. Use service snapshots to report host and allocation data.
 
@@ -18,7 +18,7 @@ Keep Virtualization objects on the VM’s designated queue. Use service snapshot
 
 ## Cancellable service requests
 
-[XPCClient.swift](../Sources/CLI/XPCClient.swift) shares connection setup and response decoding between the synchronous client and the async transport. Stats, the dashboard, watches and journal reads use the latter. Synchronous commands retain the blocking client.
+[XPCClient.swift](../../Sources/CLI/XPCClient.swift) shares connection setup and response decoding between the synchronous client and the async transport. Stats, the dashboard, watches and journal reads use the latter. Synchronous commands retain the blocking client.
 
 1. Create a single-use connection with the same signing requirement and response validation. Carry the existing timeout into a monotonic deadline. Keep the connection alive until the request finishes.
 2. Bridge the proxy with `withCheckedThrowingContinuation` and wrap the operation in `withTaskCancellationHandler`. XPC delivers either a reply or a proxy error for a request with a reply handler. Cancellation, connection interruption, invalidation and the deadline can still race that callback.
@@ -29,4 +29,4 @@ Keep Virtualization objects on the VM’s designated queue. Use service snapshot
 
 ## Verification
 
-[Swift tests](../Tests/CLI/ConcurrencyTests.swift) exercise early, late and simultaneous replies, cancellation before submission, cancellation while waiting and protocol mismatches. [Workflow tests](../Tests/CLI/WorkflowTests.swift) cover timers, inventory, stats and event streaming. On a disposable host, compare `spook stats --json` with `spook ps -a --json` and interrupt a watch during refresh. The CLI should exit without stopping any guest.
+[Swift tests](../../Tests/CLI/ConcurrencyTests.swift) exercise early, late and simultaneous replies, cancellation before submission, cancellation while waiting and protocol mismatches. [Workflow tests](../../Tests/CLI/WorkflowTests.swift) cover timers, inventory, stats and event streaming. On a disposable host, compare `spook stats --json` with `spook ps -a --json` and interrupt a watch during refresh. The CLI should exit without stopping any guest.

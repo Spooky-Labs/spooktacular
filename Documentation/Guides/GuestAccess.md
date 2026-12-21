@@ -39,7 +39,7 @@ A guest administrator can inspect `/private/var/tmp/build-os.txt` and `/private/
 
 ## Check VM state and connect independently
 
-![Check VM state and the reserved address on the host, then use your own SSH client if needed.](../docs/assets/access.svg)
+![Check VM state and the reserved address on the host, then use your own SSH client if needed.](../Assets/access.svg)
 
 Run these commands on the host for the `worker` example. The reserved address exists even if the guest is stopped. Wait for macOS to finish enabling Remote Login before connecting.
 
@@ -59,7 +59,7 @@ Have your job report success to CI. For an optional login check after verifying 
 
 ## Migrate existing workflows
 
-Follow the [command migration table](../docs/migration.md) and upgrade the CLI and daemon together. This change uses version 2 of the local XPC protocol. Older clients and services cannot be mixed with the new package.
+Follow the [command migration table](Migration.md) and upgrade the CLI and daemon together. This change uses version 2 of the local XPC protocol. Older clients and services cannot be mixed with the new package.
 
 - Replace interactive shells, remote execution and file transfers with your SSH and SCP clients. Use `spook ip NAME` to look up the reserved address.
 - For new guests, supply `--offline-keys` with `--ssh-key` at creation. For existing machines, manage accounts and authorized keys from inside the guest. Review any unbooted VM created with older online key settings before starting it. Spooktacular no longer installs queued keys at runtime.

@@ -107,18 +107,16 @@ test('every Markdown chapter and CLI help example reaches the static handbook', 
     const source = html.match(/class="source"\s+href="[^"]+\/blob\/main\/([^"]+)"/)?.[1]
     if (source) articles.set(source, html)
   }
-  const guides = globSync('Documentation/*.md', { cwd: '..' }).filter(
-    (s) => !s.endsWith('/README.md'),
+  const guides = globSync('Documentation/{Guides,Reference,Architecture,Testing}/*.md', {
+    cwd: '..',
+  }).filter(
+    (s) =>
+      ![
+        'Documentation/Reference/Homebrew.md',
+        'Documentation/Reference/GeneratedCommands.md',
+      ].includes(s),
   )
-  expect([...articles.keys()].sort()).toEqual(
-    [
-      ...guides,
-      'docs/migration.md',
-      'docs/ec2-retest.md',
-      'docs/ec2-storage.md',
-      'docs/swift-concurrency.md',
-    ].sort(),
-  )
+  expect([...articles.keys()].sort()).toEqual(guides.sort())
   for (const [source, html] of articles) {
     const rendered = await page.evaluate((html) => {
       const article = new DOMParser()
@@ -137,8 +135,8 @@ test('every Markdown chapter and CLI help example reaches the static handbook', 
         .slice(2)
         .replace(/^\p{Extended_Pictographic}\uFE0F? /u, ''),
     )
-    if (source === 'Documentation/Commands.md')
-      markdown += readFileSync('../docs/commands.md', 'utf8')
+    if (source === 'Documentation/Reference/Commands.md')
+      markdown += readFileSync('../Documentation/Reference/GeneratedCommands.md', 'utf8')
     expect(rendered.headings, source).toEqual(
       Array.from(markdown.matchAll(/^## (.+)$/gm), (match) => match[1].replaceAll('`', '')),
     )
@@ -261,7 +259,7 @@ test('only the second disk is replaced and the reader can replay the operation',
     .toBe('running')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(disks.last()).toHaveCSS('animation-name', 'none')
-  const art = readFileSync('../docs/assets/guest-storage.svg', 'utf8')
+  const art = readFileSync('../Documentation/Assets/guest-storage.svg', 'utf8')
   expect(
     await page.evaluate(
       (svg) => new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement.localName,

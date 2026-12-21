@@ -1,10 +1,10 @@
 # 📦 Install and upgrade Spooktacular
 
-![](../.github/art/review.svg)
+![](../../.github/art/review.svg)
 
 [![Tap checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 
-The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a signed and notarized installer for Apple Silicon Macs running macOS 27 or later. Homebrew and direct downloads use the same `.pkg`. Both require administrator access. If you previously installed from a ZIP, read the [migration guidance](migration.md#switch-to-the-package-installer) before proceeding.
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a signed and notarized installer for Apple Silicon Macs running macOS 27 or later. Homebrew and direct downloads use the same `.pkg`. Both require administrator access. If you previously installed from a ZIP, read the [migration guidance](../Guides/Migration.md#switch-to-the-package-installer) before proceeding.
 
 ## Install with Homebrew
 
@@ -46,7 +46,7 @@ find "$(brew --caskroom spooktacular)" -type f
 
 If the receipt, app, CLI and service are all absent and only a package and cask definition remain, Homebrew has staged the download without completing installation. A second `brew install` may report that you already have the latest version. [Report the interrupted install](https://github.com/Spooky-Labs/homebrew-tap/issues) with the results above and `brew --version`. Redact personal paths. Leave the cask directory, VM library and operator record in place.
 
-If the installed app fails signature verification, stop before running any helper. Follow the [security reporting instructions](../SECURITY.md). Warnings about unrelated taps are separate from installer failures. The [fully qualified cask name](https://docs.brew.sh/Tap-Trust) grants trust only to Spooktacular.
+If the installed app fails signature verification, stop before running any helper. Follow the [security reporting instructions](../../SECURITY.md). Warnings about unrelated taps are separate from installer failures. The [fully qualified cask name](https://docs.brew.sh/Tap-Trust) grants trust only to Spooktacular.
 
 **Homebrew 7 reported a failed 0.4.1 postflight.** The package may already be installed even if the cask is missing. Version 0.4.2 verifies the app, CLI and service resource inside the signed installer before restoring the service. Shut down all guests and wait for pending work. Use the original operator account.
 
@@ -61,7 +61,7 @@ If listed, run `brew upgrade --cask spooktacular`. If absent, run `brew install 
 
 ## Install the package directly
 
-Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. For CI builds from v0.4.4 onward, also download the `.sigstore.json` bundle and [verify provenance without a GitHub login](../SECURITY.md#verify-a-download). In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.
+Download the `.pkg` and matching `.pkg.sha256` from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. For CI builds from v0.4.4 onward, also download the `.sigstore.json` bundle and [verify provenance without a GitHub login](../../SECURITY.md#verify-a-download). In that folder, verify the checksum and look for the Developer ID Installer signature with team ID `4AM5US9G8B`.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktacular-*.pkg

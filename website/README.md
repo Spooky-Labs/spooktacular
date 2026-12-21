@@ -1,6 +1,6 @@
 # 🎨 Spooktacular website
 
-![The site’s two wireframe Macs share a physical Apple Silicon host.](../docs/assets/banner.svg)
+![The site’s two wireframe Macs share a physical Apple Silicon host.](../Documentation/Assets/banner.svg)
 
 The homepage, Features, Downloads, Roadmap, Changelog and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders Markdown guides and tutorials to HTML at build time. The static build includes public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
 
@@ -27,9 +27,9 @@ Open [the local preview](http://127.0.0.1:4178/). Use `npm run dev` for live edi
 
 ## Documentation and artwork
 
-`scripts/handbook.mjs` renders repository Markdown to static HTML and appends the checked-in CLI help to the command reference. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The production build writes tiny HTML redirects for old Swift bookmarks listed in `scripts/symbol-links.json`. These point to the migration, operations and implementation guides and stay out of search and the sitemap.
+`scripts/handbook.mjs` renders [handbook chapters](../Documentation/README.md) to static HTML and appends the checked-in CLI help to the command reference. `Docs.svelte` renders the chapter navigation and article. Reading, following links and opening tutorial answers work without JavaScript. Only the header hydrates. Search loads its index on first use. The production build writes tiny HTML redirects for old Swift bookmarks listed in `scripts/symbol-links.json`. These point to the migration, operations and implementation guides and stay out of search and the sitemap.
 
-`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` animates the two guest slots. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `docs/assets/`. The SVGs embed the ghost, styles and motion preferences and need no external resources.
+`Machines.svelte` draws the physical Mac mini in aluminum and each guest as a wireframe with the Spooky Labs ghost. `Topology.svelte` animates the two guest slots. `Scene.svelte` illustrates individual operations as they scroll into view. Keep the last frame meaningful with animation disabled. To refresh the README animations after changing the shared artwork, run `npm run build`, `npx playwright install chromium` and `npm run illustrations`. Commit the exported SVGs in `Documentation/Assets/`. The SVGs embed the ghost, styles and motion preferences and need no external resources.
 
 ### GitHub illustrations
 

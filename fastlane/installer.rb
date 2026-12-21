@@ -36,11 +36,14 @@ module SpookInstaller
       FileUtils.chmod(0o644, profile)
     end
     { CLIENT => "#{app}/Contents/Helpers/spook",
-      MANUAL => "#{root}/docs/spook.1" }.each do |dest, src|
+      MANUAL => "#{root}/Installer/Resources/spook.1" }.each do |dest, src|
       FileUtils.mkdir_p(File.dirname("#{payload}/#{dest}"))
       FileUtils.install(src, "#{payload}/#{dest}", mode: dest == MANUAL ? 0o644 : 0o755)
     end
-    FileUtils.cp_r("#{root}/Installer/Resources", "#{work}/resources")
+    FileUtils.mkdir_p("#{work}/resources")
+    %w[Welcome.txt Conclusion.txt].each do |file|
+      FileUtils.cp("#{root}/Installer/Resources/#{file}", "#{work}/resources")
+    end
     # Upgrades use this package's maintenance code, even on a host with an older installation.
     FileUtils.cp_r("#{root}/Installer/Scripts", "#{work}/scripts")
     run.call("cmp", "#{payload}/#{CONTROL}", "#{work}/scripts/service-control")
@@ -79,7 +82,8 @@ module SpookInstaller
                                                            (File.stat(profile).mode & 0o777) == 0o644
       end
       run.call("cmp", "#{payload}/#{CLIENT}", "#{payload}/#{APP}/Contents/Helpers/spook")
-      run.call("cmp", "#{payload}/#{MANUAL}", "#{root}/docs/spook.1")
+      run.call("cmp", "#{payload}/#{MANUAL}", "#{root}/Installer/Resources/spook.1")
+      run.call("cmp", "#{payload}/#{APP}/Contents/Resources/ThirdPartyNotices.txt", "#{root}/Installer/Resources/ThirdPartyNotices.txt")
       control = "#{payload}/#{CONTROL}"
       raise "Expected a non-executable service resource" unless File.file?(control) && !File.symlink?(control) && !File.executable?(control)
       raise "Unexpected standalone script" if File.exist?("#{payload}/Library/PrivilegedHelperTools/com.spooktacular.app.service")

@@ -4,22 +4,22 @@ This guide covers **v0.8.0**. For [v0.5.7](https://github.com/Spooky-Labs/spookt
 
 `spook` controls guest machines through a local service. Your CI system decides when the workload is ready. You can now prepare a fresh macOS guest with Remote Login disabled, or bring your own SSH client and credentials.
 
-![Stage a script or public key before starting macOS.](assets/first-boot.svg)
+![Stage a script or public key before starting macOS.](../Assets/first-boot.svg)
 
 ## Switch to the package installer
 
-Starting with 0.8.0, Spooktacular ships one signed, notarized macOS installer. Homebrew users can [upgrade normally](homebrew.md#upgrades-removal-and-vm-data). Direct package users can install the new package over the old one after shutting down guests. Both paths preserve the original operator and service account.
+Starting with 0.8.0, Spooktacular ships one signed, notarized macOS installer. Homebrew users can [upgrade normally](../Reference/Homebrew.md#upgrades-removal-and-vm-data). Direct package users can install the new package over the old one after shutting down guests. Both paths preserve the original operator and service account.
 
-If automation used the binary ZIP, replace extraction and `install.sh` with [package verification and installation](homebrew.md#install-the-package-directly). Use the matching `.pkg.sha256` checksum. GitHub Actions releases also include a `.sigstore.json` attestation bundle. GitHub’s automatic source archives contain source code.
+If automation used the binary ZIP, replace extraction and `install.sh` with [package verification and installation](../Reference/Homebrew.md#install-the-package-directly). Use the matching `.pkg.sha256` checksum. GitHub Actions releases also include a `.sigstore.json` attestation bundle. GitHub’s automatic source archives contain source code.
 
-**Already installed from a ZIP?** The package refuses to take over that installation. Keep the existing service and VM library intact, back up stopped VMs and test on a clean host. [Contact support](../SUPPORT.md) before removing anything you need to retain.
+**Already installed from a ZIP?** The package refuses to take over that installation. Keep the existing service and VM library intact, back up stopped VMs and test on a clean host. [Contact support](../../SUPPORT.md) before removing anything you need to retain.
 
 ## Replace environment recipes in 0.7
 
 The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0 guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.6.0/Environments/README.md) documents the old format. Existing VMs retain installed software.
 
 1. Review inherited steps, install commands and checks in order. Convert them to one Bash script with explicit failure handling. A JSON file is not a Bash script.
-2. **User data starts as guest root.** Recipes ran as the initial user. Follow the [runner examples](../examples/README.md) to switch to `SPOOK_GUEST_USER` and its home before executing user commands.
+2. **User data starts as guest root.** Recipes ran as the initial user. Follow the [runner examples](../../examples/README.md) to switch to `SPOOK_GUEST_USER` and its home before executing user commands.
 3. Replace `spook environment run` with `spook create build --user-data ./setup.sh` followed by `spook run build`. Move `--password-stdin` and boot attachments to `run`.
 4. Version scripts in your project and verify their origin before staging. Manage OCI publication and signature checks independently if you still need them. For Linux or existing VMs use your own deployment tools.
 
@@ -42,9 +42,9 @@ The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0
 
 ## Choose a success signal
 
-**A setup script finished.** Follow the [first-boot example](../README.md#first-boot). Have the script report its outcome to CI. Inside the guest, read `/private/var/db/com.spooktacular.user-data/exit-code` as root. Zero means the wrapper recorded success. A missing file can mean setup is pending or interrupted. Once the guest claims the job, it will not retry it automatically, even after interruption. Diagnose the failure and use a fresh clone for a clean retry.
+**A setup script finished.** Follow the [first-boot example](../../README.md#first-boot). Have the script report its outcome to CI. Inside the guest, read `/private/var/db/com.spooktacular.user-data/exit-code` as root. Zero means the wrapper recorded success. A missing file can mean setup is pending or interrupted. Once the guest claims the job, it will not retry it automatically, even after interruption. Diagnose the failure and use a fresh clone for a clean retry.
 
-**A runner can take a job.** Review the [script](../examples/README.md), confirm installation succeeded, register the runner separately and wait for your CI provider to show it online. Keep registration secrets out of templates.
+**A runner can take a job.** Review the [script](../../examples/README.md), confirm installation succeeded, register the runner separately and wait for your CI provider to show it online. Keep registration secrets out of templates.
 
 **An operator can sign in.** Use a new name and an existing key pair. The signed writer needs host administrator authorization. Supply the guest password at first boot.
 
@@ -62,6 +62,6 @@ address=$(spook ip worker) &&
     -i ~/.ssh/id_ed25519 "builder@$address" id -un
 ```
 
-Look for `builder` and exit status zero. If the fingerprint changes, investigate the guest identity before reconnecting. Isolate clones of prepared templates until you rotate inherited host keys and credentials. Prefer cloning [before first boot](../README.md#workflows).
+Look for `builder` and exit status zero. If the fingerprint changes, investigate the guest identity before reconnecting. Isolate clones of prepared templates until you rotate inherited host keys and credentials. Prefer cloning [before first boot](../../README.md#workflows).
 
-[Check a signed build on EC2 Mac](ec2-retest.md) · [Troubleshoot first boot](../SUPPORT.md) · [Look up a command](commands.md)
+[Check a signed build on EC2 Mac](../Testing/EC2Retest.md) · [Troubleshoot first boot](../../SUPPORT.md) · [Look up a command](../Reference/GeneratedCommands.md)

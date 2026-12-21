@@ -1,14 +1,16 @@
 # Generate the Pages index from the supported release and maintained Markdown.
+require "json"
+downloads = JSON.parse(File.read("website/scripts/downloads.json"))
 version = File.read("Sources/Shared/Protocol.swift")[/let spookVersion = "(\d+\.\d+\.\d+)"/, 1] or abort "Missing release version"
 base = "https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v#{version}"
-site = "https://#{File.read("docs/CNAME").strip}"
+site = "https://#{File.read("website/static/CNAME").strip}"
 entries = {
-  "Install and upgrade" => "docs/homebrew.md",
-  "Command reference" => "docs/commands.md",
+  "Install and upgrade" => downloads.fetch("homebrew.md"),
+  "Command reference" => downloads.fetch("commands.md"),
   "Runner setup scripts" => "examples/README.md",
   "Troubleshooting" => "SUPPORT.md",
-  "Independent APFS and EBS storage" => "docs/ec2-storage.md",
-  "EC2 Mac checks" => "docs/ec2-retest.md",
+  "Independent APFS and EBS storage" => downloads.fetch("ec2-storage.md"),
+  "EC2 Mac checks" => downloads.fetch("ec2-retest.md"),
   "Reporting vulnerabilities privately" => "SECURITY.md"
 }
 text = <<~TEXT
@@ -26,7 +28,10 @@ text = <<~TEXT
 TEXT
 entries.each do |title, path|
   abort "Missing #{path}" unless File.file?(path)
-  text << "- [#{title}](#{base}/#{path})\n"
+  # v0.8.0 predates the source move. Its immutable links still use the old layout.
+  name = downloads.key(path)
+  tagged = version == "0.8.0" && name ? "docs/#{name}" : path
+  text << "- [#{title}](#{base}/#{tagged})\n"
 end
 text << "\n## Current guides\n\n"
 text << "The development branch may include unreleased behavior. Check the release tag for compatibility.\n\n"
@@ -38,7 +43,7 @@ text << "- [Deploy on AWS EC2 Mac](#{site}/docs/documentation/spooktacular/aws/)
 text << "- [EC2 Mac test checklist](#{site}/docs/documentation/spooktacular/ec2-retest/)\n"
 text << "- [Test EBS recovery](#{site}/docs/documentation/spooktacular/ec2-storage/)\n"
 text << "- [Benchmark on AWS](#{site}/docs/documentation/spooktacular/benchmarking/)\n"
-path = "docs/llms.txt"
+path = "website/static/llms.txt"
 if ARGV.include?("--check")
   abort "Run ruby #{$PROGRAM_NAME} and commit #{path}" unless File.read(path) == text
 else

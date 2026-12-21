@@ -4,7 +4,7 @@ Use one Bash script to install GitHub Actions Runner or GitLab Runner in a fresh
 
 ## Choose a script
 
-Use the [GitHub script](../examples/github-runner.sh) or [GitLab script](../examples/gitlab-runner.sh) from the same source tag as your CLI. Review the entire script, including the download URL and SHA-256 digest. These examples require Spooktacular 0.7 or later and a fresh Apple Silicon macOS guest with outbound HTTPS.
+Use the [GitHub script](../../examples/github-runner.sh) or [GitLab script](../../examples/gitlab-runner.sh) from the same source tag as your CLI. Review the entire script, including the download URL and SHA-256 digest. These examples require Spooktacular 0.7 or later and a fresh Apple Silicon macOS guest with outbound HTTPS.
 
 ## Prepare the guest
 
@@ -29,11 +29,11 @@ sudo cat /private/var/db/com.spooktacular.user-data/exit-code
 
 A zero means the runner passed its version check. A missing result means setup may still be running or was interrupted. If setup failed, check DNS, outbound HTTPS and the pinned checksum. Correct the script or network and create a fresh VM. Restarting a claimed job does not retry it.
 
-As the initial guest user, run `~/actions-runner/bin/Runner.Listener --version` for GitHub or `~/bin/gitlab-runner --version` for GitLab. Follow the [provider registration instructions](../examples/README.md) and confirm the runner is online before assigning jobs. Install Xcode separately if your workload requires it.
+As the initial guest user, run `~/actions-runner/bin/Runner.Listener --version` for GitHub or `~/bin/gitlab-runner --version` for GitLab. Follow the [provider registration instructions](../../examples/README.md) and confirm the runner is online before assigning jobs. Install Xcode separately if your workload requires it.
 
 ## Migrate an existing job
 
-If you used `spook environment run`, split creation and startup as shown above. Put your install steps and checks in the script. See [the migration guide](../docs/migration.md) for moving off JSON and signed registry references.
+If you used `spook environment run`, split creation and startup as shown above. Put your install steps and checks in the script. See [the migration guide](Migration.md) for moving off JSON and signed registry references.
 
 ## Keep data across VM resets
 

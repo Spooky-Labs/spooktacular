@@ -4,7 +4,7 @@ Measure how a macOS VM compares with its EC2 Mac host. Start with the same four 
 
 ## Identify the host and disk
 
-Start with [Deploy on AWS EC2 Mac](AWS.md) and a disposable macOS VM with SSH access. Set up [operator-managed access](GuestAccess.md) before timing. The examples use your host’s `ssh` command. Use a quiet host. Pause builds, downloads and backups. For a disk comparison, choose a persistent VM on a dedicated test volume. If your guests share root EBS, you can still run the CPU test. Leave the root volume settings alone.
+Start with [Deploy on AWS EC2 Mac](../Guides/AWS.md) and a disposable macOS VM with SSH access. Set up [operator-managed access](../Guides/GuestAccess.md) before timing. The examples use your host’s `ssh` command. Use a quiet host. Pause builds, downloads and backups. For a disk comparison, choose a persistent VM on a dedicated test volume. If your guests share root EBS, you can still run the CPU test. Leave the root volume settings alone.
 
 **On the Mac**, replace `build` with the guest name. Record the instance type, host and guest OS builds, vCPUs, memory, disk placement and available space.
 
@@ -54,7 +54,7 @@ Record the rightmost value in the final `sha256` row for each run. It combines a
 
 ## Measure sequential disk I/O
 
-Stop the guest cleanly using [Stop and restart a guest safely](Lifecycle.md) and confirm its state with `spook ps -a`. Keep the EBS volume mounted. Choose an existing, private scratch directory on that volume, outside the VM directory. Ask the volume owner to prepare one if needed. Never write directly to a device or change permissions on the volume root.
+Stop the guest cleanly using [Stop and restart a guest safely](../Guides/Lifecycle.md) and confirm its state with `spook ps -a`. Keep the EBS volume mounted. Choose an existing, private scratch directory on that volume, outside the VM directory. Ask the volume owner to prepare one if needed. Never write directly to a device or change permissions on the volume root.
 
 **On the host**, replace both example paths. Check that the mount point, UUID and filesystem match your inventory. Allow at least 8 GiB free on both the guest and backing volume, plus space for sparse disk growth and snapshots.
 

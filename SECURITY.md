@@ -18,7 +18,7 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, us
 
 ![](.github/art/security.svg)
 
-These boundaries describe v0.8.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](docs/migration.md).
+These boundaries describe v0.8.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ These boundaries describe v0.8.0. For deployments using v0.7.0, review its [rele
 | Runner setup | The [example scripts](examples/README.md) switch to the guest user before downloading software and verify SHA-256 before installation. | Review the script and checksum source. Keep registration tokens and personal credentials out of the script. |
 | Build to operator | Apple signatures identify the publisher. CI provenance binds the downloads to the release workflow. | Verify the version, signer, commit and bytes. A valid signature cannot guarantee correct behavior. |
 
-The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) exercises parsing and simulated operations. [EC2 retest instructions](docs/ec2-retest.md) cover live behavior. Neither replaces independent review of privileged installer changes or isolation on your host.
+The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) exercises parsing and simulated operations. [EC2 retest instructions](Documentation/Testing/EC2Retest.md) cover live behavior. Neither replaces independent review of privileged installer changes or isolation on your host.
 
 ## Maintainer response and recovery
 
@@ -59,7 +59,7 @@ For a signed-in automated check, run the [verified download script](.github/scri
 
 If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
-If verification fails, stop and report the discrepancy privately. A locally staged build is labeled in the release notes and has no CI build attestation. Check the [installer signature and checksum](docs/homebrew.md#install-the-package-directly) before installation. GitHub release immutability applies to releases published after v0.4.4.
+If verification fails, stop and report the discrepancy privately. A locally staged build is labeled in the release notes and has no CI build attestation. Check the [installer signature and checksum](Documentation/Reference/Homebrew.md#install-the-package-directly) before installation. GitHub release immutability applies to releases published after v0.4.4.
 
 ## Operating a VM
 
