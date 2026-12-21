@@ -77,9 +77,7 @@ func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConn
     defer { connection.invalidate() }
     submit(data, image: image, over: connection, finish: pending.finish)
     let slow: [Request.Command] = [.create, .createPlaced, .createUserData, .createOfflineKeys, .storageMove, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
-    // Allow delivery of the final probe result without falling back to a minute-long service timeout.
-    let budget = request.command == .sshGreeting ? Double(request.greeting?.milliseconds ?? 0) / 1000 + 1 : 60
-    let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + budget)
+    let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + 60)
     return try decodeResponse(pending.receive(until: deadline))
 }
 

@@ -1,4 +1,4 @@
-# Security policy
+# 🔒 Security policy
 
 [Report a vulnerability privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new) to the Spooky Labs maintainers. Keep sensitive reports out of public issues, discussions and pull requests.
 
@@ -16,12 +16,16 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, re
 
 ## Trust boundaries
 
+![](.github/art/security.svg)
+
+These boundaries describe v0.6.0. For deployments using v0.5.7, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/SECURITY.md) before changing guest access. [Plan the migration](docs/migration.md).
+
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
 | Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and uses the configured service account’s file access. |
 | Host to stopped disk | The [signed writer](Sources/CLI/Guest/UserData.swift) checks the mounted device and writes fixed guest paths under sudo. | Review the script as guest root code. Keep private keys and credentials out of the image. Verify the server independently before first login. |
-| Host to guest | [OpenSSH](Sources/CLI/Guest/SSH.swift) verifies host keys. | Verify first use on a trusted network. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
-| Recipe to guest | The [registry client](Sources/CLI/Environments/Registry.swift) verifies signed pulls. | Review inherited commands and pin the digest. A trusted publisher can still ship unsafe commands. Limit shared folders and CI credentials. |
+| Host to guest | Operators choose and configure their own clients. Spooktacular opens no guest SSH sessions. | Verify the guest fingerprint through an independent trusted channel. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
+| Recipe to guest | The [registry client](Sources/CLI/Environments/Registry.swift) verifies signed pulls. | Review inherited commands and pin the digest. First-boot recipes run as the initial guest user. A trusted publisher can still ship unsafe commands. Limit shared folders and CI credentials. |
 | Build to operator | Apple signatures identify the publisher. CI provenance binds the downloads to the release workflow. | Verify the version, signer, commit and bytes. A valid signature cannot guarantee correct behavior. |
 
 The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) exercises parsing and simulated operations. [EC2 retest instructions](docs/ec2-retest.md) cover live behavior. Neither replaces independent review of privileged installer changes or isolation on your host.
@@ -34,12 +38,14 @@ The [test suite](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests) ex
 
 ## Verify a download
 
-CI builds include a provenance bundle starting with [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4). For another [release](https://github.com/Spooky-Labs/spooktacular/releases), change the version in both filenames and the example.
+For CI releases starting with [v0.4.4](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.4.4), use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the package and matching `.sigstore.json` bundle from [one release](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty directory. Compare the version on the bundle with the release tag. The commands below derive the package name from that bundle.
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.5.7.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.5.7
+version=$(printf '%s\n' Spooktacular-*.sigstore.json |
+  sed -nE 's/^Spooktacular-([0-9]+\.[0-9]+\.[0-9]+)\.sigstore\.json$/\1/p')
+test -n "$version" &&
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -48,6 +54,8 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
   --signer-workflow Spooky-Labs/spooktacular/.github/workflows/release.yml \
   --source-ref "refs/tags/v$version" --source-digest "${commit:?Missing tag commit}"
 ```
+
+For a signed-in automated check, run the [verified download script](.github/scripts/download-verified-release.sh) from an empty directory using its absolute path. It resolves the latest stable tag once or accepts a specific tag and an optional trusted commit SHA. It verifies the artifacts without installing them.
 
 The same bundle covers the ZIP and the three recipe JSON files. Substitute the filename to check each download. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 

@@ -70,7 +70,7 @@ struct Check: Encodable {
 }
 
 extension CLI {
-    /// Collect the local checks before starting any optional asynchronous guest work.
+    /// Check the host, service and optional storage mount.
     func hostChecks(storage: String?) throws -> [Check] {
         if let storage { try validateMountPath(storage) }
         let info = ProcessInfo.processInfo
@@ -89,7 +89,6 @@ extension CLI {
             Check(name: "vmnet entitlement", ok: service?.vmnetEntitled == true, remedy: "Install the signed package."),
             Check(name: "VM library", ok: service?.storageWritable == true, remedy: "Check the registered storage volume and daemon version."),
             Check(name: "Storage headroom", ok: (service?.volumeFree ?? 0) >= 10*gib, remedy: "Check spook system df. Aim for at least 10 GiB free."),
-            Check(name: "SSH client", ok: FileManager.default.isExecutableFile(atPath: "/usr/bin/ssh"), remedy: "Restore the macOS SSH client."),
             Check.uplink()
         ]
         if let storage {
@@ -135,7 +134,7 @@ extension CLI {
     /// Refreshes the VM inventory at the specified interval, emitting one array per sample in JSON mode.
     func watch(interval: Double, all: Bool) async throws {
         for await _ in ticks(every: interval) {
-            if colors.stdoutTTY && !asJSON && colors.environment["TERM"] != "dumb" { output("\u{1b}[H\u{1b}[2J") }
+            if interactiveScreen { output("\u{1b}[H\u{1b}[2J") }
             try renderMachines(await sendAsync(Request(command: .ps)).machines, network: false, all: all)
             fflush(stdout)
         }

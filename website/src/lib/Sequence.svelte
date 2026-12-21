@@ -4,10 +4,15 @@
 
   type Step = [direction: 'local' | 'out' | 'in' | 'guest', text: string]
   const paths: Record<string, Step[]> = {
+    Job: [
+      ['local', 'Stage files on stopped disk'],
+      ['out', 'Start VM  ·  spook run'],
+      ['guest', 'Account ready  ·  run Bash'],
+    ],
     Access: [
       ['local', 'spook ps  ·  VM running'],
-      ['in', 'spook wait  ·  SSH greeting'],
-      ['out', 'spook exec  ·  run command'],
+      ['local', 'spook ip  ·  reserved IP'],
+      ['out', 'Your SSH client  ·  optional'],
     ],
     Shutdown: [
       ['out', 'spook stop  ·  requestStop()'],

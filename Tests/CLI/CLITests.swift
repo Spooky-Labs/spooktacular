@@ -2,31 +2,26 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-// Each test owns its inputs, recorded outputs, and simulated remote operations.
+// Each test owns its inputs, recorded outputs, and simulated service operations.
 private final class Terminal {
     var colors = TerminalColors(environment: [:], stdoutTTY: false, stderrTTY: false)
     var vm = sample()
     var state = "running"
     var requests = [Request]()
     var output = [String]()
-    var events = [String]()
     var input = [String]()
-    var installedKeys = [String]()
     var image: Data?
+    var staged: GuestFiles?
 
     func run(_ arguments: [String]) throws {
         var cli = testCLI()
         cli.colors = colors
         cli.output = { self.output.append($0) }
-        cli.transport = { request, handle in
+        cli.transport = { request, handle, writer in
             self.requests.append(request)
+            #expect((writer != nil) == request.command.stagesGuestFiles)
+            if let writer { self.staged = try writer.takePayload() }
             self.image = try handle?.readToEnd()
-            if request.command == .sshGreeting {
-                #expect(request.greeting?.hostAlias == self.vm.hostAlias)
-                #expect(request.password == nil && request.source == nil && handle == nil)
-                self.events.append("probe \(self.vm.ip)")
-                return Response(greeting: GreetingResponse(hostAlias: self.vm.hostAlias, address: self.vm.ip, issue: nil))
-            }
             if request.command == .run { self.state = "running" }
             if request.command == .stop { self.state = "stopped" }
             var rows = [Status(machine: self.vm, state: self.state)]
@@ -36,32 +31,6 @@ private final class Terminal {
         cli.readPassword = { piped in
             guard piped, !self.input.isEmpty else { throw Failure("Unexpected password prompt") }
             return self.input.removeFirst()
-        }
-        cli.connect = { status, command, shutdown in
-            self.events.append("ssh \(status.machine.user) " + command.joined(separator: "|"))
-            if shutdown { self.state = "stopped" }
-        }
-        cli.setupScript = { file, _ in
-            self.events.append("setup \(String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self))")
-        }
-        cli.authorize = { machine, keys, secret in
-            #expect(secret == "first")
-            self.installedKeys = keys
-            self.events.append("keys \(machine.user)")
-        }
-        cli.shutdownWithPassword = { machine, secret in
-            #expect(secret == "first")
-            self.events.append("sudo \(machine.name)")
-            self.state = "stopped"
-        }
-        cli.rotateKeys = { machine, secret in
-            #expect(secret == "first")
-            self.events.append("rotate \(machine.name)")
-        }
-        cli.createAccount = { _, user, admin, password in
-            #expect(admin == "first")
-            #expect(password == "second")
-            self.events.append("add \(user)")
         }
         try cli.run(arguments)
     }
@@ -116,8 +85,6 @@ struct CLITests {
             #expect(throws: Failure.self) { try t.run(args) }
         }
         #expect(t.requests.isEmpty)
-        try t.run(["--color=never", "exec", "dev", "--", "ls", "--color", "always"])
-        #expect(t.events == ["ssh builder ls|--color|always"])
     }
 
     @Test func serviceStatusHighlightsOnlyStatusFields() throws {
@@ -129,7 +96,7 @@ struct CLITests {
         Active machines  1
         Storage          /Volumes/online
         """
-        cli.transport = { _, _ in Response(message: report) }
+        cli.transport = { _, _, _ in Response(message: report) }
         var output = ""
         cli.output = { output = $0 }
         try cli.run(["service", "status", "--color=always"])
@@ -166,7 +133,6 @@ struct CLITests {
     }
 
     private static let commands = [
-        ("wait dev", "sshGreeting"),
         ("install cancel dev", "installCancel"),
         ("doctor --storage /Volumes/One", "storageCheck"),
         ("create dev --storage /Volumes/One", "createPlaced"),
@@ -175,7 +141,7 @@ struct CLITests {
         ("storage attach dev --storage /Volumes/One", "storageAttach"),
         ("storage move dev --storage /Volumes/One --yes", "storageMove"),
         ("storage detach dev --yes", "storageDetach"),
-        ("disk inspect dev", "diskInspect"), ("run dev --volume cache", "runAttached"),
+        ("disk inspect dev", "diskInspect"), ("run dev --volume cache", "run"),
         ("volume create cache --size 2G", "volumeCreate"), ("volume list", "volumeList"),
         ("volume rm cache --yes", "volumeRemove"),
         ("info", "info"), ("service status", "info"), ("image pull", "image"),
@@ -196,7 +162,7 @@ struct CLITests {
         #expect(Set(Self.commands.map { $0.1 }).union(["events", "progress"]) == Set(Request.Command.allCases.map(\.rawValue)))
     }
 
-    @Test(arguments: commands)
+    @Test(.serialized, arguments: commands)
     func dispatch(command: String, expected: String) throws {
         let t = Terminal()
         let file: URL? = switch expected {
@@ -217,12 +183,19 @@ struct CLITests {
             #expect(request.account?.remoteLogin == (expected == "createOfflineKeys"))
             let encoded = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
             #expect(!encoded.contains("private-token") && !encoded.contains(file.lastPathComponent))
+            if expected == "createUserData" {
+                #expect(t.staged?.script == Data("echo private-token".utf8))
+                #expect(t.staged?.keys.isEmpty == true)
+            }
         }
         if request.command.stagesGuestFiles || [.image, .create, .createPlaced].contains(request.command) {
             #expect(request.operation != nil)
         }
         if command.contains("dev") { #expect(request.name == "dev") }
         if command.contains("gold") { #expect(request.source == "gold") }
+        if expected == "run" {
+            #expect(request.volumes == (command.contains("--volume") ? ["cache"] : nil))
+        }
         if command.contains("--storage") { #expect(request.storageMount == "/Volumes/One") }
         #expect(request.force == (command.contains("--yes") || command.contains("--force")))
         #expect(!t.output.isEmpty)
@@ -300,90 +273,14 @@ struct CLITests {
         #expect(t.requests.first?.guest == (flag == "--image" ? Guest.linux : Guest.macos))
     }
 
-    @Test func unattendedFirstBoot() throws {
-        let t = Terminal()
-        let script = try temporaryFile("echo ok")
-        defer { try? FileManager.default.removeItem(at: script) }
-        t.vm.firstBoot = true
-        t.vm.account = Account(remoteLogin: true, autoLogin: false, keys: ["public"])
-        t.input = ["first"]
-        try t.run(["run", "dev", "--timeout", "30", "--password-stdin", "--setup", script.path])
-        #expect(t.requests.first(where: { $0.command == .run })?.password == "first")
-        #expect(t.events == ["probe 192.168.64.10", "keys builder", "setup echo ok"])
-        #expect(!t.output.joined().contains("first"))
-        t.input = ["first", "first", "second"]
-        t.vm.firstBoot = false
-        try t.run(["provision", "dev", "--password-stdin"])
-        try t.run(["account", "add", "dev", "--user", "test", "--password-stdin"])
-        #expect(t.events.suffix(2) == ["keys builder", "add test"])
-        #expect(t.input.isEmpty)
-    }
-
-    @Test func provisionAfterPasswordOnlyBoot() throws {
-        let t = Terminal()
-        t.vm.firstBoot = true
-        t.input = ["first", "first"]
-        try t.run(["run", "dev", "--password-stdin", "--wait"])
-        #expect(t.events == ["probe 192.168.64.10"])
-        #expect(t.output.joined().contains("spook provision dev --ssh-key"))
-        t.vm.firstBoot = false
-        t.requests = []
-        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        let pub = try temporaryFile(key + " test\n")
-        defer { try? FileManager.default.removeItem(at: pub) }
-        try t.run(["provision", "dev", "--ssh-key", pub.path, "--password-stdin", "--no-input"])
-        #expect(t.installedKeys == [key])
-        #expect(t.input.isEmpty)
-        #expect(t.requests.allSatisfy { [.inspect, .sshGreeting].contains($0.command) && $0.password == nil })
-        #expect(!t.output.joined().contains(key))
-        #expect(t.vm.account == nil)
-        t.vm.account = Account(remoteLogin: true, autoLogin: false, keys: ["saved"])
-        t.input = ["first", "first"]
-        try t.run(["provision", "dev", "--ssh-key", pub.path, "--ssh-key", pub.path, "--password-stdin"])
-        #expect(t.installedKeys == [key, key])
-        try t.run(["provision", "dev", "--password-stdin"])
-        #expect(t.installedKeys == ["saved"])
-    }
-
-    @Test func provisionRejectsInvalidInputsBeforeReadingPassword() throws {
-        let t = Terminal()
-        t.input = ["first"]
-        let invalid = try temporaryFile("invalid")
-        defer { try? FileManager.default.removeItem(at: invalid) }
-        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--password-stdin"]) }
-        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--ssh-key", invalid.path, "--password-stdin"]) }
-        t.vm.account = Account(remoteLogin: false, autoLogin: false, keys: ["public"])
-        #expect(throws: Failure.self) { try t.run(["provision", "dev", "--password-stdin"]) }
-        #expect(t.input == ["first"])
-        #expect(t.events.isEmpty)
-    }
-
-    @Test(arguments: [false, true])
-    func provisioningStopsIfGuestWasReplaced(duringPrompt: Bool) throws {
-        var cli = testCLI()
-        var guest = sample()
-        guest.account = Account(remoteLogin: true, autoLogin: false, keys: ["public"])
-        cli.transport = { request, _ in
-            if request.command == .sshGreeting {
-                if !duringPrompt { guest.instanceID = UUID() }
-                return Response(greeting: GreetingResponse(hostAlias: guest.hostAlias, address: guest.ip, issue: nil))
-            }
-            return Response(machines: [Status(machine: guest, state: "running")])
-        }
-        cli.readPassword = { _ in
-            #expect(duringPrompt)
-            guest.instanceID = UUID()
-            return "first"
-        }
-        cli.authorize = { _, _, _ in Issue.record("Provisioned a replaced VM") }
-        #expect(throws: Failure.self) { try cli.run(["provision", "dev", "--password-stdin"]) }
-    }
-
     @Test func offlineAccessSkipsRuntimeProvisioning() throws {
         let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         let file = try temporaryFile(key + " workstation")
         defer { try? FileManager.default.removeItem(at: file) }
         let t = Terminal()
+        let error = try #require(throws: Failure.self) { try t.run(["create", "dev", "--ssh-key", file.path]) }
+        #expect(error.code == 2)
+        #expect(error.localizedDescription.contains("--offline-keys"))
         let create = ["create", "dev", "--user", "builder", "--offline-keys"]
         for extra in [[], ["--ssh-key", file.path, "--no-remote-login"], ["--ssh-key", file.path, "--os", "linux"]] {
             #expect(throws: Failure.self) { try t.run(create + extra) }
@@ -394,14 +291,15 @@ struct CLITests {
         try t.run(create + ["--ssh-key", file.path])
         let request = try #require(t.requests.first { $0.command == .createOfflineKeys })
         #expect(request.account?.offlineKeys == true && request.account?.remoteLogin == true)
-        #expect(request.account?.keys.isEmpty == true)
+        #expect(t.staged?.keys == [key])
+        #expect(t.staged?.script == nil)
         #expect(!String(decoding: try JSONEncoder().encode(request), as: UTF8.self).contains(key))
         t.vm.account = request.account
         t.vm.firstBoot = true
         t.input = ["first"]
         t.state = "stopped"
         try t.run(["run", "dev", "--password-stdin"])
-        #expect(t.state == "running" && t.events.isEmpty)
+        #expect(t.state == "running" && t.requests.suffix(2).map(\.command) == [.inspect, .run])
         #expect(!t.output.joined().contains(key))
     }
 
@@ -418,104 +316,13 @@ struct CLITests {
         #expect(!text.contains("private-input") && !text.contains(file.lastPathComponent))
     }
 
-    @Test(.tags(.storage)) func storagePreviewAndDoctor() throws {
+    @Test(.tags(.storage)) func storagePathsAreCheckedBeforeDispatch() throws {
         let terminal = Terminal()
         try terminal.run(["--dry-run", "create", "dev", "--storage", "/Volumes/One"])
         #expect(terminal.requests.isEmpty)
         #expect(terminal.output.joined().contains("Storage access unverified"))
         #expect(throws: Failure.self) { try terminal.run(["doctor", "--storage", "/"]) }
         #expect(terminal.requests.isEmpty)
-        var cli = testCLI()
-        var text = ""
-        cli.output = { text = $0 }
-        cli.transport = { request, _ in
-            if request.command == .storageCheck { throw Failure("Access denied to spookd") }
-            return Response()
-        }
-        do {
-            try cli.run(["doctor", "--json", "--storage", "/Volumes/One"])
-            Issue.record("Expected failed storage check")
-        } catch let e as Failure { #expect(e.code == 3) }
-        let checks = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]])
-        #expect(checks.last?["ok"] as? Bool == false)
-        #expect(checks.last?["remedy"] as? String == "Access denied to spookd")
-    }
-
-    @Test func timeoutNamesTheReservation() throws {
-        let vm = sample()
-        do {
-            try testCLI().waitForSSH(vm, timeout: 0)
-            Issue.record("Expected deadline")
-        } catch let e as Failure {
-            #expect(e.localizedDescription.contains(vm.ip))
-            #expect(e.localizedDescription.contains(vm.mac))
-        }
-    }
-
-    @Test func sshAndReadiness() throws {
-        let t = Terminal()
-        try t.run(["wait", "dev", "--timeout", "2"])
-        try t.run(["ssh", "dev"])
-        try t.run(["exec", "dev", "--", "printf", "a b", "--wait", "it's me"])
-        #expect(t.events == ["probe 192.168.64.10", "ssh builder ", "ssh builder printf|a b|--wait|it's me"])
-    }
-
-    @Test func explicitShellKeepsLiteralCommandsSeparate() throws {
-        let t = Terminal()
-        let script = "echo 'a b'; id"
-        try t.run(["exec","dev","--shell",script])
-        try t.run(["exec","dev","--",script])
-        #expect(t.events == ["ssh builder /bin/sh|-c|\(script)", "ssh builder \(script)"])
-        #expect(throws: Failure.self) { try t.run(["exec","dev","--shell","id","--","date"]) }
-    }
-
-    @Test func batchShellRequiresRunningGuests() async throws {
-        try await confirmation("Batch execution reads inventory once") { fetched in
-            var cli = testCLI()
-            cli.asyncTransport = { request, _ in
-                #expect(request.command == .ps)
-                fetched()
-                return Response()
-            }
-            let error = try await #require(throws: Failure.self) {
-                try await cli.perform(["exec", "--all", "--shell", "id", "--timeout", "5", "--json"])
-            }
-            #expect(error.localizedDescription == "No running guests.")
-        }
-    }
-
-    @Test(arguments: ["stop", "restart"])
-    func noninteractiveShutdown(_ command: String) throws {
-        let t = Terminal()
-        t.input = ["first"]
-        try t.run([command,"dev","--ssh","--password-stdin","--no-input"])
-        #expect(t.events == ["sudo dev"])
-        #expect(t.input.isEmpty)
-        #expect(t.requests.allSatisfy { $0.command != .stop && $0.password == nil })
-        #expect(t.state == (command == "stop" ? "stopped" : "running"))
-        #expect(throws: Failure.self) { try t.run([command,"dev","--password-stdin"]) }
-        #expect(throws: Failure.self) { try t.run([command,"dev","--force","--password-stdin"]) }
-        #expect(!t.output.joined().contains("first"))
-    }
-
-    @Test func firstBootKeyAndPreparedClone() throws {
-        let t = Terminal()
-        t.vm.firstBoot = true
-        let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        let path = try temporaryFile(key + "\n")
-        defer { try? FileManager.default.removeItem(at: path) }
-        t.input = ["first","first"]
-        try t.run(["run","dev","--ssh-key",path.path,"--password-stdin"])
-        #expect(t.installedKeys == [key])
-        t.vm.firstBoot = false
-        #expect(throws: Failure.self) { try t.run(["run","dev","--ssh-key",path.path]) }
-        let args = ["provision","dev","--rotate-host-keys","--password-stdin"]
-        #expect(throws: Failure.self) { try t.run(args) }
-        t.vm.templateInstanceID = UUID()
-        #expect(throws: Failure.self) { try t.run(args + ["--ssh-key",path.path]) }
-        try t.run(args)
-        #expect(t.events.last == "rotate dev")
-        #expect(t.input.isEmpty)
     }
 
     @Test func negativeSizeHasUsefulDiagnostic() throws {
@@ -526,53 +333,82 @@ struct CLITests {
         #expect(error.localizedDescription.contains("--disk requires a positive value"))
     }
 
+    @Test("JSON stop reports the confirmed outcome", arguments: [false, true], [false, true])
+    func shutdownResult(force: Bool, removed: Bool) throws {
+        var cli = testCLI()
+        var output = [String]()
+        var commands = [Request.Command]()
+        cli.output = { output.append($0) }
+        cli.transport = { request, _, _ in
+            commands.append(request.command)
+            if request.command == .stop {
+                #expect(request.force == force)
+                return Response(message: force ? (removed ? "Removed dev." : "Stopped dev.") : "Requested shutdown of dev.")
+            }
+            return Response(machines: removed ? [] : [Status(machine: sample(), state: "stopped")])
+        }
+        try cli.run(["stop", "dev", "--json"] + (force ? ["--force"] : []))
+        #expect(commands == (force ? [.stop] : [.stop, .ps]))
+        #expect(output.count == 1)
+        let line = try #require(output.first)
+        let result = try JSONDecoder().decode([String: String].self, from: Data(line.utf8))
+        #expect(result == ["message": removed ? "Removed dev" : "Stopped dev"])
+    }
+
     @Test func nativeShutdownTimeoutDoesNotEscalate() throws {
         var cli = testCLI()
         cli.asJSON = true
         var requests = [Request]()
-        cli.transport = { request, _ in
+        cli.transport = { request, _, _ in
             requests.append(request)
             return Response(machines: [Status(machine: sample(), state: "running")])
         }
-        cli.connect = { _, _, _ in Issue.record("Unexpected SSH connection") }
-        do {
-            try cli.shutdown("dev", force: false, viaSSH: false, timeout: 0)
-            Issue.record("Unexpected shutdown success")
-        } catch let error as Failure {
-            #expect(error.localizedDescription.contains("confirmation dialog"))
+        let error = try #require(throws: Failure.self) {
+            try cli.shutdown("dev", force: false, timeout: 0)
         }
+        #expect(error.localizedDescription.contains("confirmation dialog"))
         #expect(requests.map(\.command) == [.stop, .ps])
         #expect(!requests.contains { $0.force })
     }
 
-    @Test(arguments: ["stop", "stop --ssh", "restart", "restart --ssh", "restart --force"])
+    @Test(arguments: ["stop", "restart", "restart --force"])
     func lifecycle(_ command: String) throws {
         let t = Terminal()
         var argv = command.components(separatedBy: " ")
         argv.insert("dev", at: 1)
         try t.run(argv)
         #expect(t.state == (command.hasPrefix("restart") ? "running" : "stopped"))
-        if command.contains("--ssh") {
-            #expect(t.events == ["ssh builder /usr/bin/sudo|/sbin/shutdown|-h|now"])
-            #expect(!t.requests.contains { $0.command == .stop })
-        } else {
-            #expect(t.requests.first(where: { $0.command == .stop })?.force == command.contains("--force"))
-        }
+        #expect(t.requests.first(where: { $0.command == .stop })?.force == command.contains("--force"))
     }
 
     @Test(arguments: ["unknown", "help extra", "version extra", "service start", "network", "image delete",
         "ps --interval nan", "top --interval 0", "create --interactive --no-input", "image rm x",
-        "exec --all dev -- uname", "rm dev --no-input", "run --dry-run dev",
-        "run", "wait dev --timeout 0", "run dev --timeout 86401", "stop dev --force --ssh",
-        "restart dev --ssh --force", "rm dev --unknown", "snapshot restore dev s", "snapshot rm dev s",
-        "template rm x", "template create gold", "exec dev --", "account add dev --user bob",
+        "rm dev --no-input", "run --dry-run dev", "run", "rm dev --unknown",
+        "snapshot restore dev s", "snapshot rm dev s", "template rm x", "template create gold",
         "create dev --cpus 0", "create dev --memory 12", "create dev --disk 0G", "create dev --os linux",
         "create dev --os windows", "create dev --disk 8G --from gold", "create dev --user --auto-login",
         "create dev --os linux --auto-login --image disk", "ps --bad"])
     func invalidCommandHasNoSideEffects(_ line: String) {
         let t = Terminal()
         #expect(throws: Failure.self) { try t.run(line.components(separatedBy: " ")) }
-        #expect(t.requests.isEmpty && t.events.isEmpty)
+        #expect(t.requests.isEmpty)
+    }
+
+    @Test("Retired guest operations fail during parsing", arguments: [
+        "ssh dev", "exec dev -- true", "cp dev:/tmp/test .", "wait dev", "provision dev",
+        "account add dev --user bob", "environment apply dev recipe.json", "run dev --wait",
+        "run dev --wait-authenticated", "run dev --setup setup.sh", "run dev --ssh-key file",
+        "run dev --timeout 10", "stop dev --ssh", "restart dev --ssh", "doctor --guest dev",
+        "stats --guest", "top --guest"
+    ])
+    func retiredGuestCommands(_ line: String) throws {
+        var cli = testCLI()
+        let error = try #require(throws: Failure.self) {
+            _ = try cli.parse(line.components(separatedBy: " "))
+        }
+        #expect(error.code == 2)
+        #expect(error.localizedDescription.contains("Unknown command") ||
+                error.localizedDescription.contains("Unknown option"))
     }
 
     @Test func guardsBeforeChangingState() {
@@ -580,9 +416,6 @@ struct CLITests {
         t.vm.ephemeral = true
         #expect(throws: Failure.self) { try t.run(["restart", "dev", "--force"]) }
         #expect(throws: Failure.self) { try t.run(["run", "dev", "--password-stdin"]) }
-        t.vm.account = Account(remoteLogin: false, autoLogin: false, keys: [])
-        #expect(throws: Failure.self) { try t.run(["run", "dev", "--wait"]) }
-        #expect(t.requests.map(\.command) == [.inspect, .inspect, .inspect])
-        #expect(t.events.isEmpty)
+        #expect(t.requests.map(\.command) == [.inspect, .inspect])
     }
 }

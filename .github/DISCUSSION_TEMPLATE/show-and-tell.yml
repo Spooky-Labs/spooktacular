@@ -1,4 +1,10 @@
 body:
+  - type: markdown
+    attributes:
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/showcase.svg)
+
+        🎬 Show us one run from a clean start to a result someone else can reproduce. Use example data and share only code you can publish.
   - type: textarea
     id: project
     attributes:
@@ -10,4 +16,4 @@ body:
     id: recipe
     attributes:
       label: How can someone try it?
-      description: Include a link or short recipe with sample names. Remove credentials, private paths and host details.
+      description: Share a release tag or commit, prerequisites, a short recipe, how to verify the result and what to clean up.

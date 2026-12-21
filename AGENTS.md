@@ -2,8 +2,8 @@
 
 ## Project map
 
-- `Sources/CLI/` builds the `spook` command-line target. `CLI.swift` routes commands to `Commands/`. Guest access and credential handling live in `Guest/`, terminal formatting in `Output/`, and local transport in `XPCClient.swift`.
-- `Sources/Daemon/` builds `spookd` inside the `Spooktacular` app. `XPCService.swift` handles connections, `Manager.swift` owns VM state, and `Virtualization/` contains hardware, disks, restore images, networking and runtime code.
+- `Sources/CLI/` builds the `spook` command-line target. `CLI.swift` routes commands to `Commands/`. First-boot disk staging and credential input live in `Guest/`, terminal formatting in `Output/`, and local transport in `XPCClient.swift`.
+- `Sources/Daemon/` builds `spookd` inside the `Spooktacular` app. `XPCService.swift` handles connections, `Manager.swift` owns VM state and request reservations, the `Manager+*.swift` extensions implement VM operations, and `Virtualization/` contains hardware, disks, restore images, networking and runtime code.
 - `Sources/Shared/` belongs to both targets. `Protocol.swift` defines the XPC contract and release version. `Machine.swift` defines the VM records. Keep both ends compatible.
 - `Tests/CLI/` and `Tests/Daemon/` exercise both sides through SwiftPM. `Tests/Fixtures.swift` holds shared test data.
 - `Service/` holds the installer and entitlements. Preserve the operator UID check, mutual XPC signing checks and per-guest network reservations. Keep passwords out of arguments, logs, fixtures and machine records.
@@ -20,7 +20,9 @@ xcrun xcprojformatter spooktacular.xcodeproj | diff -u spooktacular.xcodeproj/pr
 
 ## CLI and dependencies
 
-Keep grammar in `Sources/CLI/Arguments.swift`. For CLI changes, update `docs/spook.1` and run `ruby fastlane/cli_reference.rb PATH_TO_SPOOK --write` against the newly built CLI after `swift package resolve`. Commit the generated command reference and notices. Update the SwiftPM and Xcode package locks together. Fastlane checks both locks, the manual and generated shell scripts.
+Keep the command tree and global options in `Sources/CLI/Arguments.swift`. Define related commands and shared option groups in `Sources/CLI/Arguments/`. For CLI changes, update `docs/spook.1` and run `ruby fastlane/cli_reference.rb PATH_TO_SPOOK --write` against the newly built CLI after `swift package resolve`. Commit the generated command reference and notices. Update the SwiftPM and Xcode package locks together. Fastlane checks both locks, the manual and generated shell scripts.
+
+Guest connections, file transfers and workload readiness belong to the operator. Distinguish host authorization for disk staging from the guest password on first boot. See [the migration guide](docs/migration.md).
 
 ## Verification
 

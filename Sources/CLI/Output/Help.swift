@@ -30,8 +30,8 @@ extension CompletionKind {
 }
 
 extension CLI {
-    // Common options can occur before or after a subcommand. Never parse remote argv.
-    /// Resolves global flags and contextual help while preserving arguments after the remote command separator.
+    // Common options can occur before or after a subcommand.
+    /// Resolves global flags and contextual help while preserving arguments after the option terminator.
     ///
     /// - Returns: The parsed command, or nil if this invocation only needed help or version output.
     /// - Throws: A usage error for an unknown command, invalid arguments, or unsupported preview.
@@ -58,11 +58,6 @@ extension CLI {
             if value == "--" || value == "---completion" {
                 local += args[index...]
                 break
-            }
-            if value == "--shell", index + 1 < args.count {
-                local += [value, args[index + 1]]
-                index += 2
-                continue
             }
             if ["--disk", "--memory", "--size", "--cpus"].contains(value), index + 1 < args.count,
                args[index + 1].wholeMatch(of: #/-[0-9]+[gG]?/#) != nil {
@@ -121,7 +116,7 @@ extension CLI {
             } else if ["-h","--help"].contains(local[0]) { showHelp(); return nil }
             if local == ["--version"] { output("spook \(spookVersion) · Spooky Labs"); return nil }
             let action = try Spook.parseAsRoot(local)
-            if dryRun && !["storage","environment","volume","create","rm","template","snapshot","image","system","config","stop","restart","cp"].contains(local[0]) {
+            if dryRun && !["storage","environment","volume","create","rm","template","snapshot","image","system","config","stop","restart"].contains(local[0]) {
                 throw Failure("This command does not support --dry-run.", code: 2)
             }
             return action

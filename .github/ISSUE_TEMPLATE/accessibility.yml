@@ -1,7 +1,13 @@
-name: Accessibility barrier
+name: ⌨️ Accessibility barrier
 description: Report an obstacle in the CLI, documentation or interactive demo.
 labels: [accessibility]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/accessibility.svg)
+
+        A short description is enough. Share the point where you lost focus, context or the ability to continue. Screenshots and recordings are optional.
   - type: dropdown
     id: location
     attributes:
@@ -10,7 +16,7 @@ body:
         - Command line
         - Installation or download
         - Documentation
-        - Interactive demo
+        - VM layout, roadmap or changelog
         - Other
     validations:
       required: true

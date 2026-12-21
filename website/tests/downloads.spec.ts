@@ -88,8 +88,13 @@ test('static downloads use a single release or GitHub without JavaScript', async
   try {
     await page.goto('downloads/')
     const main = page.getByRole('main')
+    await expect(main.getByText(/brew install --cask/)).toBeVisible()
+    await main.locator('summary').click()
+    await expect(main.getByText(/sudo .*service-control configure/)).toBeVisible()
+    await expect(main.getByRole('button', { name: /^Copy / })).toHaveCount(0)
     const snapshot = metadata.snapshot as ReturnType<typeof installer>
     if (snapshot) {
+      await expect(main.getByText('pkgutil --check-signature ' + snapshot.name)).toBeVisible()
       await expect(main.getByRole('link', { name: 'Download ' + snapshot.version })).toHaveAttribute(
         'href', snapshot.url,
       )
@@ -103,6 +108,11 @@ test('static downloads use a single release or GitHub without JavaScript', async
       await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
         'href', repository + '/releases/latest',
       )
+      await expect(main.locator('a[href*="/releases/download/"]')).toHaveCount(0)
+      await main.getByRole('link', { name: 'verification guide' }).click()
+      await expect(page).toHaveURL(/installation\/#download$/)
+      await expect(page.locator('h2:target')).toHaveText('Download')
+      await expect(page.getByText(/pkgutil --check-signature/)).toBeVisible()
     }
   } finally {
     await page.close()
@@ -207,17 +217,4 @@ test('Homebrew is first and direct setup is clearly separated on mobile', async 
   }
   await main.getByRole('link', { name: 'Upgrading?' }).click()
   await expect(main.getByRole('heading', { name: 'Upgrade Spooktacular' })).toBeInViewport()
-})
-
-test.describe('static downloads', () => {
-  test.use({ javaScriptEnabled: false })
-  test('both install methods remain usable without JavaScript', async ({ page }) => {
-    await page.goto('downloads/')
-    const main = page.getByRole('main')
-    await expect(main.getByText(/brew install --cask/)).toBeVisible()
-    await main.locator('summary').click()
-    await expect(main.getByText(/pkgutil --check-signature/)).toBeVisible()
-    await expect(main.getByText(/sudo .*service-control configure/)).toBeVisible()
-    await expect(main.getByRole('button', { name: /^Copy / })).toHaveCount(0)
-  })
 })

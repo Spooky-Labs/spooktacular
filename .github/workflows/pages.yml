@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   build:
-    name: Build site and test DocC navigation
-    runs-on: xcode-27
+    name: Build site and test handbook navigation
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
@@ -28,9 +28,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
-        with:
-          ruby-version: '3.3'
       - name: Capture public repository metadata for the static pages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +42,7 @@ jobs:
         env:
           SITE_METADATA_DIR: ${{ runner.temp }}
       - run: npm run check
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: npx playwright test --browser chromium --workers 2
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

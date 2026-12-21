@@ -16,10 +16,6 @@ func startCLI() async -> Int32 {
             return 1
         }
     }
-    if ProcessInfo.processInfo.environment["SPOOK_SSH_ASKPASS"] == "1" {
-        do { try GuestShell.answerPasswordRequest(); return 0 }
-        catch { return 1 }
-    }
     var cli = CLI()
     cli.diagnostics = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
     do {

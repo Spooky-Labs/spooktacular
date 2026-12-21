@@ -1,0 +1,85 @@
+# Installation
+
+Install Spooktacular with Homebrew or the signed macOS package, then verify the host before creating your first VM.
+
+Use an Apple Silicon Mac running macOS 27 or later. You need administrator access and disk space for Apple’s restore image, the installed guest and future writes. For an SSH-only install on EC2 Mac, see [Deploy on AWS EC2 Mac](AWS.md).
+
+Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign up or create a new user. Homebrew sets up the local service automatically. If you download the package yourself, verify it first and run the one-time setup command after installation.
+
+The package installer can’t migrate a standalone ZIP installation. Leave it in place and back up stopped VMs before changing installation methods.
+
+## Homebrew
+
+Open Terminal as the Mac user who will manage the VMs. Run `brew` as that user. Homebrew calls `sudo` to install the signed package and configure the system service. Keep `sudo` off the `brew` command.
+
+When Homebrew prints `Running installer for spooktacular` and Terminal prompts for `Password:`, enter your Mac login password and press Return. Terminal hides the characters as you type. You’ll choose a separate guest password when you first start a VM.
+
+```shell
+brew install --cask spooky-labs/tap/spooktacular
+```
+
+Wait for Homebrew to report a successful installation. The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) configures `spookd` to run as the installing user on first install. Run `spook` without `sudo`. Upgrades preserve the original operator and service account.
+
+If you want to authenticate before Homebrew downloads the package, run `sudo -v` in the same Terminal window first. [Homebrew’s sudo guide](https://docs.brew.sh/Installation#running-without-sudo) explains which steps require administrator privileges.
+
+The full name `spooky-labs/tap/spooktacular` [trusts only this cask](https://docs.brew.sh/Tap-Trust). You can review the [cask definition](https://github.com/Spooky-Labs/homebrew-tap/blob/main/Casks/spooktacular.rb) before installing. Warnings about other taps don’t require changes for Spooktacular.
+
+## Download
+
+Download the macOS `.pkg` and its matching `.pkg.sha256` file from [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty folder. In Terminal, change to that folder and check both files.
+
+```shell
+shasum -a 256 -c Spooktacular-*.pkg.sha256 && pkgutil --check-signature Spooktacular-*.pkg
+```
+
+Proceed only if the checksum passes and the package has a trusted Developer ID Installer signature with team ID `4AM5US9G8B`. Open the package in Installer and complete the installation.
+
+On first install only, open Terminal as the Mac user who will manage the VMs. Run this command to give that user access and start the background service. The installer runs as root and can’t determine which user should control the VMs.
+
+```shell
+sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER"
+```
+
+By default, the service runs under the operator’s account. To run it under a separate local account, append that existing account’s name to the configuration command during initial setup. Both accounts must be non-root users.
+
+## Verify the host
+
+After either installation method, run these commands as the registered operator.
+
+```shell
+spook --version
+spook service status
+spook doctor
+```
+
+Compare the client and service versions. If they differ, finish installing the matching package before starting a VM. Look for `spookd` online and confirm that both the Virtualization and vmnet entitlement checks pass. If a check fails, follow the suggested remedy and run `spook doctor` again.
+
+## If Homebrew says it’s already installed
+
+An interrupted password prompt can leave a cask entry before macOS installs the package. If `brew` reports the latest version but `spook` is missing, compare the two records.
+
+```shell
+brew list --cask --versions spooktacular
+pkgutil --pkg-info com.spooktacular.app.pkg
+ls -ld /Applications/Spooktacular.app /usr/local/bin/spook
+```
+
+If Homebrew lists a version but the receipt, app and CLI are all missing, follow the [interrupted installation guide](../docs/homebrew.md#retry-an-interrupted-installation). If the app is present and signature verification fails, stop and investigate before running any helper. Preserve the VM library and operator record.
+
+## Start your first VM
+
+Run `spook ps -a` to check which names are available. An empty list is normal on a new host. Follow [Run your first Mac](GettingStarted.md) to install macOS in a new VM, boot it and sign in over SSH.
+
+For setup without SSH, see [Connect from CI or an EC2 Mac](GuestAccess.md) before creating the VM. The installed CLI requests separate sudo authorization when it writes a first-boot script or offline public keys. For unattended use, check the operator’s permissions as described in [Deploy on AWS EC2 Mac](AWS.md).
+
+## Upgrade an existing installation
+
+Review the [migration guide](../docs/migration.md) before upgrading scripts that use built-in guest commands. Save any files you need from ephemeral VMs. Stopping one deletes it. Resume paused guests, shut down all guests and confirm their state with `spook ps -a`. Wait for downloads, installations and other operations to finish. See [Stop and restart a guest safely](Lifecycle.md) if a guest takes time to shut down.
+
+For a Homebrew installation, run the upgrade as the original operator.
+
+```shell
+brew upgrade --cask spooktacular
+```
+
+For a direct package installation, download, verify and install the new package. Upgrades keep the original VM permissions and service user. Run `spook --version`, `spook service status` and `spook doctor` to check the updated host.

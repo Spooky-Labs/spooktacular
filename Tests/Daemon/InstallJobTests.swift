@@ -34,12 +34,8 @@ struct InstallJobTests {
             }
             let reply = try await manager.handle(cancel, image: nil)
             #expect(reply.message.contains("Cancellation requested"))
-            do {
-                _ = try await create.value
-                Issue.record("Cancelled install published")
-            } catch {
-                #expect(error.localizedDescription.contains("cancelled by operator"))
-            }
+            let failure = try await #require(throws: Failure.self) { try await create.value }
+            #expect(failure.localizedDescription.contains("cancelled by operator"))
             _ = await iterator.next()
             #expect(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("machines").path).isEmpty)
             #expect(try await manager.handle(Request(command: .ps), image: nil).machines.isEmpty)
@@ -54,13 +50,11 @@ struct InstallJobTests {
             Issue.record("Started download with no space")
             throw Failure("Unexpected download")
         }, checkSpace: { $0.lastPathComponent == "images" ? gib : 4 * gib })
-        do {
-            _ = try await manager.handle(Request(command: .create, name: "build"), image: nil)
-            Issue.record("Installation should fail")
-        } catch {
-            #expect(error.localizedDescription.contains("1 GiB"))
-            #expect(error.localizedDescription.contains("images"))
+        let failure = try await #require(throws: Failure.self) {
+            try await manager.handle(Request(command: .create, name: "build"), image: nil)
         }
+        #expect(failure.localizedDescription.contains("1 GiB"))
+        #expect(failure.localizedDescription.contains("images"))
     }
 
     @Test(.tags(.storage), arguments: [gib - 1, gib])
@@ -70,18 +64,16 @@ struct InstallJobTests {
             free.withLock { $0 }
         }
         var unwound = false
-        do {
-            _ = try await job.run {
+        let failure = try await #require(throws: Failure.self) {
+            try await job.run {
                 defer { unwound = true }
                 free.withLock { $0 = remaining }
                 try await Task.sleep(for: .seconds(2))
                 Issue.record("Low space did not cancel the worker")
                 return Response()
             }
-            Issue.record("Published despite low space")
-        } catch {
-            #expect(error.localizedDescription.contains("1 GiB"))
         }
+        #expect(failure.localizedDescription.contains("1 GiB"))
         #expect(unwound)
         #expect(!job.cancel())
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-// Restore the original tty before SSH takes over the foreground process.
+// Restore the original tty when leaving the dashboard.
 /// Owns the alternate terminal screen and restores input settings before returning control.
 final class DashboardScreen {
     private var saved = termios()
@@ -37,25 +37,6 @@ final class DashboardScreen {
     }
 }
 
-// Probe only the selected guest. Keep navigation responsive during SSH timeouts.
-private actor SelectedUsage {
-    private var text = "Reading guest counters…"
-
-    func update(_ machine: Machine, every interval: Double) async {
-        while !Task.isCancelled {
-            do {
-                let usage = try await Usage.read(machine)
-                text = "CPU \(String(format: "%.1f", usage.cpuPercent))%   Memory \(formatSize(usage.memoryUsedBytes))   Disk \(formatSize(usage.diskUsedBytes))"
-            } catch {
-                text = "Guest counters unavailable. Check trusted SSH access."
-            }
-            do { try await Task.sleep(for: .seconds(interval)) } catch { return }
-        }
-    }
-
-    func summary() -> String { text }
-}
-
 extension CLI {
     /// Whether the terminal can display an interactive screen.
     var interactiveScreen: Bool {
@@ -88,21 +69,17 @@ extension CLI {
             lines.append(line)
         }
         lines.append(notice)
-        lines.append("↑↓ Select   Enter SSH   P Pause/resume   S Stop   Q Quit")
+        lines.append("↑↓ Select   Enter IP   P Pause/resume   S Stop   Q Quit")
         return lines.prefix(height).map { String($0.prefix(max(1,width-1))) }
     }
 
-    /// Displays an interactive inventory and handles selection, SSH, pause, resume, and shutdown requests.
-    func dashboard(interval: Double, guest: Bool) async throws {
+    /// Displays an interactive inventory and handles selection, address display, pause, resume, and shutdown requests.
+    func dashboard(interval: Double) async throws {
         guard interactiveScreen, !noInput, isatty(STDIN_FILENO) == 1 else {
             return try renderMachines(await sendAsync(Request(command: .ps)).machines, network: false, all: true)
         }
         let screen = try DashboardScreen()
         defer { screen.close() }
-        var probe: Task<Void, Never>?
-        var observed: String?
-        var usage = SelectedUsage()
-        defer { probe?.cancel() }
         var selected: String?
         var rows: [Status] = []
         var notice = ""
@@ -116,18 +93,8 @@ extension CLI {
             }
             var index = rows.firstIndex(where: { $0.machine.name == selected }) ?? 0
             selected = rows.isEmpty ? nil : rows[index].machine.name
-            let target = guest && !rows.isEmpty && rows[index].state == "running" ? rows[index].machine : nil
-            if observed != target?.hostAlias {
-                probe?.cancel()
-                observed = target?.hostAlias
-                usage = SelectedUsage()
-                if let target {
-                    probe = Task { [usage] in await usage.update(target, every: interval) }
-                }
-            }
-            let detail = notice.isEmpty && target != nil ? await usage.summary() : notice
             let size = terminalSize()
-            var lines = dashboardRows(rows, selected: index, width: size.width, height: size.height, notice: detail)
+            var lines = dashboardRows(rows, selected: index, width: size.width, height: size.height, notice: notice)
             for i in lines.indices where i >= 3 && i < lines.count - 2 {
                 let rowIndex = max(0, index - max(1,size.height - 6) + 1) + i - 3
                 if rows.indices.contains(rowIndex), let tone = TerminalColors.Tone.state(rows[rowIndex].state) {
@@ -154,13 +121,7 @@ extension CLI {
                     switch key {
                     case 65,107: index = max(0,index-1)
                     case 66,106: index = min(rows.count-1,index+1)
-                    case 10,13:
-                        guard row.state == "running" else { notice = "Start the guest first."; continue }
-                        probe?.cancel()
-                        await probe?.value
-                        screen.close()
-                        try connect(row, [], false)
-                        return
+                    case 10,13: notice = "\(name)  \(row.machine.ip)"
                     case 112,80:
                         guard ["running","paused"].contains(row.state) else { notice = "Select a running or paused guest."; continue }
                         notice = try await sendAsync(Request(command: row.state == "paused" ? .resume : .pause, name: name)).message
@@ -173,7 +134,6 @@ extension CLI {
                     selected = rows[index].machine.name
                 }
             } catch {
-                if key == 10 || key == 13 { throw error }
                 notice = String(error.localizedDescription.filter { !$0.isNewline && !$0.isWhitespace || $0 == " " })
             }
         }

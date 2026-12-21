@@ -49,11 +49,3 @@ func publicKey(_ path: String) throws -> String {
     guard check.terminationStatus == 0 else { throw Failure("Invalid SSH public key.") }
     return parts.prefix(2).joined(separator: " ")
 }
-
-/// Decode the SSH wire representation of an Ed25519 public key. Its format does not establish trust.
-func ed25519PublicKey(_ encoded: Substring) -> Data? {
-    let prefix = Data([0, 0, 0, 11]) + Data("ssh-ed25519".utf8) + Data([0, 0, 0, 32])
-    guard let key = Data(base64Encoded: String(encoded)), key.count == prefix.count + 32,
-          key.starts(with: prefix) else { return nil }
-    return key
-}

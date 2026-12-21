@@ -24,15 +24,16 @@ export const cards = {
   lifecycle: ['Shutdown\nand restart', 'host'],
   storage: ['Snapshots\nand templates', 'stack'],
   tutorial: ['Check a VM\nbefore a build', 'preflight'],
-  api: ['Swift API\nreference', 'host'],
+  api: ['Swift\nimplementation', 'host'],
 }
 
 export function preview(path) {
-  const id = path.startsWith('docs/documentation/spookcore/')
+  const section = path.startsWith('docs/documentation/spookcore/')
     ? 'api'
     : path.startsWith('docs/tutorials/')
       ? 'tutorial'
       : (path.split('/').filter(Boolean).at(-1) ?? 'home')
+  const id = Object.hasOwn(cards, section) ? section : 'docs'
   const [heading] = cards[id]
   return { id, alt: 'Spooktacular — ' + heading.replaceAll(/\s+/g, ' ') }
 }

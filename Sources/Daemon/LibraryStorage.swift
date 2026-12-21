@@ -1,5 +1,4 @@
 import Foundation
-import SystemPackage
 
 /// A private APFS library directory paired with the identity of its mounted volume.
 struct LibraryLocation: Codable {
@@ -65,7 +64,7 @@ enum LibraryStorage {
     static func images(_ directory: URL) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             .filter { url in
-                let name = FilePath(url.path).lastComponent?.string ?? ""
+                let name = url.lastPathComponent
                 guard name.wholeMatch(of: #/macOS-[a-zA-Z0-9._-]+\.ipsw/#) != nil else { return false }
                 let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 return info.isRegularFile == true && info.isSymbolicLink != true

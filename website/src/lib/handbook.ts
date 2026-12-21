@@ -25,7 +25,7 @@ export function enhance(target: HTMLElement) {
         .filter(([title]) => title.toLowerCase().includes(q))
         .sort(([a], [b]) => a.toLowerCase().indexOf(q) - b.toLowerCase().indexOf(q))
         .slice(0, 12)
-      matches.textContent = rows.length ? '' : 'No matches. Try a command or a Swift type.'
+      matches.textContent = rows.length ? '' : 'No matches. Try a command or a topic.'
       for (const [name, path, group] of rows) {
         if (!path.startsWith(docs)) continue
         const link = document.createElement('a')

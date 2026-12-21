@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/prepare.mjs && vite build --ssr src/render.ts --outDir .ssr && node scripts/integrate.mjs --dev && vite",
     "build": "node scripts/prepare.mjs && vite build --ssr src/render.ts --outDir .ssr && vite build && node scripts/integrate.mjs",
-    "illustrations": "node scripts/illustrations.mjs",
+    "illustrations": "node scripts/illustrations.mjs && node scripts/brand/community.mjs",
     "press": "node scripts/press.mjs",
     "previews": "node scripts/previews.mjs",
     "preview": "vite preview",

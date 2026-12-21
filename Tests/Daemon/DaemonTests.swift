@@ -55,10 +55,7 @@ private final class Host {
     let runtime: Runtime
     let manager: Manager
 
-    init(_ machines: [Machine] = [sample()],
-         readGreeting: @escaping (String, ContinuousClock.Instant) async throws -> Void = { _, _ in
-             throw Failure("Unexpected greeting check")
-         }) throws {
+    init(_ machines: [Machine] = [sample()]) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("spook-tests-\(UUID())")
         self.root = root
         for vm in machines {
@@ -72,7 +69,7 @@ private final class Host {
         self.runtime = runtime
         manager = try Manager(root: root, makeGuest: { _, vm in
             vm.name == "dev" ? runtime : Runtime()
-        }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] }, readGreeting: readGreeting)
+        }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] })
         endpoint = Endpoint(manager)
         listener.delegate = endpoint
         listener.resume()
@@ -103,92 +100,11 @@ private final class Host {
     }
 }
 
+// Each fixture has a real XPC listener and shares the main actor with every other host.
+// Keep independent hosts out of each other's deadlines. Races within a host still run concurrently.
 @MainActor
-@Suite("spookd public XPC interface")
+@Suite("spookd public XPC interface", .serialized)
 struct DaemonTests {
-    @Test(.tags(.guestSSH)) func greetingIsRestrictedToTheRunningGuest() async throws {
-        let vm = sample()
-        var calls = 0
-        let host = try Host { ip, deadline in
-            calls += 1
-            #expect(ip == vm.ip)
-            #expect(deadline > .now && deadline <= .now + .seconds(10))
-        }
-        let request = testCLI().greetingRequest(vm, milliseconds: 10_000)
-        await #expect(throws: Failure.self) { try await host.call(request) }
-        try await host.call(Request(command: .run, name: vm.name))
-        for budget in [0, -1, 10_001] {
-            let invalid = testCLI().greetingRequest(vm, milliseconds: budget)
-            await #expect(throws: Failure.self) { try await host.call(invalid) }
-        }
-        var replaced = vm
-        replaced.instanceID = UUID()
-        let stale = testCLI().greetingRequest(replaced, milliseconds: 100)
-        await #expect(throws: Failure.self) { try await host.call(stale) }
-        #expect(calls == 0)
-        let reply = try await host.call(request)
-        #expect(try testCLI().greetingIssue(reply, machine: vm) == nil)
-        try await host.call(Request(command: .pause, name: vm.name))
-        await #expect(throws: Failure.self) { try await host.call(request) }
-        #expect(calls == 1)
-        let events = try await host.call(Request(command: .events))
-        #expect(events.events?.contains { $0.action == "sshGreeting" } == false)
-    }
-
-    @Test(.tags(.guestSSH)) func greetingRejectsPreviousBootWithoutBlockingLifecycle() async throws {
-        let gate = AsyncStream.makeStream(of: Void.self)
-        let entered = AsyncStream.makeStream(of: Void.self)
-        let host = try Host { _, _ in
-            entered.continuation.finish()
-            for await _ in gate.stream {}
-        }
-        defer { gate.continuation.finish() }
-        try await host.call(Request(command: .run, name: "dev"))
-        let pending = Task {
-            defer { entered.continuation.finish() }
-            return try await host.call(testCLI().greetingRequest(sample(), milliseconds: 5_000))
-        }
-        for await _ in entered.stream {}
-        try await host.call(Request(command: .stop, name: "dev", force: true))
-        try await host.call(Request(command: .run, name: "dev"))
-        gate.continuation.finish()
-        let stale = try await #require(throws: Failure.self) { try await pending.value }
-        #expect(stale.localizedDescription.contains("stopped or changed"))
-    }
-
-    @Test(.tags(.guestSSH)) func greetingChecksRemoteLoginAtServiceBoundary() async throws {
-        var vm = sample()
-        vm.account = Account(remoteLogin: false, autoLogin: false, keys: [])
-        let host = try Host([vm]) { _, _ in Issue.record("Probed a guest with Remote Login disabled") }
-        try await host.call(Request(command: .run, name: vm.name))
-        let request = testCLI().greetingRequest(vm, milliseconds: 1_000)
-        let failure = try await #require(throws: Failure.self) { try await host.call(request) }
-        #expect(failure.localizedDescription.contains("Remote Login is disabled"))
-    }
-
-    @Test(.tags(.guestSSH)) func greetingReturnsLastTransientFailureWithinBudget() async throws {
-        let host = try Host { _, _ in throw SSHProbeIssue.refused }
-        try await host.call(Request(command: .run, name: "dev"))
-        let result = try await host.call(testCLI().greetingRequest(sample(), milliseconds: 100))
-        #expect(result.greeting?.issue == .refused)
-    }
-
-    @Test(.tags(.guestSSH)) func greetingCarriesExplicitServiceDenialAcrossXPC() async throws {
-        let host = try Host { _, _ in throw SSHProbeIssue.denied }
-        let started = try await host.call(Request(command: .run, name: "dev"))
-        let result = try await host.call(testCLI().greetingRequest(sample(), milliseconds: 5_000))
-        #expect(started.bootID == result.bootID)
-        #expect(result.greeting?.issue == .denied)
-        let boot = try #require(result.bootID)
-        let inspect = Request(command: .inspect, name: "dev")
-        let current = try await host.call(inspect)
-        #expect(current.bootID == boot)
-        try await host.call(Request(command: .stop, name: "dev", force: true))
-        try await host.call(Request(command: .run, name: "dev"))
-        let restarted = try await host.call(inspect)
-        #expect(try #require(restarted.bootID) != boot)
-    }
-
     @Test func identifierBoundaries() {
         #expect(validIdentifier("a"))
         #expect(validIdentifier("guest-01_x"))
@@ -213,17 +129,15 @@ struct DaemonTests {
         let entry = GuestStorage(mount: mount, machine: record, macIdentifier: nil)
         try fm.createDirectory(at: entry.directory, withIntermediateDirectories: false)
         var attempted = false
-        do {
-            _ = try await entry.migrate(from: source, snapshots: history, reader: reader) {
+        let failure = try await #require(throws: Failure.self) {
+            try await entry.migrate(from: source, snapshots: history, reader: reader) {
                 attempted = true
                 #expect(!fm.fileExists(atPath: source.path))
                 #expect(!fm.fileExists(atPath: history.path))
                 throw Failure("Simulated registry write failure")
             }
-            Issue.record("Unexpectedly committed the failed move")
-        } catch let error as Failure {
-            #expect(error.localizedDescription == "Simulated registry write failure")
         }
+        #expect(failure.localizedDescription == "Simulated registry write failure")
         #expect(attempted)
         #expect(try MachineFiles.readRecord(source).instanceID == record.instanceID)
         #expect(try MachineFiles.readRecord(history.appendingPathComponent("clean")).instanceID == record.instanceID)
@@ -313,26 +227,20 @@ struct DaemonTests {
         }
         _ = try await manager.handle(Request(command: .stop, name: "dev", force: true), image: nil)
         gate.signal()
-        do {
-            _ = try await probe.value
-            Issue.record("Denied placement succeeded")
-        } catch {
-            #expect(error.localizedDescription.contains("denied to spookd"))
-        }
+        let failure = try await #require(throws: Failure.self) { try await probe.value }
+        #expect(failure.localizedDescription.contains("denied to spookd"))
     }
 
     @Test(.tags(.concurrency), .timeLimit(.minutes(1))) func timedOutResultIsDiscarded() async throws {
         let gate = DispatchSemaphore(value: 0)
         defer { gate.signal() }
-        do {
-            _ = try await StorageIO.read(timeout: .milliseconds(40)) {
+        let failure = try await #require(throws: Failure.self) {
+            try await StorageIO.read(timeout: .milliseconds(40)) {
                 _ = gate.wait(timeout: .now() + 2)
                 return 1
             }
-            Issue.record("Expected the storage deadline to expire")
-        } catch {
-            #expect(error.localizedDescription.contains("timed out"))
         }
+        #expect(failure.localizedDescription.contains("timed out"))
     }
 
     @Test(.tags(.storage), arguments: ["/", "/dev/rdisk2", "/Volumes/../tmp", "/Volumes/X/sub", "/Volumes/X\n"])
@@ -412,7 +320,7 @@ struct DaemonTests {
         let usage = try await h.call(Request(command: .diskUsage))
         #expect(usage.files?.suffix(2).map(\.name) == ["storage/dev", "storage/other"])
         await #expect(throws: Failure.self) {
-            try await h.call(Request(command: .runAttached, name: "other", share: paths[0].path))
+            try await h.call(Request(command: .run, name: "other", share: paths[0].path))
         }
         try await h.call(Request(command: .snapshotRestore, name: "other", source: "before", force: true))
         try await h.call(Request(command: .snapshotCreate, name: "dev", source: "gold"))
@@ -511,7 +419,7 @@ struct DaemonTests {
                     var cli = testCLI()
                     var lines = [String]()
                     cli.output = { lines.append($0) }
-                    cli.transport = { request, image in
+                    cli.transport = { request, image, _ in
                         let connection = NSXPCConnection(listenerEndpoint: destination)
                         return try exchange(request, image: image, over: connection, timeout: .now() + 10)
                     }
@@ -595,8 +503,8 @@ struct DaemonTests {
     @Test(.tags(.concurrency), .timeLimit(.minutes(1))) func bootReservesNameAndDiskUntilFailure() async throws {
         let h = try Host([sample(), sample("other")])
         try await h.call(Request(command: .volumeCreate, name: "work", disk: gib))
-        let run = Request(command: .runAttached, name: "dev", volumes: ["work"])
-        let other = Request(command: .runAttached, name: "other", volumes: ["work"])
+        let run = Request(command: .run, name: "dev", volumes: ["work"])
+        let other = Request(command: .run, name: "other", volumes: ["work"])
         h.runtime.failBoot = true
         try await confirmation("Inspect reservations while boot is in progress") { entered in
             h.runtime.duringBoot = { [unowned h] _ in
@@ -695,7 +603,7 @@ struct DaemonTests {
 
     @Test func provisioningAndFailureRecovery() async throws {
         var vm = sample(firstBoot: true)
-        vm.account = Account(fullName: "CI Builder", remoteLogin: false, autoLogin: true, keys: [])
+        vm.account = Account(fullName: "CI Builder", remoteLogin: false, autoLogin: true)
         let h = try Host([vm])
         let first = Request(command: .run, name: "dev", password: "fixture-secret")
         await #expect(throws: Failure.self) { try await h.call(Request(command: .run, name: "dev")) }
@@ -741,7 +649,7 @@ struct DaemonTests {
         let one = try await h.status("one").machine
         let two = try await h.status("two").machine
         #expect(one.layers == 1 && two.layers == 1)
-        #expect(one.mac != two.mac && one.ip != two.ip && one.hostAlias != two.hostAlias)
+        #expect(one.mac != two.mac && one.ip != two.ip && one.instanceID != two.instanceID)
         let dir = h.root.appendingPathComponent("machines/one")
         let other = h.root.appendingPathComponent("machines/two")
         #expect(try Data(contentsOf: Hardware(folder: dir).identifier) != Data(contentsOf: Hardware(folder: other).identifier))
@@ -769,26 +677,25 @@ struct DaemonTests {
         let restored = try await host.status().machine
         #expect(restored.firstBoot)
         #expect(restored.instanceID == machine.instanceID)
-        #expect(restored.hostAlias == before.hostAlias)
+        #expect(restored.instanceID == before.instanceID)
         #expect(restored.ip == before.ip)
         await #expect(throws: Failure.self) { try await host.call(Request(command: .run, name: "dev")) }
     }
 
-    @Test func missingStorageNamesHaveRecoveryCommands() async throws {
+    @Test("Missing storage names suggest the appropriate list command", arguments: [
+        (Request.Command.create, "template"), (.templateRemove, "template"),
+        (.snapshotRestore, "snapshot"), (.snapshotRemove, "snapshot")
+    ])
+    func missingStorageNamesHaveRecoveryCommands(command: Request.Command, kind: String) async throws {
         let host = try Host()
-        for request in [Request(command: .create, name: "new", source: "missing"),
-                        Request(command: .templateRemove, name: "missing", force: true),
-                        Request(command: .snapshotRestore, name: "dev", source: "missing", force: true),
-                        Request(command: .snapshotRemove, name: "dev", source: "missing", force: true)] {
-            do {
-                try await host.call(request)
-                Issue.record("Missing storage action succeeded")
-            } catch {
-                let kind = request.name == "dev" ? "snapshot" : "template"
-                #expect(error.localizedDescription.contains("Unknown \(kind) 'missing'"))
-                #expect(error.localizedDescription.contains("spook \(kind) list"))
-            }
+        let request = switch command {
+        case .create: Request(command: command, name: "new", source: "missing")
+        case .templateRemove: Request(command: command, name: "missing", force: true)
+        default: Request(command: command, name: "dev", source: "missing", force: true)
         }
+        let error = try await #require(throws: Failure.self) { try await host.call(request) }
+        #expect(error.localizedDescription.contains("Unknown \(kind) 'missing'"))
+        #expect(error.localizedDescription.contains("spook \(kind) list"))
     }
 
     @Test func preparedCloneInheritsLoginAndRejectsAccountChanges() async throws {
@@ -797,7 +704,7 @@ struct DaemonTests {
         let host = try Host([base])
         try await host.call(Request(command: .templateCreate, name: "dev", source: "prepared"))
         var request = Request(command: .create, name: "job", source: "prepared")
-        request.account = Account(fullName: "Other", remoteLogin: true, autoLogin: false, keys: [])
+        request.account = Account(fullName: "Other", remoteLogin: true, autoLogin: false)
         await #expect(throws: Failure.self) { try await host.call(request) }
         request.account = nil
         try await host.call(request)
@@ -805,8 +712,7 @@ struct DaemonTests {
         let clone = try await host.status("job").machine
         #expect(!clone.firstBoot)
         #expect(clone.user == original.user)
-        #expect(clone.templateInstanceID == base.instanceID)
-        #expect(clone.hostAlias != original.hostAlias)
+        #expect(clone.instanceID != original.instanceID)
         #expect(clone.ip != original.ip)
     }
 
@@ -909,13 +815,24 @@ struct DaemonTests {
 }
 
 extension DaemonTests {
-    @Test func activityAndProtocol() async throws {
+    @Test("Incompatible requests cannot remove a VM", arguments: incompatibleProtocolVersions)
+    func incompatibleRemoval(version: Int?) async throws {
+        let host = try Host()
+        let folder = host.root.appendingPathComponent("machines/dev")
+        let config = folder.appendingPathComponent("config.json")
+        let disk = folder.appendingPathComponent("disk.img")
+        let original = try Data(contentsOf: config)
+        let error = try await #require(throws: Failure.self) {
+            try await host.call(Request(command: .rm, name: "dev", force: true, protocolVersion: version))
+        }
+        #expect(error.localizedDescription.contains("Unsupported XPC protocol version"))
+        #expect(try await host.status().state == "stopped")
+        #expect(try Data(contentsOf: config) == original)
+        #expect(FileManager.default.fileExists(atPath: disk.path))
+    }
+
+    @Test func bootJournalOmitsPassword() async throws {
         let host = try Host([sample(firstBoot: true)])
-        var old = Request(command: .ps)
-        old.protocolVersion = nil
-        #expect(try await host.call(old).machines.count == 1)
-        old.protocolVersion = 99
-        await #expect(throws: Failure.self) { try await host.call(old) }
         try await host.call(Request(command: .run, name: "dev", password: "test-private-value"))
         let row = try await host.status()
         #expect(row.startedAt != nil)
@@ -996,13 +913,13 @@ extension DaemonTests {
         let rows = try await h.call(Request(command: .volumeList))
         let row = try #require(rows.disks?.first)
         #expect(row.format == "asif" && row.capacity == 1 << 30 && row.allocated < gib)
-        let boot = Request(command: .runAttached, name: "dev", volumes: ["work"])
+        let boot = Request(command: .run, name: "dev", volumes: ["work"])
         let remove = Request(command: .volumeRemove, name: "work", force: true)
         try await h.call(boot)
         let busy = try await h.call(Request(command: .volumeList))
         #expect(busy.disks?.first?.machine == "dev")
         await #expect(throws: Failure.self) { try await h.call(remove) }
-        await #expect(throws: Failure.self) { try await h.call(Request(command: .runAttached, name: "other", volumes: ["work"])) }
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .run, name: "other", volumes: ["work"])) }
         try await h.call(Request(command: .stop, name: "dev", force: true))
         try await h.call(Request(command: .rm, name: "dev", force: true))
         #expect(try await h.call(Request(command: .volumeList)).disks?.count == 1)
@@ -1015,12 +932,12 @@ extension DaemonTests {
         let contents = try await h.call(Request(command: .diskInspect, name: "dev"))
         #expect(contents.disks?.first?.format == "raw")
         for path in ["/", h.root.path, h.root.appendingPathComponent("machines").path] {
-            await #expect(throws: Failure.self) { try await h.call(Request(command: .runAttached, name: "dev", share: path)) }
+            await #expect(throws: Failure.self) { try await h.call(Request(command: .run, name: "dev", share: path)) }
         }
         let install = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: install, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: install) }
-        try await h.call(Request(command: .runAttached, name: "dev", share: install.resolvingSymlinksInPath().path))
+        try await h.call(Request(command: .run, name: "dev", share: install.resolvingSymlinksInPath().path))
         await #expect(throws: Failure.self) { try await h.call(Request(command: .diskInspect, name: "dev")) }
     }
 
@@ -1074,18 +991,21 @@ extension DaemonTests {
                 try caller.write(path: "mock-mount", device: 42, user: user)
             }
         }
-        let connection = NSXPCConnection(listenerEndpoint: host.listener.endpoint)
-        connection.exportedInterface = NSXPCInterface(with: UserDataWriter.self)
-        connection.exportedObject = TrialWriter(deny: denied)
-        let request = Request(command: .createUserData, name: "child", source: "gold")
-        do {
+        func stage(deny: Bool) async throws {
+            let connection = NSXPCConnection(listenerEndpoint: host.listener.endpoint)
+            connection.exportedInterface = NSXPCInterface(with: UserDataWriter.self)
+            connection.exportedObject = TrialWriter(deny: deny)
+            let request = Request(command: .createUserData, name: "child", source: "gold")
             _ = try await exchangeAsync(request, image: nil, over: connection, deadline: .now + .seconds(10))
-            #expect(!denied)
-            #expect(try await host.status("child").machine.firstBoot)
-        } catch let failure as Failure {
-            #expect(denied && failure.localizedDescription == "Authorization denied")
+        }
+        if denied {
+            let failure = try await #require(throws: Failure.self) { try await stage(deny: true) }
+            #expect(failure.localizedDescription == "Authorization denied")
             #expect(!FileManager.default.fileExists(atPath: host.root.appendingPathComponent("machines/child").path))
         }
+        // A retry must be able to reserve both the same name and the installation slot.
+        try await stage(deny: false)
+        #expect(try await host.status("child").machine.firstBoot)
         let files = try FileManager.default.contentsOfDirectory(atPath: host.root.appendingPathComponent("machines").path)
         #expect(!files.contains { $0.hasPrefix(".branch-") })
         try await host.call(Request(command: .templateRemove, name: "gold", force: true))
@@ -1099,12 +1019,12 @@ extension DaemonTests {
         }
         var request = Request(command: .create, name: "keyed", source: "gold")
         request.user = "worker"
-        request.account = Account(remoteLogin: true, autoLogin: false, keys: [], offlineKeys: true)
+        request.account = Account(remoteLogin: true, autoLogin: false, offlineKeys: true)
         await #expect(throws: Failure.self) { try await host.call(request) }
         request.command = .createOfflineKeys
         try await host.call(request)
         let child = try await host.status("keyed").machine
-        #expect(child.account?.offlineKeys == true && child.account?.keys.isEmpty == true)
+        #expect(child.account?.offlineKeys == true)
         await #expect(throws: Failure.self) {
             try await host.call(Request(command: .templateCreate, name: "keyed", source: "leak"))
         }

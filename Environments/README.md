@@ -1,6 +1,10 @@
-# Guest environments
+# 🧩 Guest environments
 
-Spooktacular runs installation steps and checks inside a new or running guest. Fresh guests set up their own accounts. A clone of a provisioned VM inherits the accounts, credentials and SSH host keys on its source disk. See [guest identity and key rotation](../Documentation/SpookCore.docc/GuestAccess.md#give-each-build-guest-its-own-identity). This catalog contains software recipes. Supply your own operating system and connect the installed application to your account after setup.
+Build a repeatable software install for a fresh account. Choose a recipe, verify its origin and read the commands before you run it. Registration stays separate so each job can use fresh credentials.
+
+![A macOS recipe moves from the host onto a fresh guest disk and runs at first boot.](../docs/assets/recipe.svg)
+
+`spook environment run` stages a recipe on a fresh macOS disk. At first boot the guest runs it as the initial user in that user’s home directory. For v0.5.7, follow the [tagged workflow](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/Environments/README.md).
 
 | Recipe | Guest | Installed software | Next step |
 | --- | --- | --- | --- |
@@ -10,27 +14,34 @@ Spooktacular runs installation steps and checks inside a new or running guest. F
 
 These installers expect fresh accounts and outbound HTTPS. Runners still need the development tools required by your jobs. Install Xcode separately if needed. Never include registration tokens, private keys, channel state or passwords in a recipe. Use trusted workloads. Separate subnets alone do not isolate guests from host services.
 
-The bundled recipes make an HTTPS HEAD request from the guest to each download endpoint before installation. Each attempt allows up to 25 seconds and follows only HTTPS redirects. The v0.5.7 recipes retry transient DNS, connection, timeout and selected HTTP failures up to three times, waiting 1, 2 and 4 seconds. Allow up to about 107 seconds per endpoint. A certificate failure or HTTP 403 stops the check immediately. OpenClaw also checks the npm registry. A proxy that blocks HEAD can fail this check even when GET works. If a check fails, review the endpoint and [EC2 networking](../docs/ec2-retest.md#ec2-networking). Custom recipes control their own network access.
+The bundled recipes make an HTTPS HEAD request from the guest to each download endpoint before installation. Each attempt allows up to 25 seconds and follows only HTTPS redirects. These recipes retry transient DNS, connection, timeout and selected HTTP failures up to three times, waiting 1, 2 and 4 seconds. Allow up to about 107 seconds per endpoint. A certificate failure or HTTP 403 stops the check immediately. OpenClaw also checks the npm registry. A proxy that blocks HEAD can fail this check even when GET works. If a check fails, review the endpoint and [EC2 networking](../docs/ec2-retest.md#ec2-networking). Custom recipes control their own network access.
 
-These recipes use SSH to run steps inside the guest. For a single trusted first-boot script without SSH, see [Prepare a Mac before it boots](../README.md#first-boot). A recipe JSON file cannot be used as a Bash script.
+Use a [Bash user-data script](../README.md#first-boot) when installation needs guest root privileges. Pass JSON recipes to `environment`.
 
 ## Start from a release
 
-Download a resolved JSON file and `environments.sha256` from the [same release](https://github.com/Spooky-Labs/spooktacular/releases/latest). Check the file and review its commands. Local JSON is trusted code. Install with an existing key pair available to OpenSSH on a trusted VM network.
+Download `github-runner.json` and `environments.sha256` from the [same release](https://github.com/Spooky-Labs/spooktacular/releases/latest). [Check provenance](../SECURITY.md#verify-a-download), then run these commands in the download directory. Stop if the checksum fails or the file is missing from the manifest.
 
 ```sh
-grep '  github-runner.json$' environments.sha256 | shasum -a 256 -c -
-spook environment inspect github-runner.json
-spook environment run github-runner.json --name build --ssh-key ~/.ssh/id_ed25519.pub
+grep '  github-runner\.json$' environments.sha256 | shasum -a 256 -c - &&
+  spook environment inspect github-runner.json
 ```
 
-For CI add `--password-stdin` and pipe the guest password from your secret provider. For an existing running guest with trusted key-based SSH, use `spook environment apply build github-runner.json`. A failed setup leaves the VM running. Inspect it before retrying. Reapplying an installer can fail if it already created files.
+## Run a macOS recipe
 
-On Linux, supply a bootable ARM64 EFI raw disk configured for public-key SSH. Supply the guest's verified SSH server public key from the disk owner for this first connection. The CLI pins this key only during setup.
+With the matching CLI and service, start a fresh guest using the reviewed file. You can leave Remote Login off when you have an independent way to check setup and register the runner.
 
 ```sh
-spook environment run openclaw.json --name assistant --user ubuntu \
-  --image ubuntu.raw --host-key ssh_host_ed25519_key.pub
+spook environment run github-runner.json --name build
+```
+
+For CI add `--password-stdin` and pipe the guest password from your secret provider. The signed writer requires host sudo. For an optional public key add `--offline-keys --ssh-key ~/.ssh/id_ed25519.pub`. To disable Remote Login use `--no-remote-login`. A successful start leaves installation in progress. Check for zero in `/private/var/db/com.spooktacular.user-data/exit-code` as guest root or have your recipe report its result. A failed step stops the recipe.
+
+For Linux or an existing guest, build and review the recipe, then deploy the steps with your own tools. The automatic first-boot path is macOS only.
+
+```sh
+spook environment build Environments/openclaw.json --output linux.json
+spook environment inspect linux.json
 ```
 
 ## Validate in an editor
@@ -71,16 +82,16 @@ Run `spook environment build tool.json --output portable.json`. Parent files are
 
 ## Signed OCI artifacts
 
-Install the optional registry tools with `brew install oras cosign`. Pull these [public recipes](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) without signing in. Authenticate for private repositories. The commands below use the release workflow identity for version 0.5.7.
+Install the optional registry tools with `brew install oras cosign`. Pull these [public recipes](https://github.com/Spooky-Labs/spooktacular/pkgs/container/spooktacular) without signing in. Authenticate for private repositories. The default verification identity follows the installed CLI version. Use a published build for this example.
 
 ```sh
-ref=ghcr.io/spooky-labs/spooktacular:github-runner-0.5.7
-spook environment pull "$ref" --output verified.json
-spook environment inspect verified.json
-spook run "oci://$ref" --name second --ssh-key ~/.ssh/id_ed25519.pub
+version=$(spook --version | awk '$1 == "spook" {print $2}')
+ref="ghcr.io/spooky-labs/spooktacular:github-runner-${version:?Check spook --version}"
+spook environment pull "$ref" --output verified.json &&
+  spook environment inspect verified.json
 ```
 
-For a repeatable deployment use the manifest digest instead of a tag, or run the exact file you inspected. The other tags are `gitlab-runner-0.5.7` and `openclaw-0.5.7`. GitHub release files remain available independently of registry access.
+For a repeatable deployment pin the manifest digest or use the exact `verified.json` file you inspected. Substitute `gitlab-runner` or `openclaw` for the recipe name in the tag. GitHub release files remain available independently of registry access.
 
 Use `spook environment push portable.json REGISTRY/OWNER/NAME:TAG` in a trusted GitHub Actions workflow with registry credentials and OIDC signing permission. The OCI manifest has artifact type `application/vnd.spooktacular.environment.v1` and one JSON layer with the same type suffixed by `+json`. The signer covers the manifest digest. Pull verifies that signature, the layer SHA-256 and the recipe schema. To trust a different workflow explicitly, pass `--identity https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/tags/TAG`. The default pins the Spooktacular workflow for the installed CLI version. A signature authenticates the publisher. Review scripts and any software they download before use.
 

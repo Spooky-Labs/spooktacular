@@ -5,7 +5,7 @@ extension CLI {
     /// Resolves creation settings, validates OS-specific inputs, and hands any open image to the daemon.
     ///
     /// A dry run validates client arguments without asking the daemon to open the destination or install a guest.
-    func create(_ options: Spook.Create) throws {
+    func create(_ options: Spook.Create, recipe: ((String) throws -> Data?)? = nil) throws {
         var o = options
         let defaults = try settings.defaults(profile: o.profile)
         if o.interactive {
@@ -17,53 +17,64 @@ extension CLI {
         guard let name = o.name, validIdentifier(name), let guest = Guest(rawValue: o.os ?? "macos") else {
             throw Failure("Supply a valid VM name and choose macos or linux.", code: 2)
         }
-        let user = o.user ?? defaults["user"]
+        let creation = o.creation
+        let user = creation.user ?? defaults["user"]
         var request = Request(command: o.storage == nil ? .create : .createPlaced, name: name, guest: guest, user: user ?? "developer", storageMount: o.storage)
         if let mount = o.storage {
             try validateMountPath(mount)
-            guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
+            guard !creation.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
         }
-        if o.offlineKeys && (o.keys.isEmpty || guest != .macos || o.noRemoteLogin) {
+        if !creation.keys.isEmpty && !creation.offlineKeys {
+            throw Failure("Use --offline-keys with --ssh-key to stage public keys before boot.", code: 2)
+        }
+        if creation.offlineKeys && (creation.keys.isEmpty || guest != .macos || creation.noRemoteLogin) {
             throw Failure("--offline-keys requires --ssh-key and a fresh macOS guest with Remote Login.", code: 2)
         }
-        let keys = try o.keys.map(publicKey)
-        let script = try o.userData.map { path in
+        let keys = try creation.keys.map(publicKey)
+        let script: Data?
+        if let recipe {
+            script = try recipe(request.user)
+            // Only an offline registry preview can defer loading the recipe.
+            guard dryRun || script != nil else { throw Failure("Missing first-boot recipe.") }
+        } else if let path = o.userData {
             guard guest == .macos else { throw Failure("--user-data requires a fresh macOS guest.", code: 2) }
-            return try GuestScript.read(path)
+            script = try GuestScript.read(path)
+        } else {
+            script = nil
         }
         var files: GuestFiles?
-        if script != nil || o.offlineKeys {
-            request.command = o.offlineKeys ? .createOfflineKeys : .createUserData
-            files = GuestFiles(script: script, keys: o.offlineKeys ? keys : [])
+        if script != nil || creation.offlineKeys {
+            request.command = creation.offlineKeys ? .createOfflineKeys : .createUserData
+            files = GuestFiles(script: script, keys: keys)
             try files?.validate()
         }
         request.source = o.from
-        request.ephemeral = o.ephemeral
+        request.ephemeral = creation.ephemeral
         guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }
-        if o.fullName != nil || o.autoLogin || o.noRemoteLogin || !o.keys.isEmpty || (o.from != nil && user != nil) {
-            guard guest == .macos, !o.noRemoteLogin || o.keys.isEmpty else { throw Failure("Account options require macOS. SSH keys require Remote Login.") }
-            request.account = Account(fullName: o.fullName, remoteLogin: !o.noRemoteLogin, autoLogin: o.autoLogin,
-                                      keys: o.offlineKeys ? [] : keys, offlineKeys: o.offlineKeys ? true : nil)
+        if o.fullName != nil || o.autoLogin || creation.noRemoteLogin || !creation.keys.isEmpty || (o.from != nil && user != nil) {
+            guard guest == .macos else { throw Failure("Account options require macOS.", code: 2) }
+            request.account = Account(fullName: o.fullName, remoteLogin: !creation.noRemoteLogin, autoLogin: o.autoLogin,
+                                      offlineKeys: creation.offlineKeys ? true : nil)
         }
-        request.cpus = o.cpus ?? defaults["cpus"].flatMap(Int.init)
+        request.cpus = creation.cpus ?? defaults["cpus"].flatMap(Int.init)
         if let cpu = request.cpus, cpu <= 0 { throw Failure("CPU count must be positive.", code: 2) }
-        request.memory = try (o.memory ?? defaults["memory"]).map(Settings.size)
+        request.memory = try (creation.memory ?? defaults["memory"]).map(Settings.size)
         if o.from != nil {
-            guard guest == .macos, o.ipsw == nil, o.image == nil, o.disk == nil else {
+            guard guest == .macos, creation.ipsw == nil, o.image == nil, creation.disk == nil else {
                 throw Failure("Templates inherit disk and OS. Omit --os, --ipsw, --image and --disk.")
             }
         } else if guest == .linux {
-            guard o.image != nil, o.ipsw == nil, o.disk == nil else { throw Failure("Linux requires --image and inherits its disk size.") }
+            guard o.image != nil, creation.ipsw == nil, creation.disk == nil else { throw Failure("Linux requires --image and inherits its disk size.") }
         } else {
             guard o.image == nil else { throw Failure("Use --ipsw for a macOS restore image.") }
-            request.disk = try (o.disk ?? defaults["disk"]).map(Settings.size)
+            request.disk = try (creation.disk ?? defaults["disk"]).map(Settings.size)
         }
-        let image = try (o.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
+        let image = try (creation.ipsw ?? o.image).map { try FileHandle(forReadingFrom: URL(fileURLWithPath: $0)) }
         defer { try? image?.close() }
         if dryRun {
             let target = o.storage.map { " on \($0)" } ?? ""
             var staging = script == nil ? "" : " and stage a first-boot script as guest root"
-            if o.offlineKeys { staging += " and install SSH public keys before boot" }
+            if creation.offlineKeys { staging += " and install SSH public keys before boot" }
             if files != nil { staging += " (requires sudo)" }
             let notice = o.storage.map { " Storage access unverified. Run spook doctor --storage \($0) to check an existing folder." } ?? ""
             return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target)\(staging).\(notice)")
@@ -87,17 +98,17 @@ extension CLI {
             else { o.os = choice }
         }
         if o.os == "linux", o.image == nil { o.image = try ask("Installed EFI disk path") }
-        if o.cpus == nil {
+        if o.creation.cpus == nil {
             guard let n = Int(try ask("Virtual CPUs", defaults["cpus"] ?? "4")) else { throw Failure("Enter a whole CPU count.") }
-            o.cpus = n
+            o.creation.cpus = n
         }
-        if o.memory == nil { o.memory = try ask("Memory", defaults["memory"] ?? "\(Machine.defaultMemoryGiB)G") }
+        if o.creation.memory == nil { o.creation.memory = try ask("Memory", defaults["memory"] ?? "\(Machine.defaultMemoryGiB)G") }
         if o.os == "linux" {
-            if o.user == nil { o.user = try ask("Existing SSH user", defaults["user"] ?? "ubuntu") }
+            if o.creation.user == nil { o.creation.user = try ask("Existing Linux user", defaults["user"] ?? "ubuntu") }
         } else if o.from == nil {
-            if o.disk == nil { o.disk = try ask("Disk size", defaults["disk"] ?? "64G") }
-            if !o.noRemoteLogin && o.keys.isEmpty {
-                o.noRemoteLogin = styled ? !Noora().yesOrNoChoicePrompt(question: "Enable Remote Login?") :
+            if o.creation.disk == nil { o.creation.disk = try ask("Disk size", defaults["disk"] ?? "64G") }
+            if !o.creation.noRemoteLogin && o.creation.keys.isEmpty {
+                o.creation.noRemoteLogin = styled ? !Noora().yesOrNoChoicePrompt(question: "Enable Remote Login?") :
                     try ask("Enable Remote Login? (y/n)", "y").lowercased() == "n"
             }
         }

@@ -12,12 +12,12 @@ struct WorkflowTests {
         }
     }
 
-    @Test(arguments: paths())
+    // Exercise every help path without flooding the executor while XPC tests wait for replies.
+    @Test(.serialized, arguments: paths())
     func contextualHelp(_ path: String) throws {
         var cli = testCLI()
         var text = ""
         cli.output = { text = $0 }
-        cli.transport = { _,_ in Issue.record("Help contacted daemon"); throw Failure("offline") }
         let words = path.components(separatedBy: " ")
         try cli.run(["help"] + words)
         #expect(text.contains("USAGE: spook " + path))
@@ -50,7 +50,7 @@ struct WorkflowTests {
         var cli = testCLI()
         cli.settings = settings
         var memory: UInt64?
-        cli.transport = { r,_ in memory = r.memory; return Response() }
+        cli.transport = { r, _, _ in memory = r.memory; return Response() }
         cli.output = { _ in }
         try cli.run(["create","example","--profile","ci","--memory","4G"])
         #expect(memory == 4*gib)
@@ -62,7 +62,7 @@ struct WorkflowTests {
 
     @Test(arguments: [
         ("create dev", "dev"), ("rm dev", "dev"), ("snapshot restore dev label", "label"),
-        ("stop dev", "dev"), ("image rm example", "example")
+        ("stop dev", "dev"), ("restart dev", "restart dev"), ("image rm example", "example")
     ])
     func offlinePreview(_ command: String, _ target: String) throws {
         var cli = testCLI()
@@ -100,7 +100,7 @@ struct WorkflowTests {
         cli.output = { lines.append($0) }
         let event = VMEvent(machine: "dev", action: "run", outcome: "completed")
         let response = Response(message: "fixture service", machines: [Status(machine: sample(), state: "running")], events: [event])
-        cli.transport = { _, _ in response }
+        cli.transport = { _, _, _ in response }
         cli.asyncTransport = { _, _ in response }
         try await cli.perform(["--json"] + command.components(separatedBy: " "))
 
@@ -140,24 +140,6 @@ struct WorkflowTests {
         #expect(!ProgressRenderer.describe(nil, elapsed: 5).contains("%"))
     }
 
-    @Test(arguments: [0.0, 19.6, 100.0])
-    func parsesResourceCounters(_ cpu: Double) throws {
-        let usage = try Usage(line: "\(cpu) 2048 8192 128 321\n")
-        #expect(usage.cpuPercent == cpu)
-        #expect(usage.memoryUsedBytes == 2048)
-        #expect(usage.diskUsedBytes == 8192)
-        #expect(usage.receivedBytes == 128)
-        #expect(usage.sentBytes == 321)
-    }
-
-    @Test(arguments: [
-        "nan 1 2 3 4", "inf 1 2 3 4", "-1 1 2 3 4", "100.1 1 2 3 4",
-        "0 1 2 -1 4", "0 1 2 3 18446744073709551616", "0 1 2 3", "0 1 2 3 4 5"
-    ])
-    func rejectsInvalidCounters(_ line: String) {
-        #expect(throws: Failure.self) { try Usage(line: line) }
-    }
-
     @Test func cancelledRefreshSkipsFirstSample() async {
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
@@ -188,24 +170,19 @@ struct WorkflowTests {
         #expect(start.duration(to: clock.now) < .seconds(2))
     }
 
-    @Test func diagnosticStreamsAndSafety() async throws {
+    @Test func quietAndVerboseDiagnostics() async throws {
         var cli = testCLI()
         var lines = [String]()
         var diagnostic = [String]()
         cli.output = { lines.append($0) }
         cli.diagnostics = { diagnostic.append($0) }
-        cli.transport = { _,_ in Response(message: "ok") }
+        cli.transport = { _, _, _ in Response(message: "ok") }
         try await cli.perform(["--quiet", "pause", "dev"])
         #expect(lines.isEmpty && diagnostic.isEmpty)
         try await cli.perform(["--verbose", "ps", "--json"])
         #expect(lines == ["[]"])
         #expect(diagnostic.count == 1 && diagnostic[0].contains("ps"))
         #expect(throws: Failure.self) { try cli.run(["--quiet", "--verbose", "ps"]) }
-        #expect(throws: Failure.self) { try cli.run(["--json", "ssh", "dev"]) }
-        #expect(throws: Failure.self) { try cli.run(["--no-input", "stop", "dev", "--ssh"]) }
-        #expect(throws: Failure.self) { try cli.run(["--dry-run", "exec", "dev", "--", "true"]) }
-        cli.transport = { _,_ in Response(protocolVersion: 999) }
-        #expect(throws: Failure.self) { try cli.run(["ps"]) }
     }
 
     @Test func hostMTUIsInformational() throws {
@@ -224,38 +201,40 @@ struct WorkflowTests {
         #expect(offline.ok && offline.advisory != nil && offline.mtu == nil)
     }
 
-    @Test func doctorReportsOffline() throws {
-        var cli = testCLI()
-        var text = ""
-        cli.output = { text = $0 }
-        cli.transport = { _,_ in throw Failure("not installed") }
-        do { try cli.run(["doctor","--json"]); Issue.record("Doctor missed offline service") }
-        catch let error as Failure { #expect(error.code == 3) }
-        let checks = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String:Any]])
-        #expect(checks.contains { $0["name"] as? String == "Host IPv4 MTU" })
-        #expect(checks.contains { $0["name"] as? String == "Signed XPC" && $0["ok"] as? Bool == false })
-    }
-
-    @Test func copyPreviewAndEndpointValidation() async throws {
+    @Test("Doctor preserves the failing check and its remedy in JSON", arguments: [
+        (false, "Signed XPC", "Check spook service status as the registered operator."),
+        (true, "Dedicated storage read access", "Access denied to spookd")
+    ])
+    func doctorFailure(storage: Bool, label: String, remedy: String) throws {
+        struct Diagnostic: Decodable {
+            let name: String
+            let ok: Bool
+            let remedy: String
+        }
         var cli = testCLI()
         var output = [String]()
-        var requests = [Request]()
+        var calls = [Request.Command]()
         cli.output = { output.append($0) }
-        cli.asyncTransport = { request, _ in
-            requests.append(request)
-            guard request.command == .inspect else { return Response() }
-            return Response(machines: [Status(machine: sample(request.name), state: "running")])
+        cli.transport = { request, _, _ in
+            calls.append(request.command)
+            guard storage else { throw Failure("not installed") }
+            if request.command == .storageCheck {
+                #expect(request.storageMount == "/Volumes/One")
+                throw Failure("Access denied to spookd")
+            }
+            return Response()
         }
-        try await cli.perform(["cp", "./test dir", "dev:/tmp", "--dry-run"])
-        try await cli.perform(["cp", "dev:/tmp/output", "./results", "--dry-run", "--json"])
-        #expect(requests.map(\.name) == ["dev", "dev"])
-        #expect(output.first?.contains("Would copy") == true)
-        #expect(output.last?.contains("\"message\"") == true)
-        for args in [["cp", "a", "b"], ["cp", "dev:/a", "ci:/b"]] {
-            let failure = try await #require(throws: Failure.self) { try await cli.perform(args) }
-            #expect(failure.code == 2)
+        let error = try #require(throws: Failure.self) {
+            try cli.run(["doctor", "--json"] + (storage ? ["--storage", "/Volumes/One"] : []))
         }
-        #expect(requests.map(\.command) == [.inspect, .inspect])
+        #expect(error.code == 3)
+        #expect(calls == (storage ? [.info, .storageCheck] : [.info]))
+        try #require(output.count == 1)
+        let checks = try JSONDecoder().decode([Diagnostic].self, from: Data(output[0].utf8))
+        #expect(checks.contains { $0.name == "Host IPv4 MTU" })
+        let failed = try #require(checks.first { $0.name == label })
+        #expect(!failed.ok)
+        #expect(failed.remedy == remedy)
     }
 
     @Test func journalFollowDeduplicatesEntries() async throws {
@@ -283,35 +262,4 @@ struct WorkflowTests {
         #expect(events.map(\.id) == [event.id, next.id])
     }
 
-    @Test(.tags(.guestSSH)) func sshReadiness() {
-        var greeting = SSHGreeting()
-        let empty = greeting.consume(Data())
-        #expect(!empty)
-        let partial = greeting.consume(Data("Starting service\r\nSSH-2".utf8))
-        #expect(!partial)
-        let unterminated = greeting.consume(Data(".0-OpenSSH_10.0\r".utf8))
-        #expect(!unterminated)
-        #expect(!greeting.ready)
-        let complete = greeting.consume(Data("\n".utf8))
-        #expect(complete)
-        #expect(greeting.ready)
-        for bad in ["SSH-2.0-\r\n", "SSH-1.5-Old\n", String(repeating: "x", count: 8193)] {
-            var invalid = SSHGreeting()
-            let rejected = invalid.consume(Data(bad.utf8))
-            #expect(rejected)
-            #expect(!invalid.ready)
-        }
-    }
-
-    @Test func subprocess() async throws {
-        #expect(Remote.shell(["echo","it's"]) == "'echo' 'it'\\''s'")
-        #expect(Remote.endpoint("dev:/tmp/a b")?.path == "/tmp/a b")
-        #expect(Remote.endpoint("/tmp/foo") == nil)
-        let result = try await Remote.run(sample(), executable: "/bin/sh", args: ["-c","printf okay; exit 7"],timeout: 5,output: .json)
-        #expect(result.stdout == "okay" && result.exitCode == 7)
-        do {
-            _ = try await Remote.run(sample(), executable: "/bin/sleep", args: ["30"],timeout: 1,output: .terminal)
-            Issue.record("Missing timeout")
-        } catch let error as Failure { #expect(error.code == 124) }
-    }
 }

@@ -4,8 +4,6 @@ import Virtualization
 /// A live VM and its disk reservations. Dropping the session releases both together.
 @MainActor
 final class GuestSession {
-    /// Unique to this boot, even when the same VM restarts at the same address.
-    let bootID = UUID()
     /// The object used to match Virtualization callbacks to this boot.
     let runtime: any GuestRuntime
     /// Data volumes reserved before boot and held through shutdown.

@@ -103,11 +103,16 @@
 .sequence .scene text { font-size: 20px; }
 .sequence .scene .step-name { font-size: 18px; }
 @media (prefers-reduced-motion: no-preference){.sequence .playing {
+  &amp; .layer-copy, &amp; .layer-write { animation: settle-layer .65s var(--delay) cubic-bezier(.22,.72,.34,1) backwards; }
+  &amp; .layer-write { --offset: -54px; }
   &amp; .origin { animation: reveal-step 0.25s var(--delay) backwards; }
   &amp; .flow { animation: trace 0.85s var(--delay) ease-in-out backwards; }
   &amp; .step-name { animation: name-step 0.4s calc(var(--delay) + 0.18s) backwards; }
   &amp; .destination { animation: reveal-step 0.18s calc(var(--delay) + 0.74s) backwards; }
   &amp; .power-off { animation: 0.5s ease 2.55s 1 normal backwards running finish-shutdown; }
+}
+@keyframes settle-layer {
+  0% { opacity: 0; transform: translateY(var(--offset, 28px)); }
 }
 @keyframes reveal-step {
   0% { opacity: 0; }

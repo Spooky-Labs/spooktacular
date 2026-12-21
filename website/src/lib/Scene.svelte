@@ -170,7 +170,7 @@
       stroke-opacity=".55"
       pathLength="1"
     />
-    <text class="shell" x="220" y="137">SSH</text>
+    <text class="shell" x="220" y="137">Your SSH client</text>
     {@render unit(100, 75, 0.63, 'source', false)}
     {@render unit(340, 75, 0.63, 'remote')}
     <g class="arrive">
@@ -203,7 +203,7 @@
       <rect width="158" height="137" rx="9" stroke="var(--edge)" fill="var(--background)" />
       <text x="79" y="25">preflight</text>
       <path d="M1 38h156" stroke="var(--edge)" opacity=".55" />
-      {#each ['running', 'SSH', 'login'] as title, i}
+      {#each ['service', 'VM state', 'address'] as title, i}
         <g transform={'translate(20 ' + (60 + i * 29) + ')'}>
           <path
             class="tick"

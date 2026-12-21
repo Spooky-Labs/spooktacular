@@ -2,7 +2,10 @@ import { existsSync, readFileSync, globSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { api } from '../src/lib/release.mjs'
 
-test('guides, CLI, API and tutorial work with scripting disabled', async ({ browser, baseURL }) => {
+test('guides, CLI, implementation and tutorial work with scripting disabled', async ({
+  browser,
+  baseURL,
+}) => {
   const p = await browser.newPage({
     baseURL,
     javaScriptEnabled: false,
@@ -10,6 +13,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   })
   for (const [url, term] of [
     ['docs/', 'spook doctor'],
+    ['docs/documentation/spooktacular/linux/', 'spook create ci-linux --os linux'],
     ['docs/documentation/spooktacular/installation/', 'Mac login password'],
     ['docs/documentation/spooktacular/aws/', 'spook --dry-run storage move dev'],
     ['docs/documentation/spooktacular/benchmarking/', 'openssl speed -elapsed -multi 4 sha256'],
@@ -23,7 +27,9 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
     await expect(p.locator('main article')).toContainText(term)
     if (url.endsWith('/aws/')) {
       await expect(p.locator('main article')).toContainText('sudo -n -k /usr/bin/true')
-      await expect(p.locator('main article')).toContainText('brew install --cask spooky-labs/tap/spooktacular')
+      await expect(p.locator('main article')).toContainText(
+        'brew install --cask spooky-labs/tap/spooktacular',
+      )
       await expect(p.locator('main article')).toContainText('ec2-user has passwordless sudo')
     }
     expect(await p.evaluate(() => document.documentElement.scrollWidth), url).toBe(320)
@@ -32,7 +38,7 @@ test('guides, CLI, API and tutorial work with scripting disabled', async ({ brow
   await expect(p.locator('article .sequence')).toHaveCount(1)
   const question = p
     .locator('article details')
-    .filter({ hasText: 'The guest sent an SSH identification line.' })
+    .filter({ hasText: 'The host reserved this address for the VM.' })
   await question.locator('summary').click()
   await expect(question.getByText('Correct', { exact: true })).toBeVisible()
   await p.close()
@@ -55,10 +61,16 @@ test('AWS storage search leads to TCC guidance and a read-only service check', a
   )
 })
 
-test('AWS readers can follow the host and guest benchmark without changing cloud settings', async ({ page }) => {
+test('AWS readers can follow the host and guest benchmark without changing cloud settings', async ({
+  page,
+}) => {
   await page.route(api + '**', (route) => route.abort())
   await page.goto('docs/documentation/spooktacular/aws/')
-  await page.locator('article .prose-doc').getByRole('link', { name: 'Benchmark on AWS' }).first().click()
+  await page
+    .locator('article .prose-doc')
+    .getByRole('link', { name: 'Benchmark on AWS' })
+    .first()
+    .click()
   await expect(page).toHaveURL(/\/spooktacular\/benchmarking\/$/)
   const article = page.locator('main article')
   await expect(article.locator('[data-scene="benchmark"] .volume')).toHaveText('EBS')
@@ -66,10 +78,12 @@ test('AWS readers can follow the host and guest benchmark without changing cloud
   await expect(article).toContainText('bench_disk "$HOME"')
   await expect(article).toContainText('Restore the original throughput')
   await expect(article.locator('pre').filter({ hasText: 'aws ec2' })).toHaveCount(1)
-  await expect(article.locator('pre').filter({ hasText: 'aws ec2' })).toContainText('describe-volumes')
+  await expect(article.locator('pre').filter({ hasText: 'aws ec2' })).toContainText(
+    'describe-volumes',
+  )
 })
 
-test('search goes directly to a command and loads no DocC runtime', async ({ page }) => {
+test('search goes directly to a command without loading page data', async ({ page }) => {
   const requests: string[] = []
   page.on('request', (r) => requests.push(r.url()))
   await page.route(api + '**', (r) => r.abort())
@@ -84,44 +98,87 @@ test('search goes directly to a command and loads no DocC runtime', async ({ pag
   expect(requests.filter((s) => /\/docs\/(data|js|css)\//.test(s))).toEqual([])
 })
 
-test('static articles preserve DocC prose, declarations and runnable examples', async ({ page }) => {
-  const source = '../build/WebsiteDocumentation/site/data/'
-  const files = globSync('**/*.json', { cwd: source })
-  expect(files.length).toBeGreaterThan(700)
-  const errors: string[] = []
-  for (const file of files) {
-    const node = JSON.parse(readFileSync(source + file, 'utf8'))
-    const path = 'build/docs/' + file.slice(0, -5) + '/index.html'
-    const prose = await page.evaluate((html) => {
-      const doc = new DOMParser().parseFromString(html, 'text/html')
-      return doc.querySelector('main article')?.textContent ?? ''
-    }, readFileSync(path, 'utf8'))
-    if (!prose) throw Error('Missing article in ' + path)
-    function check(value: string) {
-      if (!prose.includes(value)) errors.push(file + ' missing ' + value.slice(0, 100))
-    }
-    // Walk only authored content. The references dictionary also includes other pages.
-    function visit(value: unknown) {
-      if (Array.isArray(value)) return value.forEach(visit)
-      if (!value || typeof value !== 'object') return
-      const item = value as Record<string, unknown>
-      if (item.type === 'text') check(String(item.text))
-      if (item.type === 'codeVoice') check(String(item.code))
-      if (item.type === 'heading' && item.text !== 'Overview') check(String(item.text))
-      if (item.type === 'step' && typeof item.code === 'string')
-        check(node.references[item.code].content.join('\n'))
-      if (item.type === 'codeListing' && Array.isArray(item.code)) check(item.code.join('\n'))
-      if (Array.isArray(item.tokens)) check(item.tokens.map((t) => t.text).join(''))
-      if (Array.isArray(item.parameters)) for (const p of item.parameters) check(p.name)
-      Object.values(item).forEach(visit)
-    }
-    visit([node.abstract, node.primaryContentSections, node.sections])
-    if (file === 'documentation/spooktacular/commands.json') {
-      const reference = readFileSync('../docs/commands.md', 'utf8')
-      for (const [, help] of reference.matchAll(/^```text\n([\s\S]*?)\n```/gm)) check(help)
-    }
+test('every Markdown chapter and CLI help example reaches the static handbook', async ({
+  page,
+}) => {
+  const articles = new Map<string, string>()
+  for (const file of globSync('build/docs/**/index.html')) {
+    const html = readFileSync(file, 'utf8')
+    const source = html.match(/class="source"\s+href="[^"]+\/blob\/main\/([^"]+)"/)?.[1]
+    if (source) articles.set(source, html)
   }
-  expect(errors).toEqual([])
+  const guides = globSync('Documentation/*.md', { cwd: '..' }).filter(
+    (s) => !s.endsWith('/README.md'),
+  )
+  expect([...articles.keys()].sort()).toEqual(
+    [
+      ...guides,
+      'docs/migration.md',
+      'docs/ec2-retest.md',
+      'docs/ec2-storage.md',
+      'docs/swift-concurrency.md',
+    ].sort(),
+  )
+  for (const [source, html] of articles) {
+    const rendered = await page.evaluate((html) => {
+      const article = new DOMParser()
+        .parseFromString(html, 'text/html')
+        .querySelector('main article')!
+      return {
+        title: article.querySelector('h1')?.textContent,
+        headings: Array.from(article.querySelectorAll('.prose-doc h2'), (h) => h.textContent),
+        examples: Array.from(article.querySelectorAll('pre code'), (code) => code.textContent),
+      }
+    }, html)
+    let markdown = readFileSync('../' + source, 'utf8')
+    expect(rendered.title).toBe(
+      markdown
+        .split('\n')[0]
+        .slice(2)
+        .replace(/^\p{Extended_Pictographic}\uFE0F? /u, ''),
+    )
+    if (source === 'Documentation/Commands.md')
+      markdown += readFileSync('../docs/commands.md', 'utf8')
+    expect(rendered.headings, source).toEqual(
+      Array.from(markdown.matchAll(/^## (.+)$/gm), (match) => match[1].replaceAll('`', '')),
+    )
+    for (const [, content] of markdown.matchAll(/^```\w*\n([\s\S]*?)\n```/gm))
+      expect(rendered.examples, source).toContain(content)
+  }
+})
+
+test('first boot and disk diagrams replay and remain readable without motion', async ({ page }) => {
+  await page.route(api + '**', (route) => route.abort())
+  for (const [chapter, name, selector] of [
+    ['aws', 'Job', '.step-name'],
+    ['storage', 'Layers', '.layer-write'],
+  ]) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto('docs/documentation/spooktacular/' + chapter + '/')
+    const scene = page.locator('[data-scene="' + name + '"]')
+    await scene.scrollIntoViewIfNeeded()
+    await expect(scene).toHaveAccessibleName(/.+/)
+    await scene.locator('..').getByRole('button').click()
+    await expect(scene.locator(selector).first()).not.toHaveCSS('animation-name', 'none')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(scene.locator(selector).first()).toHaveCSS('animation-name', 'none')
+    await expect(scene.locator(selector).first()).toHaveCSS('opacity', '1')
+  }
+})
+
+test('old symbol bookmarks lead to a maintained guide without JavaScript', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  for (const [bookmark, heading] of [
+    ['spook/cp', 'Move guest access into your own tools'],
+    ['hardware', 'Virtualization on Apple Silicon'],
+  ]) {
+    await page.goto('docs/documentation/spookcore/' + bookmark + '/')
+    await expect(page.locator('h1')).toHaveText(heading)
+  }
+  await page.close()
 })
 
 test('static handbook pages have working internal links and section targets', () => {
@@ -145,7 +202,12 @@ test('static handbook pages have working internal links and section targets', ()
         errors.add(href + ' in ' + target)
     }
   }
-  expect(pages.size).toBeGreaterThan(700)
+  const index = JSON.parse(readFileSync('build/docs/search.json', 'utf8'))
+  for (const [, url] of index) {
+    const [path, anchor] = url.split('#')
+    const page = pages.get('build' + path.slice(prefix.length) + 'index.html')
+    if (!page || (anchor && !page.includes('id="' + anchor + '"'))) errors.add(url)
+  }
   expect([...errors]).toEqual([])
 })
 
@@ -222,7 +284,7 @@ test('each architecture sequence uses the same M4 enclosure as the interactive h
   const hero = await geometry()
   expect(hero).toHaveLength(4)
   for (const [guide, name, action] of [
-    ['guestaccess', 'Access', 'SSH greeting'],
+    ['guestaccess', 'Access', 'Your SSH client'],
     ['lifecycle', 'Shutdown', 'guestDidStop'],
   ]) {
     await page.goto('docs/documentation/spooktacular/' + guide + '/')

@@ -4,7 +4,7 @@ import { api, repository } from '../src/lib/release.mjs'
 
 const license = readFileSync('../LICENSE', 'utf8').replace(/\s+/g, ' ').trim()
 
-test('footer credits and license work across the site and DocC', async ({ page }) => {
+test('footer credits and license work across the site and handbook', async ({ page }) => {
   await page.route(api + '**', (route) => route.abort())
   for (const route of [
     './',
@@ -73,9 +73,15 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
   const urls = new Set<string>()
   const guides = [
     ...readdirSync('..').filter((name) => name.endsWith('.md')),
-    'docs/openssf.md',
-    'docs/silver.md',
-    'docs/swift-concurrency.md',
+    ...readdirSync('../docs')
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => 'docs/' + name),
+    ...readdirSync('../Documentation')
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => 'Documentation/' + name),
+    'fastlane/notes.md',
+    'Environments/README.md',
+    'website/README.md',
   ]
   for (const file of guides) {
     const text = readFileSync('../' + file, 'utf8')
@@ -84,7 +90,15 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
     }
   }
   await page.route('https://api.github.com/**', (route) => route.abort())
-  for (const path of ['./', 'downloads/', 'license/', 'features/', 'roadmap/', 'changelog/', 'press/']) {
+  for (const path of [
+    './',
+    'downloads/',
+    'license/',
+    'features/',
+    'roadmap/',
+    'changelog/',
+    'press/',
+  ]) {
     await page.goto(path)
     const links = await page
       .locator('a[href], img[src], script[src], link[href]')

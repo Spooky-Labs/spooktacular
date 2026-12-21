@@ -70,11 +70,10 @@ JSON, reserved addresses from
 .Cm ip ,
 version strings, image filenames and template and snapshot listings
 stay plain in every mode.
-Guest programs control their own output.
 .It Fl -json
 Write machine-readable data without styling or prompts.
 Each live refresh and each event is one JSON line.
-Progress, diagnostics and setup script output go to standard error.
+Progress and diagnostics go to standard error.
 .It Fl q , Fl -quiet
 Suppress progress and success messages.
 Use explicit confirmation flags for destructive commands.
@@ -86,7 +85,7 @@ Disable interactive prompts.
 Provide first-boot credentials through
 .Fl -password-stdin .
 .It Fl -dry-run
-Preview changes for create, restart, stop, rm, cp, image, template,
+Preview changes for create, restart, stop, rm, image, template,
 snapshot, system, config, environment, volume and storage operations.
 A preview can check files or query the service.
 It does not guarantee a successful install or reserve resources.
@@ -108,9 +107,9 @@ Print the CLI version.
 Show host resources, virtualization support and service diagnostics.
 This command reports a service connection error in its output
 and still exits successfully.
-.It Cm doctor Oo Fl -storage Ar mount Oc Op Fl -guest Ar name
+.It Cm doctor Op Fl -storage Ar mount
 Check host architecture, virtualization, signed service access, entitlements,
-library write access, free space and the SSH client.
+library write access and free space.
 Report the primary IPv4 interface and its MTU in bytes.
 An unavailable MTU adds a nonfatal advisory.
 A measured MTU is informational, including when jumbo frames are enabled.
@@ -123,16 +122,6 @@ ask the daemon to open and list an existing private Spooktacular directory on a 
 This read-only check may trigger a macOS privacy prompt on the host.
 A missing or inaccessible directory fails the check.
 A successful check does not establish write access or bootability.
-With
-.Fl -guest ,
-ask spookd to check the running guest's SSH greeting and separately run
-.Cm true
-through batch SSH with strict host key checking.
-If macOS explicitly denies spookd Local Network access, spook checks the greeting
-from the operator's session and reports a successful retry as an advisory.
-For the same running guest, the login check can succeed even if the greeting check fails.
-Use the same operator and launch context as the workload.
-No password prompt is available.
 A failed check exits 3.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
@@ -202,28 +191,28 @@ Array indices start at zero, so
 .Li install[1]
 means the second installation command.
 Keep editor schema settings outside the recipe.
-.It Cm environment apply Ar name Ar file
-Install a trusted recipe over SSH on a running guest.
-Each step runs in its own guest shell with error checking.
-Parent steps run first, followed by child steps and all checks.
-A failure leaves the guest available for diagnosis.
 .It Cm environment run Ar environment Fl -name Ar name Op Ar options
-Create a new VM, boot it and apply a local recipe or signed oci:// reference.
-For macOS supply
-.Fl -ssh-key Ar public-key
-and optionally
-.Fl -ipsw Ar image
-and
-.Fl -password-stdin .
-Linux requires an installed ARM64 EFI disk with public key login via
-.Fl -image Ar file
-and a verified SSH host public key via
-.Fl -host-key Ar file .
+Create and boot a fresh macOS guest with a local recipe or a verified oci:// reference.
+With
+.Fl -dry-run ,
+the CLI checks local creation options and reads local recipes.
+For OCI references it checks the reference and publisher settings without downloading or verifying the remote recipe.
+The signed disk writer requires host sudo.
+The guest runs installation steps followed by checks as the initial user.
+The command returns on VM startup, before the recipe result is available.
+Check the guest exit-code file documented under
+.Fl -user-data .
 Use
-.Fl -user Ar login
-to select the guest account.
-Use creation flags for CPU, memory, macOS disk size and ephemeral cleanup.
-The volume and share options work as for run.
+.Fl -password-stdin
+for unattended first boot.
+Use
+.Fl -no-remote-login
+to disable Remote Login or
+.Fl -offline-keys
+with
+.Fl -ssh-key
+to stage public keys.
+Use your own deployment tools for Linux and existing guests.
 .It Cm environment pull Ar reference Fl -output Ar destination Op Fl -identity Ar workflow
 Verify a signed OCI recipe with Cosign and fetch its JSON layer with ORAS.
 Use a tag or SHA-256 manifest digest.
@@ -256,7 +245,7 @@ The service waits for the installer to finish before removing staged files.
 Wait for the original create operation to finish before retrying.
 This command cannot remove a completed VM or cancel a template clone, storage move or standalone image pull.
 .It Cm create Ar name Fl -os Cm linux Fl -image Ar file
-Import an installed ARM64 EFI raw disk with SSH configured.
+Import an installed ARM64 EFI raw disk.
 The guest keeps its users and disk size.
 Select an existing login with
 .Fl -user .
@@ -302,7 +291,7 @@ Set the new macOS disk capacity in whole positive GiB.
 The default is
 .Cm 64G .
 .It Fl -user Ar user
-Set the first macOS account or select the Linux SSH user.
+Set the first macOS account or record the Linux username.
 The default for new installations and imports is
 .Cm developer .
 .It Fl -full-name Ar text
@@ -316,10 +305,8 @@ Verify the console user before running work that requires a desktop session.
 .It Fl -no-remote-login
 Disable macOS Remote Login.
 By default SSH access is enabled.
-Disabling it prevents key provisioning, waiting for SSH and running setup
-scripts with
-.Fl -setup .
-Arrange another way to access the guest first.
+Disable it for a script-only guest.
+Offline public keys require Remote Login.
 .It Fl -user-data Ar file
 Stage one trusted Bash script on the guest disk before first boot.
 Use a fresh macOS restore or a template captured before its first boot.
@@ -342,9 +329,7 @@ The job does not retry after a claim.
 Copies or restores of a disk taken before that claim can run the script again.
 Avoid embedding secrets in the image.
 .It Fl -ssh-key Ar file
-Authorize one OpenSSH public key from a local file on first macOS boot.
-Repeat for additional keys.
-Requires Remote Login and waits for SSH on first boot unless combined with
+Supply one public key file per occurrence to use with
 .Fl -offline-keys .
 See
 .Sx FIRST BOOT AND SSH .
@@ -366,7 +351,7 @@ An abnormal exit may require manual cleanup.
 .El
 .Ss Starting and stopping
 .Bl -tag -width Ds
-.It Cm run Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Oo Fl -wait | Fl -wait-authenticated Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm run Ar name Oo Fl -password-stdin Oc Oo Fl -volume Ar name Oc Op Fl -share Ar directory
 Start a stopped VM.
 Repeat
 .Fl -volume Ar name
@@ -382,75 +367,27 @@ For a signed recipe, run with an oci:// reference as the first argument
 and the same options as environment run.
 By default the command returns after startup, before SSH may be ready.
 A new macOS guest prompts for a password and confirmation.
-Supply
-.Fl -ssh-key Ar file
-at creation or on first run to authorize an SSH public key on a trusted network.
-Run-time keys are installed in the guest only.
 Use
 .Fl -password-stdin
 only for the first macOS boot to read the password once from standard input.
-.It Cm wait Ar name Oo Fl -timeout Ar seconds Oc Op Fl -authenticated | Fl -https Ar host
-By default, spookd waits for the SSH server to send its identification line on port 22.
-Only an explicit Local Network denial to spookd triggers a retry from the
-operator's session, within the original timeout and for the same boot.
-This also applies to run, restart and provision when they wait for SSH.
-If both checks are denied, a plain greeting wait fails.
-For macOS key installation or clone key rotation only, the CLI can still
-check the same boot with
-.Pa /usr/bin/ssh-keyscan
-within the remaining timeout.
-It requests an Ed25519 response from the reserved guest address and discards it.
-This check uses no password and adds no trust record.
-The subsequent SSH session retains the usual host key checks.
-Check the VM's state before retrying a start.
-An open TCP port alone is insufficient during boot.
-By default a successful probe does not verify authentication.
-With
-.Fl -authenticated ,
-run true over a fresh batch SSH connection to the same VM boot.
-Use a provisioned guest, a trusted host key and credentials available to this job.
-This mode skips the greeting probe and requires no HTTPS endpoint.
-Retry transient connection errors within the timeout.
-Host key and authentication failures end the wait immediately.
-With
-.Fl -https ,
-supply a DNS hostname without a scheme, path, port or credentials.
-The operator's OpenSSH client runs an HTTPS HEAD request inside the guest for the root path.
-This requires a trusted host key and batch login and skips the separate greeting probe.
-HTTP 2xx and 3xx pass without following redirects.
-Retry transient failures with backoff within the wait budget.
-Check the full download URL separately.
 .It Cm pause Ar name
 Suspend execution while retaining memory and the active guest slot.
 .It Cm resume Ar name
 Continue a paused guest.
-.It Cm stop Ar name Oo Fl -ssh | Fl -force Oc Op Fl -password-stdin
+.It Cm stop Ar name Op Fl -force
 Request shutdown using Apple's Virtualization framework.
 Resume a paused VM first.
 The guest may ignore the request or ask for confirmation.
 On macOS, a confirmation dialog can remain open indefinitely, even at the login window.
 The service records the request as submitted and reports the VM as stopped
 when the guest confirms shutdown.
-With
-.Fl -ssh ,
-ask a running macOS guest to execute
-.Cm sudo /sbin/shutdown -h now
-over SSH.
-This can prompt for the guest administrator password.
-For unattended stop or restart, combine
-.Fl -ssh
-with
-.Fl -password-stdin
-and pipe one guest administrator password from a secret provider.
-Requires a verified guest host key and working key-based login.
-The CLI sends the password to guest sudo over SSH and waits for the service to confirm shutdown.
-Both graceful paths wait up to 120 seconds for the service to confirm shutdown.
-A timeout returns an error without escalating to SSH or cutting power.
+The CLI waits up to 120 seconds for confirmation.
+A timeout returns an error without cutting power.
 The guest can still finish shutting down later.
 .Pp
 .Fl -force
 cuts power immediately and can cause data loss.
-.It Cm restart Ar name Oo Fl -ssh | Fl -force Oc Oo Fl -password-stdin Oc Oo Fl -wait | Fl -wait-authenticated Oc Oo Fl -timeout Ar seconds Oc Op Fl -setup Ar file
+.It Cm restart Ar name Op Fl -force
 Stop an active VM, then boot it again.
 A stopped VM starts directly.
 An active ephemeral VM cannot be restarted because stopping it deletes it.
@@ -459,44 +396,6 @@ Permanently delete a stopped VM, its disk and its snapshots.
 Type the machine name at the prompt or pass
 .Fl -yes
 to skip confirmation.
-.El
-.Pp
-The following options control startup and readiness.
-.Bl -tag -width Ds
-.It Fl -wait
-Wait for the guest SSH greeting after starting or restarting.
-This check alone neither verifies the host key nor authenticates the user.
-.It Fl -wait-authenticated
-After starting or restarting a provisioned guest, verify batch SSH login to the new boot
-before any setup script runs.
-Use this instead of
-.Fl -wait .
-Complete first boot and key provisioning separately.
-If readiness fails the VM may be running.
-Check
-.Cm spook ps -a
-before retrying.
-.It Fl -timeout Ar seconds
-Set the SSH readiness timeout to an integer from 1 to 86400 seconds
-(default 600).
-This applies to
-.Cm wait ,
-.Cm provision
-and the readiness phase of
-.Cm run
-and
-.Cm restart .
-It does not limit shutdown or script execution.
-.It Fl -setup Ar file
-Wait for SSH and stream a local script to
-.Pa /bin/sh
-with
-.Fl se
-as the configured guest user.
-Requires a trusted host key and noninteractive SSH login.
-For first boot, specify a public key at creation.
-The script runs only when requested.
-A failed setup leaves the VM running.
 .El
 .Ss Inventory and networking
 .Bl -tag -width Ds
@@ -513,23 +412,14 @@ Use
 .Fl -watch
 to refresh until interrupted.
 For ps, top and stats the interval defaults to 2 seconds and accepts 0.25 to 3600.
-.It Cm top Oo Fl -guest Oc Op Fl -interval Ar seconds
+.It Cm top Op Fl -interval Ar seconds
 Display a live dashboard.
-Use the arrow keys to select a VM, Return to open SSH, P to pause or resume,
+Use the arrow keys to select a VM, Return to show its address, P to pause or resume,
 S then Y to request shutdown and Q to exit.
-The optional guest probe reads counters for the selected running guest.
 Without an interactive terminal, print one inventory including stopped VMs.
-.It Cm stats Oo Fl -guest Oc Oo Fl -watch Oc Op Fl -interval Ar seconds
+.It Cm stats Oo Fl -watch Oc Op Fl -interval Ar seconds
 Show host load, assigned resources and available uptime.
-Use
-.Fl -guest
-to sample CPU, estimated memory use, root filesystem usage and cumulative
-network bytes over SSH for each running VM.
-Probe up to two running guests at a time with a 15-second timeout per guest.
-Results stay in inventory order.
-Each refresh waits for the previous sample to finish.
-Sampling requires trusted keys and guest tools.
-Missing measurements appear as dashes with a diagnostic for the affected VM.
+Each refresh uses the VM inventory from the service.
 .It Cm logs Ar name Oo Fl -since Ar duration Oc Op Fl -follow
 Read the VM's lifecycle records and optionally follow new entries.
 These are service events, not guest console logs.
@@ -550,9 +440,7 @@ The JSON form returns the same status records as
 .Cm ps Fl a Fl -json .
 .It Cm ip Ar name
 Print the reserved IPv4 address, even for a stopped machine.
-Use
-.Cm wait
-to check SSH readiness.
+An address does not guarantee the guest is reachable.
 .El
 .Pp
 Each guest has a separate private /24 subnet with shared networking
@@ -562,68 +450,6 @@ Separate reservations alone do not enforce a firewall policy.
 To work remotely, connect to the host Mac first and run
 .Nm
 there.
-.Ss Guest access
-.Bl -tag -width Ds
-.It Cm ssh Ar name
-Open an interactive OpenSSH session as the configured guest user.
-.It Cm cp Ar source Ar destination Op Fl -timeout Ar seconds
-Copy a file or directory recursively over SCP.
-Use one local path and one path of the form
-.Ar name:path .
-Existing files can be overwritten.
-.It Cm exec Ar name | Fl -all Oo Fl -timeout Ar seconds Oc Fl - Ar command Op Ar argument ...
-Run a command over SSH.
-Use the separator for literal arguments.
-Arguments after it are passed to the guest command, including
-.Fl -color .
-For shell expansion use
-.Cm spook exec dev Fl -shell Qq sw_vers && id
-instead of the separator and literal arguments.
-Only pass trusted scripts to the shell.
-Use
-.Fl -all
-to run sequentially on every running VM.
-Batch operations, timed commands, file transfers and commands using
-.Fl -no-input
-or
-.Fl -json
-require a trusted host key and noninteractive SSH authentication.
-The timeout applies per guest and cannot guarantee remote termination.
-JSON captures up to 4 MiB of standard output per VM.
-.It Cm provision Ar name Oo Fl -ssh-key Ar file Oc Oo Fl -password-stdin Oc Op Fl -timeout Ar seconds
-Wait for SSH on a running macOS VM and install public keys for its configured user.
-For a new clone of a previously booted Mac use
-.Cm spook provision Ar name Fl -rotate-host-keys Op Fl -password-stdin
-before connecting under its new alias.
-This separate operation requires trusted siblings, the source host key in known_hosts,
-an inherited SSH login key and the guest administrator password.
-It replaces stock server keys in the clone and pins its new Ed25519 key.
-Prefer a template captured before first boot for independent accounts and keys.
-Repeat
-.Fl -ssh-key
-to install multiple keys.
-With no files, retry the keys saved at creation.
-Offline keys are already on disk and are excluded from this list.
-Supplying files adds only those keys to the guest and leaves the saved list unchanged.
-Use a trusted network because provisioning accepts a new host key on first contact.
-Supply the existing guest password interactively or on one line
-with
-.Fl -password-stdin .
-.It Cm account add Ar name Fl -user Ar user Fl -password-stdin
-Create a standard account in a running macOS guest.
-The guest's Remote Login policy controls whether this user can sign in over SSH.
-This command leaves that policy unchanged.
-Supply the guest administrator password on the first input line and the
-new user's password on the second.
-Requires a trusted guest host key and working public-key login.
-The guest must support sudo validation over standard input and cache
-authorization for the duration of the command.
-Spook invalidates the session's sudo credentials on exit.
-Choose an unused username of up to 31 characters using the naming rules above.
-The name
-.Cm root
-is reserved.
-.El
 .Ss Templates and snapshots
 Templates create new VMs.
 Snapshots roll back the original VM.
@@ -652,42 +478,21 @@ Changes since capture are lost.
 Permanently delete a snapshot.
 .El
 .Sh FIRST BOOT AND SSH
-For unattended macOS setup, pipe a password from a secret store to
-.Cm run Fl -password-stdin .
-Each password supplied on standard input must be a nonempty line of up to
-1023 bytes.
-Use printable characters for SSH provisioning.
-Keep secrets out of command arguments and shell history.
-.Pp
-With
-.Fl -ssh-key ,
-the CLI waits for SSH and uses the first password to install the public keys.
-It accepts the first host key for the VM's unique alias and rejects
-changed keys.
-Use this feature on a trusted network.
-Keep the corresponding private key available to OpenSSH or an SSH agent.
-OpenSSH invokes
-.Nm
-through
-.Ev SSH_ASKPASS
-for the first login.
-A private pipe supplies the password.
-The remote key installation command receives no password on standard input.
-.Pp
-Spook uses the OpenSSH
-.Cm HostKeyAlias
-option to identify a VM independently of its IP address.
-Trusting the IP address alone does not establish trust for the VM alias.
-If a VM was created without a key, use
-.Cm spook provision Ar name Fl -ssh-key Ar file
-with the current guest password.
-If a known key changes, verify the guest identity before proceeding.
+The initial guest password goes to macOS setup through the local service.
+The operator manages all SSH sessions, host trust and private keys separately.
+Use
+.Cm spook ip Ar name
+to find the reserved address and verify the guest fingerprint independently.
+A running VM may still be setting up its account, network and services.
+Use a workload-specific signal to determine readiness.
+Clones of booted guests can inherit credentials and server keys.
+Prefer a template captured before first boot.
 .Sh CONFIGURATION
 .Bl -tag -width Ds
 .It Cm config list
 Print saved settings, effective defaults and the service storage path if available.
 .It Cm config set Ar key Ar value
-Use defaults.cpus, defaults.memory, defaults.disk, defaults.user or defaults.timeout.
+Use defaults.cpus, defaults.memory, defaults.disk or defaults.user.
 For a profile, use profiles.NAME.KEY with cpus, memory, disk or user.
 Command flags override environment variables, then profile values,
 saved defaults and built-in defaults in that order.
@@ -703,9 +508,8 @@ It never moves existing data.
 Remount the registered volume before using the service if it becomes unavailable.
 .Sh ENVIRONMENT
 .Bl -tag -width COLORTERM
-.It Ev SPOOK_CPUS , Ev SPOOK_MEMORY , Ev SPOOK_DISK , Ev SPOOK_USER , Ev SPOOK_TIMEOUT
+.It Ev SPOOK_CPUS , Ev SPOOK_MEMORY , Ev SPOOK_DISK , Ev SPOOK_USER
 Override the corresponding saved defaults.
-Timeouts are whole seconds from 1 to 86400.
 .It Ev SPOOK_REDUCE_MOTION
 Set to 1 to suppress the animated download and installation display.
 .It Ev CI
@@ -739,71 +543,36 @@ System launchd job for the unprivileged service account.
 Service storage for machines, images, templates, volumes and snapshots.
 .It Pa ~/.config/spook/config.json
 Per-user defaults and named profiles.
-.It Pa ~/.ssh/known_hosts
-Default OpenSSH host key database.
 .El
 .Sh EXIT STATUS
 .Nm
 exits 0 on success, 1 on general failures, 2 on command syntax errors,
-3 on failed doctor checks, 124 on remote command timeouts and 130 on
+3 on failed doctor checks and 130 on
 interrupted live operations.
 See
 .Cm info
 for its handling of unavailable services.
-Once OpenSSH takes over,
-.Cm ssh
-and
-.Cm exec
-return its exit status, normally the remote command's exit status
-or 255 on an SSH error.
 .Sh EXAMPLES
 .Bd -literal -offset indent
-spook config set profiles.ci.memory 8G
-spook create builder --profile ci --dry-run
-spook ps -a --watch --interval 1
-spook events --since 1h --json
-spook exec --all --timeout 30 -- uname -s
-spook cp ./build.sh builder:/tmp/build.sh
-.Ed
-.Pp
-Create a Mac on a trusted network with an existing SSH key pair.
-Enter the new guest password on first boot, check the guest OS and request a native shutdown.
-.Bd -literal -offset indent
-spook create dev --ssh-key ~/.ssh/id_ed25519.pub
-spook run dev --wait
-spook ps
-spook exec dev --no-input -- sw_vers
+spook doctor
+spook create dev
+spook run dev
+spook ip dev
 spook stop dev
+spook ps -a
 .Ed
 .Pp
-Start an unattended build guest with a public key and a local setup script.
-This example reads an existing password from the login Keychain.
+Run a trusted script once inside a fresh macOS guest without Remote Login.
 .Bd -literal -offset indent
-spook create build --user ci --ssh-key ~/.ssh/id_ed25519.pub
-security find-generic-password -s spook-build -w |
-    spook run build --password-stdin --setup bootstrap.sh
+spook create job --user-data ./setup.sh --no-remote-login
+spook run job
 .Ed
 .Pp
-Capture a new Mac before its first boot so each disposable child can establish its own SSH host keys.
+Stage a public key for an operator-managed connection.
 .Bd -literal -offset indent
-spook create seed
-spook template create base --from seed
-spook create job --from base --ephemeral
-spook run job --wait
-spook ps -a --json
-.Ed
-.Pp
-Save a rollback point before making changes to a stopped guest.
-.Bd -literal -offset indent
-spook snapshot create dev clean
-spook snapshot list dev
-.Ed
-.Pp
-Import an installed Linux disk and connect to its existing user.
-.Bd -literal -offset indent
-spook create linux --os linux --image arm64.raw --user ci
-spook run linux --wait
-spook ssh linux
+spook create build --offline-keys --ssh-key ~/.ssh/id_ed25519.pub
+spook run build
+spook ip build
 .Ed
 .Sh DIAGNOSTICS
 If the daemon is unavailable, run
@@ -811,16 +580,9 @@ If the daemon is unavailable, run
 and
 .Cm spook service status
 as the installation's operator.
-If SSH times out, check
-.Cm spook ps Fl a
-and retry
-.Cm spook wait Ar name Fl -timeout Cm 1800 .
-After a first-boot key setup failure, retry
-.Cm spook provision Ar name
-with the existing password.
-If the public key was supplied only at first boot, include
-.Fl -ssh-key Ar file
-again.
+Check VM state with
+.Cm spook ps Fl a .
+For remote access, configure your own client and verify the guest identity.
 Investigate a changed host key before trusting a replacement.
 .Sh SEE ALSO
 .Xr launchctl 1 ,

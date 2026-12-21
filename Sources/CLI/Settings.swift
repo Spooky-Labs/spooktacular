@@ -26,9 +26,7 @@ struct Settings {
         case "memory", "disk": _ = try Self.size(value)
         case "cpus": guard let n = Int(value), n > 0 else { throw Failure("CPU count must be positive.", code: 2) }
         case "user": guard validIdentifier(value) else { throw Failure("Invalid guest username.", code: 2) }
-        case "timeout" where path.count == 2:
-            guard let n = Int(value), (1...86400).contains(n) else { throw Failure("Use 1–86400 seconds.", code: 2) }
-        default: throw Failure("Supported keys are cpus, memory, disk, user and defaults.timeout.", code: 2)
+        default: throw Failure("Supported keys are cpus, memory, disk and user.", code: 2)
         }
     }
 
@@ -36,7 +34,8 @@ struct Settings {
     func saved() throws -> [String: String] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
         let data = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
-        for (k,v) in data { try validate(k,v) }
+        // Allow a saved pre-migration timeout to be listed and unset without blocking other settings.
+        for (k,v) in data where k != "defaults.timeout" { try validate(k,v) }
         return data
     }
 
@@ -59,8 +58,7 @@ struct Settings {
         let overrides = ["cpus": config.string(forKey: "spook.cpus"),
                          "memory": config.string(forKey: "spook.memory"),
                          "disk": config.string(forKey: "spook.disk"),
-                         "user": config.string(forKey: "spook.user"),
-                         "timeout": config.string(forKey: "spook.timeout")]
+                         "user": config.string(forKey: "spook.user")]
         var values = [String:String]()
         for (key,override) in overrides {
             let fromProfile = profile.flatMap { data["profiles.\($0).\(key)"] }
@@ -70,13 +68,6 @@ struct Settings {
             }
         }
         return values
-    }
-
-    /// Resolves an SSH timeout between 1 and 86,400 seconds, defaulting to 600 seconds.
-    func timeout(_ explicit: Int?) throws -> TimeInterval {
-        let seconds = try explicit ?? defaults()["timeout"].flatMap(Int.init) ?? 600
-        guard (1...86400).contains(seconds) else { throw Failure("Use a timeout of 1 to 86400 seconds.", code: 2) }
-        return Double(seconds)
     }
 
     /// Validates a change or removal and saves it unless preview mode is enabled.
@@ -109,7 +100,7 @@ extension CLI {
     func configList() throws {
         var values = try settings.saved()
         for (k,v) in try settings.defaults() { values["effective." + k] = v }
-        for (k,v) in ["cpus":"4","memory":"\(Machine.defaultMemoryGiB)G","disk":"64G","user":"developer","timeout":"600"]
+        for (k,v) in ["cpus":"4","memory":"\(Machine.defaultMemoryGiB)G","disk":"64G","user":"developer"]
             where values["effective." + k] == nil { values["effective." + k] = v }
         if let storage = try? send(Request(command: .info)).storagePath { values["storage.path"] = storage }
         if asJSON { try json(values) }
