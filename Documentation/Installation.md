@@ -1,12 +1,12 @@
 # Installation
 
-Install Spooktacular with Homebrew or the signed macOS package, then verify the host before creating your first VM.
+Homebrew and direct downloads use the same signed and notarized macOS package. Choose one installation method, then verify the host before creating your first VM.
 
 Use an Apple Silicon Mac running macOS 27 or later. You need administrator access and disk space for Apple’s restore image, the installed guest and future writes. For an SSH-only install on EC2 Mac, see [Deploy on AWS EC2 Mac](AWS.md).
 
 Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign up or create a new user. Homebrew sets up the local service automatically. If you download the package yourself, verify it first and run the one-time setup command after installation.
 
-The package installer can’t migrate a standalone ZIP installation. Leave it in place and back up stopped VMs before changing installation methods.
+If you installed from a standalone ZIP, leave it in place and back up stopped VMs. Review the [migration guide](../docs/migration.md#switch-to-the-package-installer) before changing installation methods.
 
 ## Homebrew
 

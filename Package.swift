@@ -22,7 +22,7 @@ let package = Package(
                 .product(name: "Logging", package: "swift-log"),
             ],
             path: "Sources",
-            exclude: ["CLI/main.swift", "Daemon/main.swift", "Daemon/Spooktacular.icon"],
+            exclude: ["CLI/main.swift", "Daemon/main.swift", "Daemon/Spooktacular.icon", "Daemon/Spook.entitlements"],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
         .testTarget(name: "SpookTests", dependencies: ["SpookCore"], path: "Tests",

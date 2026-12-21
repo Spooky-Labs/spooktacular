@@ -6,26 +6,12 @@ tag=${1:-$(gh release view --repo "$repo" --json tagName --jq .tagName)}
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 commit=${2:-$(gh api "repos/$repo/commits/$tag" --jq .sha)}
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || exit 1
-base="Spooktacular-${tag#v}-macos-arm64"
+package="Spooktacular-${tag#v}-macos-arm64.pkg"
 proof="Spooktacular-${tag#v}.sigstore.json"
-artifacts=("$base.zip")
-checksums=("$base.zip.sha256")
-names=$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')
-if [[ ${SPOOK_PACKAGE:-0} == 1 ]] || grep -Fxq "$base.pkg" <<<"$names"; then
-  artifacts+=("$base.pkg")
-  checksums+=("$base.pkg.sha256")
-fi
-patterns=()
-for file in "${artifacts[@]}" "${checksums[@]}" "$proof"; do
-  patterns+=(--pattern "$file")
-done
-gh release download "$tag" --repo "$repo" "${patterns[@]}"
-for file in "${artifacts[@]}"; do
-  gh attestation verify "$file" --repo "$repo" --bundle "$proof" \
-    --signer-workflow "$repo/.github/workflows/release.yml" \
-    --source-ref "refs/tags/$tag" --source-digest "$commit"
-done
-# Compare only the expected names. Never let a downloaded manifest select local files.
-for checksum in "${checksums[@]}"; do
-  shasum -a 256 "${checksum%.sha256}" | cmp - "$checksum"
-done
+gh release download "$tag" --repo "$repo" \
+  --pattern "$package" --pattern "$package.sha256" --pattern "$proof"
+gh attestation verify "$package" --repo "$repo" --bundle "$proof" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref "refs/tags/$tag" --source-digest "$commit"
+# Compare the exact filename and digest without using a downloaded path.
+shasum -a 256 "$package" | cmp - "$package.sha256"

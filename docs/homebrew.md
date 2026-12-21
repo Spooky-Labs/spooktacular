@@ -4,7 +4,7 @@
 
 [![Tap checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 
-The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a signed and notarized installer for Apple Silicon Macs running macOS 27 or later. Administrator access is required. Existing ZIP installations, including v0.1.0, cannot migrate automatically.
+The [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap) distributes a signed and notarized installer for Apple Silicon Macs running macOS 27 or later. Homebrew and direct downloads use the same `.pkg`. Both require administrator access. If you previously installed from a ZIP, read the [migration guidance](migration.md#switch-to-the-package-installer) before proceeding.
 
 ## Install with Homebrew
 
@@ -77,22 +77,6 @@ man spook
 
 To run the service under a separate existing local account, append that account name to the first configuration command. The service runs without a graphical login. The CLI and daemon still verify each other's signatures.
 
-## Standalone ZIP
-
-Download the ZIP and its matching `.zip.sha256` file from [Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty directory. In that directory, verify and extract the archive.
-
-```sh
-shasum -a 256 -c Spooktacular-*.zip.sha256 && ditto -x -k Spooktacular-*.zip .
-```
-
-After verification succeeds, run the installer. The ZIP installer supports first installations only.
-
-```sh
-cd Spooktacular
-sudo ./install.sh "$PWD" "$USER"
-spook doctor
-```
-
 ## Upgrades, removal and VM data
 
 - Check `spook ps -a` and shut down running guests. Resume paused VMs before shutting them down. Wait for image downloads, installations and other operations to finish.
@@ -110,10 +94,10 @@ Both signing identities are already provisioned in Match. For routine builds and
 For package builds, Fastlane imports the two Match identities into a fresh, randomly protected build keychain. It selects that keychain explicitly for `productbuild` and removes it when the lane finishes, including on failure. The login keychain stays the default. If a build cannot retrieve an identity, check repository access and the Match passphrase before considering a new certificate.
 
 1. Give the runner read access to Match using `MATCH_GIT_BASIC_AUTHORIZATION` and `MATCH_PASSWORD`. Keep both in the application repository's Actions secrets. Never put Apple credentials or signing assets in the public tap.
-2. Run `SPOOK_PACKAGE=1 bundle exec fastlane mac verify_signing`. Set the repository Actions variable `SPOOK_PACKAGE` to `1` after the installer identity is available in Match. This keeps the existing ZIP-only release path available until then. An enabled package build must pass all checks. It never silently falls back to a ZIP.
-3. Run `bundle exec fastlane mac build` for an unsigned package rehearsal. It tests a temporary service installation with simulated system commands and inspects an expanded package. It never installs a service. For a signed rehearsal set `SPOOK_PACKAGE=1` and run the release and verify lanes with a saved `FL_NOTARIZE_KEYCHAIN_PROFILE` or the `APPLE_API_ISSUER_ID`, `APPLE_API_KEY_ID` and `APPLE_API_KEY_P8` secrets. Use the same setting for the stage lane and the hosted workflow.
+2. Run `bundle exec fastlane mac verify_signing` to sign a temporary installer. A missing Developer ID Application or Installer identity stops the build.
+3. Run `bundle exec fastlane mac build` for an unsigned rehearsal. It exercises service configuration and upgrades in a temporary directory and inspects the package without installing it. To notarize a local build, run `bundle exec fastlane mac release` with a saved `FL_NOTARIZE_KEYCHAIN_PROFILE` or the `APPLE_API_ISSUER_ID`, `APPLE_API_KEY_ID` and `APPLE_API_KEY_P8` secrets. Run `bundle exec fastlane mac verify` to check the resulting installer and embedded app.
 4. On a disposable Apple silicon Mac with macOS 27 or later, verify a signed install, shutdown refusal with an active guest, upgrade, reinstall and removal. Check both local and SSH-only operator selection, the manual, signed XPC access and survival of a stopped guest. Treat this as separate from the unsigned build checks.
-5. Publish a new stable version from reviewed main. The installer and ZIP each have a versioned filename and checksum. CI publishes a provenance bundle for the ZIP and package. Runner scripts live in the tagged source under `examples/`. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
+5. Publish from reviewed main. GitHub Actions attaches the signed `.pkg`, its `.pkg.sha256` checksum and a `.sigstore.json` provenance bundle. A locally staged release pins the package digest in the annotated tag and omits CI provenance. Keep earlier releases immutable.
 
 ## Certificate provisioning
 

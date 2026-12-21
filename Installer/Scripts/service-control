@@ -85,6 +85,7 @@ case "$1" in
     <string>--owner</string><string>$owner</string>
   </array>
   <key>UserName</key><string>$account</string>
+  <key>AssociatedBundleIdentifiers</key><array><string>com.spooktacular.app</string></array>
   <key>MachServices</key><dict><key>$label</key><true/></dict>
   <key>ProcessType</key><string>Standard</string>
 </dict></plist>
@@ -98,6 +99,12 @@ PLIST
         if [[ -e $job ]]; then
             cmp -s "$record" "$job" || fail "Refusing to replace a different launchd job."
         else
+            # A detached pre-0.8 record predates app attribution in System Settings.
+            # Keep the original operator and service user when restoring that job.
+            if ! plutil -type AssociatedBundleIdentifiers "$record" >/dev/null 2>&1; then
+                plutil -insert AssociatedBundleIdentifiers -json '["com.spooktacular.app"]' -o "$record.new" "$record"
+                mv "$record.new" "$record"
+            fi
             install -o root -g wheel -m 644 "$record" "$job"
         fi
         loaded || launchctl bootstrap system "$job"

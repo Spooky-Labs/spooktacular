@@ -1,12 +1,13 @@
 # Exercise the installed control script against a temporary tree. Never invoke
 # sudo, launchctl or change a real user's storage when testing the package.
 require "tmpdir"
+require "json"
 require "fileutils"
 require "open3"
 
 abort "Run service checks as a non-root user" if Process.uid.zero?
 check_service = lambda do |root, account, uid|
-  source = File.read(File.expand_path("../Service/service-control", __dir__))
+  source = File.read(File.expand_path("../Installer/Scripts/service-control", __dir__))
   fixture = source.sub('[[ $EUID == 0 ]]', '[[ $EUID != 0 ]]')
                   .gsub("/Library/", "#{root}/Library/")
                   .sub("/private/var/run/", "#{root}/")
@@ -70,6 +71,12 @@ check_service = lambda do |root, account, uid|
   original = File.read(job)
   raise "Wrong operator" unless original.include?("<string>501</string>")
   raise "Wrong service user" unless original.include?("<key>UserName</key><string>#{account}</string>")
+  association = "AssociatedBundleIdentifiers"
+  check_association = lambda do
+    value, status = Open3.capture2("plutil", "-extract", association, "json", "-o", "-", job)
+    raise "Missing app association" unless status.success? && JSON.parse(value) == ["com.spooktacular.app"]
+  end
+  check_association.call
   File.write("#{storage}/disk", "preserved")
   %w[busy unknown unavailable].each do |report|
     call.call(["detach"], report, false)
@@ -81,6 +88,18 @@ check_service = lambda do |root, account, uid|
   call.call(["configure"])
   raise "Operator changed" unless File.read(job) == original
   raise "Data loss" unless File.read("#{storage}/disk") == "preserved"
+  # Simulate the operator record retained by an earlier package after detach.
+  call.call(["detach"])
+  record = "#{storage} Operator/#{File.basename(job)}"
+  system("plutil", "-remove", association, record, exception: true)
+  call.call(["restore"])
+  check_association.call
+  raise "Changed operator on upgrade" unless File.read(job).include?("<string>501</string>") &&
+                                             File.read(job).include?("<string>#{account}</string>")
+  raise "Record and service diverged" unless FileUtils.compare_file(record, job)
+  call.call(["detach"])
+  call.call(["restore"])
+  check_association.call
   puts "Verified service install, maintenance, restore and disk retention for #{account}"
 end
 { "operator" => "501", "_vmservice" => "502" }.each do |account, uid|
@@ -104,7 +123,7 @@ Dir.mktmpdir("spook-recovery") do |root|
     }
   BASH
   %w[preinstall postinstall].each do |name|
-    source = File.read(File.expand_path("../Service/package/#{name}", __dir__))
+    source = File.read(File.expand_path("../Installer/Scripts/#{name}", __dir__))
     fixture = source.gsub(%r{/(?:Applications|Library|usr/local|private/var/db)/}) { |path| root + path }
     File.write("#{root}/#{name}", fixture.sub("set -euo pipefail") { "set -euo pipefail\n#{stubs}" })
   end

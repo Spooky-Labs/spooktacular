@@ -18,7 +18,7 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, us
 
 ![](.github/art/security.svg)
 
-These boundaries describe v0.7.0. For deployments using v0.6.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.6.0/SECURITY.md) before changing guest access. [Plan the migration](docs/migration.md).
+These boundaries describe v0.8.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](docs/migration.md).
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
@@ -55,9 +55,9 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
   --source-ref "refs/tags/v$version" --source-digest "${commit:?Missing tag commit}"
 ```
 
-For a signed-in automated check, run the [verified download script](.github/scripts/download-verified-release.sh) from an empty directory using its absolute path. It resolves the latest stable tag once or accepts a specific tag and an optional trusted commit SHA. It verifies the artifacts without installing them.
+For a signed-in automated check, run the [verified download script](.github/scripts/download-verified-release.sh) from an empty directory using its absolute path. It resolves the latest stable tag once or accepts a specific tag and an optional trusted commit SHA. It verifies the package provenance and checksum without installing anything.
 
-The same bundle covers the ZIP. Substitute the ZIP filename to verify it separately. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
+If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
 If verification fails, stop and report the discrepancy privately. A locally staged build is labeled in the release notes and has no CI build attestation. Check the [installer signature and checksum](docs/homebrew.md#install-the-package-directly) before installation. GitHub release immutability applies to releases published after v0.4.4.
 
