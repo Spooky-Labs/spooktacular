@@ -6,7 +6,7 @@
 - `Sources/Daemon/` builds `spookd` inside the `Spooktacular` app. `XPCService.swift` handles connections, `Manager.swift` owns VM state and request reservations, the `Manager+*.swift` extensions implement VM operations, and `Virtualization/` contains hardware, disks, restore images, networking and runtime code.
 - `Sources/Shared/` belongs to both targets. `Protocol.swift` defines the XPC contract and release version. `Machine.swift` defines the VM records. Keep both ends compatible.
 - `Tests/CLI/` and `Tests/Daemon/` exercise both sides through SwiftPM. `Tests/Fixtures.swift` holds shared test data.
-- `Service/` holds the installer and entitlements. Preserve the operator UID check, mutual XPC signing checks and per-guest network reservations. Keep passwords out of arguments, logs, fixtures and machine records.
+- `Installer/` holds the macOS package definition, resources and scripts. Signing entitlements live in `Sources/Daemon/Spook.entitlements`. Preserve the operator UID check, mutual XPC signing checks and per-guest network reservations. Keep passwords out of arguments, logs, fixtures and machine records.
 
 ## Xcode
 

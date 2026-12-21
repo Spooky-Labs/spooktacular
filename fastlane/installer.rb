@@ -40,12 +40,12 @@ module SpookInstaller
       FileUtils.mkdir_p(File.dirname("#{payload}/#{dest}"))
       FileUtils.install(src, "#{payload}/#{dest}", mode: dest == MANUAL ? 0o644 : 0o755)
     end
-    FileUtils.cp_r("#{root}/Service/resources", "#{work}/resources")
+    FileUtils.cp_r("#{root}/Installer/Resources", "#{work}/resources")
     # Upgrades use this package's maintenance code, even on a host with an older installation.
-    FileUtils.cp_r("#{root}/Service/package", "#{work}/scripts")
-    FileUtils.install("#{payload}/#{CONTROL}", "#{work}/scripts/service-control", mode: 0o644)
+    FileUtils.cp_r("#{root}/Installer/Scripts", "#{work}/scripts")
+    run.call("cmp", "#{payload}/#{CONTROL}", "#{work}/scripts/service-control")
     FileUtils.cp("#{root}/LICENSE", "#{work}/resources/License.txt")
-    dist = File.read("#{root}/Service/Distribution.xml").gsub("VERSION_NUMBER", version)
+    dist = File.read("#{root}/Installer/Distribution.xml").gsub("VERSION_NUMBER", version)
     File.write("#{work}/Distribution.xml", dist)
     run.call("pkgbuild", "--root", payload, "--identifier", RECEIPT, "--version", version,
              "--install-location", "/", "--ownership", "recommended",
@@ -57,7 +57,7 @@ module SpookInstaller
     path
   end
 
-  def self.inspect_package(root:, path:, version:, signed:, notarized: signed, &run)
+  def self.inspect_package(root:, path:, version:, signed:, notarized: signed, verify_app: nil, &run)
     if signed
       details = run.call("pkgutil", "--check-signature", path)
       raise "Unexpected installer signer" unless details.match?(/1\. Developer ID Installer: .+ \(#{TEAM}\)/)
@@ -68,6 +68,7 @@ module SpookInstaller
     end
     Dir.mktmpdir("spook-inspect") do |work|
       run.call("pkgutil", "--expand-full", path, "#{work}/expanded")
+      run.call("cmp", "#{work}/expanded/Resources/License.txt", "#{root}/LICENSE")
       component = "#{work}/expanded/#{COMPONENT}"
       info = File.read("#{component}/PackageInfo")
       raise "Unexpected receipt" unless info.include?(%(identifier="#{RECEIPT}")) && info.include?(%(version="#{version}"))
@@ -82,15 +83,14 @@ module SpookInstaller
       control = "#{payload}/#{CONTROL}"
       raise "Expected a non-executable service resource" unless File.file?(control) && !File.symlink?(control) && !File.executable?(control)
       raise "Unexpected standalone script" if File.exist?("#{payload}/Library/PrivilegedHelperTools/com.spooktacular.app.service")
-      run.call("cmp", control, "#{root}/Service/service-control")
+      run.call("cmp", control, "#{root}/Installer/Scripts/service-control")
       run.call("cmp", control, "#{component}/Scripts/service-control")
       %w[preinstall postinstall].each do |script|
-        run.call("cmp", "#{component}/Scripts/#{script}", "#{root}/Service/package/#{script}")
+        run.call("cmp", "#{component}/Scripts/#{script}", "#{root}/Installer/Scripts/#{script}")
       end
       if signed
-        run.call("codesign", "--verify", "--strict", "--deep",
-                 %Q(-R=anchor apple generic and certificate leaf[subject.OU] = "#{TEAM}" and identifier "com.spooktacular.app"),
-                 "#{payload}/#{APP}")
+        raise "Missing app verifier" unless verify_app
+        verify_app.call("#{payload}/#{APP}")
       end
     end
   end

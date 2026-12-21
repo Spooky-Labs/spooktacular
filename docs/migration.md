@@ -1,10 +1,18 @@
 # 🔌 Move guest access into your own tools
 
-This guide covers **v0.7.0**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
+This guide covers **v0.8.0**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
 
 `spook` controls guest machines through a local service. Your CI system decides when the workload is ready. You can now prepare a fresh macOS guest with Remote Login disabled, or bring your own SSH client and credentials.
 
 ![Stage a script or public key before starting macOS.](assets/first-boot.svg)
+
+## Switch to the package installer
+
+Starting with 0.8.0, Spooktacular ships one signed, notarized macOS installer. Homebrew users can [upgrade normally](homebrew.md#upgrades-removal-and-vm-data). Direct package users can install the new package over the old one after shutting down guests. Both paths preserve the original operator and service account.
+
+If automation used the binary ZIP, replace extraction and `install.sh` with [package verification and installation](homebrew.md#install-the-package-directly). Use the matching `.pkg.sha256` checksum. GitHub Actions releases also include a `.sigstore.json` attestation bundle. GitHub’s automatic source archives contain source code.
+
+**Already installed from a ZIP?** The package refuses to take over that installation. Keep the existing service and VM library intact, back up stopped VMs and test on a clean host. [Contact support](../SUPPORT.md) before removing anything you need to retain.
 
 ## Replace environment recipes in 0.7
 
@@ -23,7 +31,7 @@ The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0
 
 ## Update automation
 
-| Previous operation | In 0.7.0 |
+| Previous operation | In 0.8.0 |
 | --- | --- |
 | `spook ssh`, `spook exec`, `spook cp` | Get the reserved address with `spook ip NAME` and use your own client. |
 | `spook wait`, `run --wait`, `restart --wait`, `--wait-authenticated` | Check VM state with `spook ps -a`. Give CI a deadline for a guest result, verified login or runner registration, depending on what the job needs. |

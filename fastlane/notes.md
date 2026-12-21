@@ -1,38 +1,31 @@
-## Spooktacular 0.7.0 for Apple Silicon
+## Spooktacular 0.8.0 for Apple Silicon
 
-Use one Bash script to prepare a fresh virtual Mac. **This release removes `spook environment` and the `run oci://…` shortcut.** Follow the [migration guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/migration.md) before upgrading automation.
+Homebrew and direct downloads now use one signed, notarized macOS package. **If your automation downloads the binary ZIP, [switch to the package installer](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.0/docs/migration.md#switch-to-the-package-installer) before upgrading.**
 
 ### What’s new
 
-- Stage a script with `spook create build --user builder --user-data ./setup.sh`, then boot with `spook run build`. The guest runs the script once as root. The new `SPOOK_GUEST_USER` variable identifies the initial guest account.
-- [GitHub Actions and GitLab examples](https://github.com/Spooky-Labs/spooktacular/tree/v0.7.0/examples) switch to that user before downloading software, verify the checksum and check the runner version. Register separately.
-- The CLI no longer builds, inspects, pushes or pulls JSON recipes. New releases omit recipe downloads and OCI images. Earlier releases retain their original assets.
+- The standalone ZIP and `install.sh` have been retired. Existing Homebrew and direct package users can keep their current upgrade process.
+- New and upgraded system jobs identify Spooktacular in their LaunchDaemon configuration. The service keeps the saved operator and service user.
+- The [EC2 Mac guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.0/Documentation/AWS.md#install-from-ec2-user-data) shows how to install from root user data and run the CLI as `ec2-user` before anyone signs in at the desktop.
 
 ### Setup and prerequisites
 
-Use an Apple Silicon host with macOS 27 or later. Review inherited recipe steps and turn them into a trusted script before upgrading. Move any registry verification to your own pipeline. Stop guests and back up stopped VMs. Install the matching CLI and service, then confirm `spook --version` and `spook service status` both show 0.7.0.
-
-Use disposable fresh macOS guests or unbooted templates. Staging requires host administrator authorization. Keep runner tokens out of scripts, templates and logs.
+Use an Apple Silicon Mac running macOS 27 or later with administrator access. Record `spook ps -a`, shut down all guests, let pending work finish and back up stopped VMs. Use a separate clean host for each first-install test. Homebrew users can run `brew update` followed by `brew upgrade --cask spooktacular`.
 
 ### Testing focus areas
 
 | Scenario | Try this | Expected result |
 | --- | --- | --- |
-| First boot | [Stage a script with Remote Login disabled](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/ec2-retest.md#stage-a-guest-script-without-ssh) and boot twice. | The guest records one result. Restarting does not repeat the job. |
-| Runner ownership | [Test both scripts](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/ec2-retest.md#runner-scripts-and-error-handling) on separate guests with a custom login. | The login owns the runner files. The version check passes and neither runner registers itself. |
-| Checksum failure | Change one checksum digit in a disposable copy and create a fresh guest. | Installation fails before the runner is unpacked or executed. A clean guest with the original script succeeds. |
-| Removed commands | Compare `spook ps -a` before and after `spook environment run old.json --name unused`. | The CLI rejects the command and the inventory is unchanged. |
-| Offline keys | [Stage a public key](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/ec2-retest.md#verify-offline-public-keys) alongside a script with Remote Login enabled. | Your client can log in with the authorized key. Unrelated keys fail. |
-
-#### Optional storage comparison
-
-On a disposable volume, follow the [AWS benchmark guide](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/). Keep the first write separate from later trials. Compare fresh files and rewrites at a fixed interval after boot. Time creation, writes, flush and close separately before attributing a delay to storage.
+| Clean installation | Install with Homebrew or follow the direct package steps below. Run `spook service status` and `spook doctor` as the operator. | The client and service report 0.8.0 and the service is online. |
+| Upgrade from 0.7.0 | [Check the LaunchDaemon](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.0/docs/ec2-retest.md#install-and-check) after upgrading a package with a separate service user. | Both accounts and the VM inventory are preserved. The job identifies `com.spooktacular.app`. |
+| EC2 Mac | Install from root user data on a clean host. Reboot and check the service over SSH before a desktop login. | The intended operator can reach the service without desktop interaction. |
+| Busy host | Attempt a direct package upgrade with a disposable VM running. | The installer refuses to unload the busy service. Stop the VM, let work finish and retry. |
 
 ### Known issues
 
-- `spook run` confirms VM startup. An IP reservation alone cannot tell you whether setup finished. Check `/private/var/db/com.spooktacular.user-data/exit-code` as root inside the guest or have the script report back to CI.
-- An interruption after the guest claims a first-boot job can leave no result. Use a fresh clone for a clean retry.
-- Native shutdown may need confirmation in the guest. Check `spook ps -a` before retrying. Stopping an ephemeral guest removes it.
+The installer refuses to overwrite an existing standalone ZIP installation. Preserve your current service and library. Back up stopped guests and use a clean host to evaluate the new package.
+
+The LaunchDaemon association does not grant access to external volumes. Check dedicated storage separately with `spook doctor --storage` and the volume’s mount path.
 
 ### How to report feedback
 
@@ -40,10 +33,10 @@ On a disposable volume, follow the [AWS benchmark guide](https://spooktacular.io
 
 ### Verify a CI-built download
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.7.0.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.8.0.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.7.0
+version=0.8.0
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -53,11 +46,11 @@ gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
   --source-ref "refs/tags/v$version" --source-digest "${commit:?Missing tag commit}"
 ```
 
-The same bundle covers the ZIP. Substitute the ZIP filename to verify it. If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
+If you already have an independently trusted full commit SHA, set `commit` to that SHA instead of looking up the tag. Stop if either command fails.
 
 ### Install on a clean Mac
 
-Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
+Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.0/docs/homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
@@ -71,6 +64,4 @@ spook service status
 man spook
 ```
 
-**Existing ZIP installations** have no automatic migration path. Keep your current installation in place and back up stopped guests before changing installation methods. The package refuses to overwrite a manual installation.
-
-[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.7.0#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/docs/spook.1) · [Changes since v0.6.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.6.0...v0.7.0)
+[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.8.0#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.0/docs/spook.1) · [Changes since v0.7.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.7.0...v0.8.0)

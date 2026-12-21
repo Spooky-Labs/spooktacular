@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.7.0** and its [guest access changes](migration.md). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.8.0** and its [installer changes](migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](assets/first-boot.svg)
 
@@ -12,7 +12,7 @@ Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network,
 
 ## Verify the download
 
-For a GitHub Actions release, follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Check the installer and ZIP against the same bundle. Verify that a modified copy of the ZIP and a mismatched source tag both fail. Keep the originals unchanged.
+For a GitHub Actions release, follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Verify the installer against its bundle. Confirm that a modified copy of the installer and a mismatched source tag both fail. Keep the originals unchanged.
 
 ## Install and check
 
@@ -32,7 +32,18 @@ spook ps -a
 spook template list
 ```
 
-Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, test only the extracted standalone CLI. Expect a macOS 27 requirement and exit code 1.
+Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, the package must refuse installation.
+
+On a fresh host, check [root user data installation](../Documentation/AWS.md#install-from-ec2-user-data) before a graphical login. On a separate host, upgrade an idle 0.7.0 package with a dedicated service account. Compare the operator UID, service user and VM inventory before and after the upgrade.
+
+```sh
+job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
+plutil -extract ProgramArguments.2 raw -o - "$job"
+plutil -extract UserName raw -o - "$job"
+plutil -extract AssociatedBundleIdentifiers.0 raw -o - "$job"
+```
+
+The first two values must stay unchanged. On 0.8.0 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
 
 ## Dedicated storage checks
 

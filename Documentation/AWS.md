@@ -29,9 +29,28 @@ Install from the [Spooky Labs tap](https://github.com/Spooky-Labs/homebrew-tap).
 brew install --cask spooky-labs/tap/spooktacular
 ```
 
-**Custom AMIs and unattended installs.** Before installing, run `sudo -n -k /usr/bin/true` as the intended operator. This checks whether the account can run that command without a password, ignoring cached credentials. If it fails, stop the deployment and check the host’s policy. On hosts with command-specific rules, also confirm that the installer and service setup are allowed. Keep passwords out of scripts and EC2 user data. For an interactive install, see [Installation](Installation.md).
+**Unattended Homebrew installs.** Before installing, run `sudo -n -k /usr/bin/true` as the intended operator. This checks whether the account can run that command without a password, ignoring cached credentials. If it fails, stop the deployment and check the host’s policy. On hosts with command-specific rules, also confirm that the installer and service setup are allowed. Keep passwords out of scripts and EC2 user data. For an interactive install, see [Installation](Installation.md).
 
 Spooktacular uses a [system LaunchDaemon](https://developer.apple.com/documentation/servicemanagement) so the service can start on demand before a graphical login. On first install the cask configures `spookd` to run as the installing user. Close the SSH session when you’re done. Running VMs continue in the background.
+
+## Install from EC2 user data
+
+[AWS EC2 macOS Init](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html) runs at boot. On a custom AMI, check that [user data execution](https://github.com/aws/ec2-macos-init#userdata) is enabled. When the script runs as root, install the same signed package directly. Choose an existing non-root operator explicitly. Using `$USER` here would select root.
+
+For a clean host, stage the [verified package](../docs/homebrew.md#install-the-package-directly) in a root-only directory and set `SPOOK_PKG` to its absolute path. This example uses the standard `ec2-user` account. Replace it consistently if your AMI uses another operator.
+
+```bash
+set -eu
+test "$(id -u)" -eq 0
+test "$(id -u ec2-user)" -ne 0
+/usr/sbin/installer -pkg "${SPOOK_PKG:?Set the verified package path}" -target /
+/bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure ec2-user
+/usr/bin/sudo -n -H -u ec2-user -- /usr/local/bin/spook service status
+```
+
+Root installs the package and configures the service. The last command switches to the operator for the XPC check. Run setup once. On upgrade, stop guests first and let the installer restore the saved accounts.
+
+The service configuration tool installs a system job in `/Library/LaunchDaemons`. This supports startup before a desktop login. Apple documents a separate [administrator approval step for LaunchDaemons registered with SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice/register%28%29). Spooktacular uses the [package installation method](https://developer.apple.com/forums/thread/771162). The job’s app association identifies Spooktacular in System Settings and grants no disk access.
 
 ## Verify the host
 

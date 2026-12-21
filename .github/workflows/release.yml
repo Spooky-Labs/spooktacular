@@ -15,9 +15,6 @@ on:
 permissions:
   contents: read
 
-env:
-  SPOOK_PACKAGE: ${{ vars.SPOOK_PACKAGE || '0' }}
-
 concurrency:
   group: spook-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
@@ -143,14 +140,11 @@ jobs:
       - name: Check final release bytes before attestation
         run: |
           set -euo pipefail
-          sha256sum -c Spooktacular-*.zip.sha256
-          if [[ $SPOOK_PACKAGE == 1 ]]; then sha256sum -c Spooktacular-*.pkg.sha256; fi
+          sha256sum -c "Spooktacular-${GITHUB_REF_NAME#v}-macos-arm64.pkg.sha256"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         id: provenance
         with:
-          subject-path: |
-            Spooktacular-*.zip
-            Spooktacular-*.pkg
+          subject-path: Spooktacular-*.pkg
       - name: Keep the signed bundle with the distribution
         env:
           PROOF: ${{ steps.provenance.outputs.bundle-path }}
@@ -187,23 +181,16 @@ jobs:
         run: |
           set -euo pipefail
           base="Spooktacular-${GITHUB_REF_NAME#v}-macos-arm64"
-          files=("$base.zip" "$base.zip.sha256")
-          sha256sum --check "$base.zip.sha256"
-          if [[ $SPOOK_PACKAGE == 1 ]]; then
-            sha256sum --check "$base.pkg.sha256"
-            files+=("$base.pkg" "$base.pkg.sha256")
-          fi
+          package="$base.pkg"
+          sha256sum --check "$package.sha256"
           proof="Spooktacular-${GITHUB_REF_NAME#v}.sigstore.json"
           mv provenance.sigstore.json "$proof"
-          for artifact in "${files[@]}"; do
-            case "$artifact" in *.sha256) continue ;; esac
-            verify=(gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY"
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
-              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA")
-            "${verify[@]}"
-            "${verify[@]}" --bundle "$proof"
-          done
-          files+=("$proof")
+          verify=(gh attestation verify "$package" --repo "$GITHUB_REPOSITORY"
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA")
+          "${verify[@]}"
+          "${verify[@]}" --bundle "$proof"
+          files=("$package" "$package.sha256" "$proof")
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
             --verify-tag --notes-file source/fastlane/notes.md --generate-notes --title "Spooktacular $GITHUB_REF_NAME" \
             "${files[@]}"
@@ -254,7 +241,7 @@ jobs:
   notify-tap:
     needs: [staged, verify-public]
     if: >-
-      always() && !cancelled() && github.ref_type == 'tag' && vars.SPOOK_PACKAGE == '1' &&
+      always() && !cancelled() && github.ref_type == 'tag' &&
       vars.TAP_APP_ID != '' && (needs.staged.outputs.published == 'true' || needs.verify-public.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5

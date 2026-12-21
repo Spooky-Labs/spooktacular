@@ -29,7 +29,7 @@ spook doctor
 
 Look for `spookd` online and passing virtualization and networking checks. Resolve failures before creating a guest. If you already use the standalone ZIP, keep that installation in place. The package cannot take it over.
 
-[Verify a download](SECURITY.md#verify-a-download) · [Install a package or ZIP](docs/homebrew.md#install-the-package-directly) · [Retry an interrupted install](docs/homebrew.md#retry-an-interrupted-installation) · [Upgrade or uninstall](docs/homebrew.md#upgrades-removal-and-vm-data)
+[Verify a download](SECURITY.md#verify-a-download) · [Install the signed package](docs/homebrew.md#install-the-package-directly) · [Retry an interrupted install](docs/homebrew.md#retry-an-interrupted-installation) · [Upgrade or uninstall](docs/homebrew.md#upgrades-removal-and-vm-data)
 
 <a id="quick-start"></a>
 
