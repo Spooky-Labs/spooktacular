@@ -18,7 +18,8 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, re
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
-| Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and runs with the operator’s file access. |
+| Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and uses the configured service account’s file access. |
+| Host to stopped disk | The [signed writer](Sources/CLI/Guest/UserData.swift) checks the mounted device and writes fixed guest paths under sudo. | Review the script as guest root code. Keep private keys and credentials out of the image. Verify the server independently before first login. |
 | Host to guest | [OpenSSH](Sources/CLI/Guest/SSH.swift) verifies host keys. | Verify first use on a trusted network. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
 | Recipe to guest | The [registry client](Sources/CLI/Environments/Registry.swift) verifies signed pulls. | Review inherited commands and pin the digest. A trusted publisher can still ship unsafe commands. Limit shared folders and CI credentials. |
 | Build to operator | Apple signatures identify the publisher. CI provenance binds the downloads to the release workflow. | Verify the version, signer, commit and bytes. A valid signature cannot guarantee correct behavior. |

@@ -5,9 +5,15 @@
   const questions = [
     [
       'What runs on the host?',
-      'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. Guest access uses OpenSSH.',
+      'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. A signed writer uses sudo only for offline file placement. OpenSSH handles remote sessions.',
       'Host architecture',
       'architecture/',
+    ],
+    [
+      'Do I need SSH to run a first-boot script?',
+      'No. Use --user-data with --no-remote-login on a fresh macOS guest. The guest runs the script once after the account and home directory exist. Have the script report completion if you need to monitor it remotely.',
+      'First-boot scripts on EC2 Mac',
+      'aws/',
     ],
     [
       'How many VMs can I run?',

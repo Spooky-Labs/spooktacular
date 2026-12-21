@@ -4,6 +4,7 @@
     ArrowRight,
     ArrowDown,
     SlidersHorizontal,
+    KeyRound,
     Layers3,
     History,
     EthernetPort,
@@ -16,6 +17,24 @@
 
   const workflows = [
     {
+      id: 'first-boot',
+      figure: 'stage',
+      icon: KeyRound,
+      label: 'First boot',
+      title: 'Put a public key on disk before startup',
+      text: 'Create a new macOS guest with your public key and a trusted Bash script. The host uses sudo to write both to the guest disk. At boot, macOS creates the account and enables Remote Login. The script runs once as root inside the VM.',
+      task: 'Use your own script and public key',
+      lines: [
+        'spook create worker --user builder --user-data ./setup.sh --ssh-key ~/.ssh/id_ed25519.pub --offline-keys',
+        'spook run worker',
+      ],
+      next: 'Once SSH is available, verify the guest fingerprint before accepting it',
+      more: ['spook ssh worker'],
+      note: 'Set the guest password at first boot. Keep the private key on the host. A successful start tells you the VM is running. Check /private/var/db/com.spooktacular.user-data/exit-code inside the guest for the script result.',
+      url: 'guestaccess/',
+      link: 'Verify access for unattended jobs',
+    },
+    {
       id: 'clean-builds',
       figure: 'branch',
       icon: Layers3,
@@ -26,10 +45,10 @@
       lines: ['spook create base', 'spook template create clean --from base'],
       next: 'Start a disposable guest for each job',
       more: [
-        'spook create job --from clean --ephemeral --ssh-key ~/.ssh/id_ed25519.pub',
-        'spook run job --wait',
+        'spook create job --from clean --ephemeral --user-data ./build.sh --no-remote-login',
+        'spook run job',
       ],
-      note: 'Use your own public key. Copy out test results before stopping the guest. Shutdown deletes the job VM and leaves the template ready for the next build.',
+      note: 'Supply a trusted script that runs as guest root, waits for any network it needs and exports results before shutdown. Set the guest password at first boot. Shutdown deletes the job VM and leaves the template ready for the next build.',
       url: 'environments/',
       link: 'Set up the same tools on every guest',
     },

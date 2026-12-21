@@ -17,9 +17,11 @@ spook ps -a
 | What you see | What to check |
 | --- | --- |
 | Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](docs/homebrew.md#retry-an-interrupted-installation) before removing anything. |
-| v0.5.3 reports that macOS denied spookd Local Network access | Check `spook ps -a` before retrying a start. For a running guest with a trusted host key, try `spook exec NAME --no-input --timeout 15 -- true` in the affected session. Report greeting and login results separately. |
+| A VM starts but the setup result is missing | Check the guest’s `/private/var/db/com.spooktacular.user-data/exit-code` as root. A script can still be running or have been interrupted. [Check first-boot setup](Documentation/SpookCore.docc/AWS.md). |
+| An offline public key fails at login | Confirm the guest account, matching private key and trusted host fingerprint. [Check the managed key file](Documentation/SpookCore.docc/GuestAccess.md). |
+| macOS denies the SSH greeting check | Check `spook ps -a` before retrying a start. For a running guest with verified trust and credentials, try `spook wait NAME --authenticated`. |
 | A job fails after logout | Run `spook doctor --guest NAME --json` in the job. Compare the SSH greeting and batch login checks. Verify the job still has a trusted host key and access to its own credentials. |
-| A guest installation stalls | Check free space on the VM and image volumes. On v0.5.2 or later, request cancellation with `spook install cancel NAME`. Wait for cleanup before retrying. |
+| A guest installation stalls | Check free space on the VM and image volumes. Request cancellation with `spook install cancel NAME`. Wait for cleanup before retrying. |
 | SSH works but a recipe cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
 | The installer refuses to replace files | The ZIP installer requires a clean host. The package can upgrade a package installation but cannot take over a ZIP install. Keep the existing service and VM storage intact. Include the error in a support request. |

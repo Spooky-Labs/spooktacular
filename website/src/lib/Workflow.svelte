@@ -14,7 +14,7 @@
         ]
       : [
           'The host combines both recipes into runner.json.',
-          'The guest downloads the runner and verifies its checksum.',
+          'The CLI runs recipe steps over SSH. The guest verifies the download.',
           'The guest unpacks the runner and checks its version.',
         ],
   )
@@ -54,7 +54,7 @@
       role="img"
       aria-label={run
         ? 'spook run dev sends an XPC request to spookd on the Mac. The dev wireframe fills as the VM starts. The shell prompt returns while dev keeps running.'
-        : 'The host builds runner.json from two recipes. The build VM fills as the GitHub Actions runner installs. Registration is a separate step.'}
+        : 'The host builds runner.json from two recipes. The CLI sends steps over SSH to install the GitHub Actions runner in the build VM. Registration is a separate step.'}
       fill="none"
       stroke-linejoin="round"
       stroke-linecap="round"

@@ -8,6 +8,8 @@ Keep a rollback point for one machine or create an independent guest from a stop
 
 Verify the source is stopped with `spook ps -a`. Copies capture the boot disk and configuration. They exclude live memory, named data disks and shared host directories. `spook system df` lists accessible dedicated storage, but its free-space figure refers to the primary library. Check each separate mount with `df -h`. APFS clones can share physical blocks initially and consume more space as writes diverge.
 
+Capture a clean macOS template before boot and before staging scripts or keys. Add `--user-data` or `--offline-keys` when creating each clone. Spooktacular refuses template capture for a guest created with offline keys. A snapshot can bring back a revoked key or an unclaimed setup script. Check access and script state when restoring.
+
 ### Roll back one guest
 
 ```shell

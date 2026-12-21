@@ -9,14 +9,19 @@ const machines = await read('src/lib/machines.css')
 const handbook = await read('src/handbook.css')
 const topology = (await read('src/lib/Topology.svelte')).split('<style>')[1].split('</style>')[0]
 const diagrams = [
+  ['first-boot', 'guestaccess', '[data-scene="stage"]'],
   ['banner', '', 'svg.map'],
   ['run', 'architecture', '[data-scene="Control"]'],
   ['recipe', 'environments', '[data-scene="recipe"]'],
   ['guest-storage', 'independentstorage', '[data-scene="disks"]'],
   ['template', '', '[data-scene="branch"]'],
   ['snapshot', 'storage', '[data-scene="stack"]'],
+  ['access', 'guestaccess', '[data-scene="Access"]'],
   ['shutdown', 'lifecycle', '[data-scene="Shutdown"]'],
 ]
+// Keep the standalone DocC catalog in sync with the web diagrams.
+const resources = '../Documentation/SpookCore.docc/Resources/'
+const fallback = { run: 'Control', access: 'Access', shutdown: 'Shutdown' }
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ offline: true })
@@ -99,6 +104,31 @@ try {
           (name === 'banner' ? topology : handbook.slice(handbook.indexOf('.sequence {'))),
       },
     )
+    const filename = fallback[name]
+    if (filename) {
+      // SVGs loaded as images can start animating even in a reduced-motion context.
+      // Always capture the completed diagram.
+      const image = 'data:image/svg+xml;base64,' + Buffer.from(
+        svg.replace('</style>', '*{animation:none!important}</style>'),
+      ).toString('base64')
+      for (const dark of [false, true]) {
+        for (const scale of [1, 2]) {
+          const still = await browser.newPage({
+            offline: true, reducedMotion: 'reduce', deviceScaleFactor: scale,
+            colorScheme: dark ? 'dark' : 'light',
+          })
+          try {
+            await still.setContent(`<body style="margin:0;background:${dark ? '#0d1117' : '#fff'}"><img src="${image}" alt="">`)
+            await still.locator('img').evaluate((img) => img.decode())
+            const suffix = (dark ? '~dark' : '') + (scale === 2 ? '@2x' : '')
+            await still.locator('img').screenshot({ path: resources + filename + suffix + '.png' })
+          } finally {
+            await still.close()
+          }
+        }
+      }
+    }
+    if (name === 'access') continue
     const output =
       name === 'banner'
         ? `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">

@@ -12,6 +12,8 @@ These installers expect fresh accounts and outbound HTTPS. Runners still need th
 
 The bundled recipes make an HTTPS HEAD request from the guest to each download endpoint before installation. Each attempt allows up to 25 seconds and follows only HTTPS redirects. The v0.5.7 recipes retry transient DNS, connection, timeout and selected HTTP failures up to three times, waiting 1, 2 and 4 seconds. Allow up to about 107 seconds per endpoint. A certificate failure or HTTP 403 stops the check immediately. OpenClaw also checks the npm registry. A proxy that blocks HEAD can fail this check even when GET works. If a check fails, review the endpoint and [EC2 networking](../docs/ec2-retest.md#ec2-networking). Custom recipes control their own network access.
 
+These recipes use SSH to run steps inside the guest. For a single trusted first-boot script without SSH, see [Prepare a Mac before it boots](../README.md#first-boot). A recipe JSON file cannot be used as a Bash script.
+
 ## Start from a release
 
 Download a resolved JSON file and `environments.sha256` from the [same release](https://github.com/Spooky-Labs/spooktacular/releases/latest). Check the file and review its commands. Local JSON is trusted code. Install with an existing key pair available to OpenSSH on a trusted VM network.

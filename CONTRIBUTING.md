@@ -46,7 +46,7 @@ SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
 
 ## Documentation and website
 
-Follow the [website guide](website/README.md) to build the Svelte site, DocC pages, simulated shell and network map. The demo runs entirely in the browser. Check keyboard navigation, a narrow screen and reduced motion if you change it. Run the same local checks as the Docs workflow with Ruby and Node.js.
+Follow the [website guide](website/README.md) to build the Svelte site, DocC pages, first-boot diagrams and interactive VM layout. Check keyboard navigation, both color schemes, reduced motion and narrow screens. A verified release triggers a site rebuild. Keep the installer version, package and checksum sourced from the same GitHub release.
 
 ```sh
 ruby .github/scripts/check-docs.rb

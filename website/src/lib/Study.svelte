@@ -1,11 +1,11 @@
 <script lang="ts">
   import { RotateCcw } from '@lucide/svelte'
   import Scene from './Scene.svelte'
-  let { name, title }: { name: string; title: string } = $props()
+  let { name, title, files = 'both' }: { name: string; title: string; files?: string } = $props()
 </script>
 
 <div class="study">
-  <Scene {name} />
+  <Scene {name} {files} label={title} />
   <button
     type="button"
     aria-label={'Replay animation for ' + title}

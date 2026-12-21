@@ -4,7 +4,7 @@ export const origin = 'https://spooktacular.io/'
 // short enough to read in a chat thread.
 export const cards = {
   home: ['macOS VMs on\nApple Silicon', 'host'],
-  features: ['A clean Mac\nfor every build', 'branch'],
+  features: ['Prepare a Mac\nbefore boot', 'stage'],
   downloads: ['Install\nSpooktacular', 'install'],
   roadmap: ['Roadmap', 'branch'],
   changelog: ['Changelog', 'stack'],
@@ -17,9 +17,9 @@ export const cards = {
   aws: ['Deploy on\nAWS EC2 Mac', 'host'],
   benchmarking: ['Benchmark on\nAWS EC2 Mac', 'benchmark'],
   servertesting: ['Spooktacular\nServer preview', 'network'],
-  architecture: ['How a VM\nstarts', 'host'],
+  architecture: ['Inside a VM’s\nfirst boot', 'stage'],
   environments: ['Build a guest\nenvironment', 'branch'],
-  guestaccess: ['SSH access\nfor CI', 'network'],
+  guestaccess: ['Install keys\nbefore boot', 'stage'],
   independentstorage: ['One disk\nper guest', 'disks'],
   lifecycle: ['Shutdown\nand restart', 'host'],
   storage: ['Snapshots\nand templates', 'stack'],

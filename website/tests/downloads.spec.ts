@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { api, installer, repository } from '../src/lib/release.mjs'
+
 import metadata from '../src/lib/generated/repository.json' with { type: 'json' }
 
 const version = 'v9.8.7'
@@ -82,19 +83,53 @@ test('version, package, notes, and verification commands follow the same new rel
   expect(request.isNavigationRequest()).toBe(true)
 })
 
+test('static downloads use a single release or GitHub without JavaScript', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+  try {
+    await page.goto('downloads/')
+    const main = page.getByRole('main')
+    const snapshot = metadata.snapshot as ReturnType<typeof installer>
+    if (snapshot) {
+      await expect(main.getByRole('link', { name: 'Download ' + snapshot.version })).toHaveAttribute(
+        'href', snapshot.url,
+      )
+      await expect(main.getByRole('link', { name: 'Download checksum' })).toHaveAttribute(
+        'href', snapshot.checksum,
+      )
+      await expect(main.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
+        'href', snapshot.notes,
+      )
+    } else {
+      await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
+        'href', repository + '/releases/latest',
+      )
+    }
+  } finally {
+    await page.close()
+  }
+})
+
+test('an incomplete latest release clears stale versioned links', async ({ page }) => {
+  await page.route(api, (r) => r.abort())
+  await page.route(api + '/releases/latest', (r) =>
+    r.fulfill({ json: { ...release, assets: release.assets.slice(0, 1) } }),
+  )
+  await page.goto('downloads/')
+  const main = page.getByRole('main')
+  for (const name of ['Download on GitHub', 'Release notes'])
+    await expect(main.getByRole('link', { name })).toHaveAttribute('href', repository + '/releases/latest')
+  await expect(main.locator('a[href*="/releases/download/"]')).toHaveCount(0)
+  await expect(main.locator('code').filter({ hasText: /pkgutil --check-signature/ })).toHaveCount(0)
+})
+
 test('the installation guide leads to first boot and back to Downloads', async ({ page }) => {
   await page.route('https://api.github.com/**', (route) => route.abort())
   await page.goto('downloads/')
   const main = page.getByRole('main')
-  if (metadata.snapshot)
-    await expect(
-      main.getByRole('link', { name: 'Download ' + metadata.snapshot.version }),
-    ).toHaveAttribute('href', metadata.snapshot.url)
-  else
-    await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
-      'href',
-      repository + '/releases/latest',
-    )
+  await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
+    'href', repository + '/releases/latest',
+  )
+  await expect(main.getByRole('link', { name: 'Download checksum' })).toHaveCount(0)
   await main.getByRole('link', { name: 'Installation and upgrades' }).click()
   await expect(page.getByRole('heading', { name: 'Installation', level: 1 })).toBeVisible()
   for (const title of [

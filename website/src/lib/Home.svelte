@@ -1,4 +1,7 @@
 <script lang="ts">
+  import * as Tabs from '$lib/components/ui/tabs'
+  import Study from './Study.svelte'
+  import Commands from './Commands.svelte'
   import Scene from './Scene.svelte'
   import { ArrowRight, ArrowUpRight, Layers3, ChevronRight } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
@@ -7,6 +10,27 @@
   import Install from './Install.svelte'
   import { features, downloads, guides, type Release } from './links'
   let { release }: { release: Release } = $props()
+  const choices = [
+    {
+      id: 'script',
+      label: 'Script',
+      flags: '--user-data ./setup.sh --no-remote-login',
+      detail: 'The guest runs your trusted Bash script once as root. Remote Login stays off.',
+    },
+    {
+      id: 'key',
+      label: 'Public key',
+      flags: '--ssh-key ~/.ssh/id_ed25519.pub --offline-keys',
+      detail: 'Install a public key on disk. Keep the private key on the host and verify the guest fingerprint on first login.',
+    },
+    {
+      id: 'both',
+      label: 'Both',
+      flags: '--user-data ./setup.sh --ssh-key ~/.ssh/id_ed25519.pub --offline-keys',
+      detail: 'Run the script once as guest root and keep the public key for later SSH sessions. Verify the guest fingerprint on first login.',
+    },
+  ]
+  let selected = $state('script')
   const examples = [
     {
       figure: 'branch',
@@ -41,8 +65,8 @@
     </a>
     <h1>Run macOS VMs<br />from your shell<span class="text-signal">.</span></h1>
     <p>
-      Run CI on one virtual Mac and try the next Xcode on the other. Both VMs keep running when you
-      close Terminal or disconnect from an EC2 Mac.
+      Give a new Mac a script, a public key or both before it boots. Start it from your laptop
+      or an EC2 Mac and leave it running when you disconnect.
     </p>
     <div class="actions mt-8 flex flex-wrap gap-2.5">
       <Button href="#install" size="lg" class="h-11 gap-2.5 px-5! text-[15px]">
@@ -59,6 +83,36 @@
   <div class="hero-art">
     <Topology />
   </div>
+</section>
+<Separator />
+<section
+  id="first-boot"
+  class="shell grid items-center gap-8 py-14 md:grid-cols-2 lg:gap-20 lg:py-20"
+>
+  <div class="min-w-0">
+    <p class="eyebrow">First boot</p>
+    <h2 class="section-title">What goes on the guest disk?</h2>
+    <p class="section-lead mt-4">
+      Choose what to install before boot. Authorize the write on the host, then set a separate guest password at startup.
+    </p>
+    <Tabs.Root bind:value={selected} class="mt-5 gap-4">
+      <Tabs.List variant="line" aria-label="First-boot files" class="border-b">
+        {#each choices as choice}
+          <Tabs.Trigger value={choice.id} class="px-3">{choice.label}</Tabs.Trigger>
+        {/each}
+      </Tabs.List>
+      {#each choices as choice}
+        <Tabs.Content value={choice.id} class="min-w-0">
+          <Commands lines={['spook create build ' + choice.flags, 'spook run build']} />
+          <p class="mt-4 text-sm leading-relaxed text-muted-foreground">{choice.detail}</p>
+        </Tabs.Content>
+      {/each}
+    </Tabs.Root>
+    <a class="sub-link mt-6" href={features + '#first-boot'}>
+      Check the script result and SSH access <ArrowRight aria-hidden="true" />
+    </a>
+  </div>
+  <Study name="stage" files={selected} title="First-boot files on the guest Data volume" />
 </section>
 <Separator />
 <section

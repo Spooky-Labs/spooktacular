@@ -6,7 +6,7 @@ Run two independent macOS guests on one EC2 Mac, choose where their disks live, 
 
 Start with the default library on the Mac’s root EBS volume. This is the shortest path to a working headless host. You can keep a development VM on one Xcode version and rebuild a second VM for CI.
 
-> Important: In the v0.5.0 EC2 test on an M2 Pro with macOS 27.2.1, the default library worked with System Integrity Protection enabled. In the initial headless test, the service could not open two additional APFS volumes. A later test ran a guest on each volume after both a Full Disk Access grant and a graphical login. That test changed two conditions. It establishes neither as a general requirement and does not verify snapshot recovery.
+> Important: Check access to additional EBS volumes from the signed service before placing a VM there. The operator’s SSH session and the service can have different permissions. Keep System Integrity Protection enabled. Test recovery separately on disposable data.
 
 ### Prepare one host
 
@@ -78,7 +78,7 @@ df -h / /Volumes/SpookA /Volumes/SpookB
 ls -lde /Volumes/SpookA/Spooktacular /Volumes/SpookB/Spooktacular
 ```
 
-With v0.5.1 or later, ask the signed service to list each prepared folder before placing guests. Keep the host desktop visible if you are using an interactive session. macOS may show a privacy prompt. The check times out after five seconds and leaves the folder untouched. Resolve a pending prompt before retrying.
+Ask the signed service to list each prepared folder before placing guests. Keep the host desktop visible if you are using an interactive session. macOS may show a privacy prompt. The check times out after five seconds and leaves the folder untouched. Resolve a pending prompt before retrying.
 
 ```shell
 spook doctor --storage /Volumes/SpookA
@@ -92,7 +92,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-A move preview requires an existing, readable, empty folder in v0.5.1. Earlier previews could skip missing folders. A create preview only checks client arguments. Neither preview tests writes. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
+A move preview requires an existing, readable, empty folder. A create preview only checks client arguments. Neither preview tests writes. Use a disposable install on a verified empty target for the write test. See <doc:IndependentStorage>.
 
 ### Diagnose TCC and Full Disk Access on macOS
 
@@ -106,7 +106,7 @@ sudo log show --last 5m --style compact --predicate 'process == "tccd" AND (even
 
 **No change to privacy settings.** If the intended operation succeeds, leave permissions alone. If the mount is denied and policy changes are out of scope, keep the default library on root EBS. Missing or redacted log entries are inconclusive. The reported `SystemPolicyAllFiles` denial identifies a check macOS made. It does not prove that broad access is the only solution.
 
-**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). On the tested Mac, `diskutil` reported external, fixed media and TCC logged `SystemPolicyAllFiles`. An external device need not be removable. Do not assume this exception applies to EBS. The [test without privacy changes](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
+**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). Use the service name in the privacy log to identify the permission macOS evaluated. A disk’s external location alone cannot establish which policy applies. Do not assume this exception applies to EBS. The [test without privacy changes](https://github.com/Spooky-Labs/spooktacular/blob/main/docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
 
 **Interactive administration.** If your policy permits a grant, use [AWS’s SSH-tunneled Screen Sharing procedure](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html). In System Settings, open Privacy & Security. Inspect Files & Folders for the responsible signed app and a relevant volume control if one is available. A GUI session alone does not authorize a launch daemon. Reserve Full Disk Access for an explicitly approved, verified need. It covers substantially more than the VM folders.
 
@@ -116,21 +116,9 @@ sudo log show --last 5m --style compact --predicate 'process == "tccd" AND (even
 
 After any approved change, repeat the same daemon operation and a disposable guest boot, then retest after a planned reboot before anyone signs in graphically. Keep SIP enabled. Never edit the TCC database, relax directory permissions or run the service as root to resolve this error.
 
-### Boot and verify a guest
+### Choose how the guest starts
 
-For the default library, use an unused VM name and a public key whose private half is available to OpenSSH on the host. Provision on a trusted network. If you already created a guest on dedicated storage, skip `create` and use its name below. Supply `run --ssh-key` only on first boot. For a later boot use `spook run dev --wait` and follow <doc:GuestAccess> if you need to authorize a key.
-
-```shell
-spook create dev
-spook run dev --ssh-key ~/.ssh/id_ed25519.pub --wait
-spook exec dev --no-input -- sw_vers
-spook exec dev --no-input -- curl -fsSI --max-time 25 https://github.com/
-spook network list
-```
-
-Set the guest password at first boot. `--wait` checks the SSH greeting. The first `exec` verifies authentication. The second checks HTTPS from inside the guest. Check each recipe’s actual endpoints and redirects too. If downloads fail, check DNS, TLS trust, proxy rules, outbound TCP 443 and VPC routing. Guest HTTPS worked at host MTU 9001 in the retest. The MTU alone cannot diagnose a routing failure.
-
-Repeat with a second name such as `build`. Two macOS guests can be active, including paused guests. The host can reach each guest over its private subnet. Check routing and firewall rules before trusting guest isolation. Keep the service local to the host.
+Run `spook` as the registered operator. For a fresh macOS VM, stage a script, a public key or both during creation. Choose one of the examples below. For an existing guest, skip creation and check its access settings in <doc:GuestAccess>. Up to two macOS guests can be active, including paused guests.
 
 ### Run a guest script without SSH
 
@@ -163,21 +151,23 @@ The operator must be able to run the signed writer with noninteractive sudo. Kee
 
 ### Check automation after disconnecting
 
-On v0.5.5 or later, provision the guest and verify its SSH host key before running this check. Use the actual job account and its normal credentials. Run each command independently and capture its exit status.
+For the keyed example, add `--user-data /Users/ec2-user/setup.sh` to the same create command if you also need a script. Leave Remote Login enabled.
+
+After boot, run `spook ssh worker-keyed` as the operator. Verify the fingerprint independently before accepting it. Exit the guest and run these checks on the host. Use the actual job account and its normal credentials. Run each command independently and capture its exit status.
 
 ```sh
-spook wait dev --authenticated --timeout 120
-spook doctor --guest dev --json
-spook wait dev --https github.com --timeout 120
+spook wait worker-keyed --authenticated --timeout 120
+spook doctor --guest worker-keyed --json
+spook wait worker-keyed --https github.com --timeout 120
 ```
 
-Repeat after the initiating SSH session closes and after a planned reboot, once the VM is running again. A forwarded SSH agent may disappear at logout. For a stopped, provisioned guest, use `spook run dev --wait-authenticated --timeout 120`. The check opens a fresh OpenSSH connection. It requires working login credentials and verifies that the boot did not change. Doctor reports the SSH greeting and batch login separately. A greeting denial can still fail doctor even when login works.
+Repeat after the initiating SSH session closes and after a planned reboot, once the VM is running again. A forwarded SSH agent may disappear at logout. For a stopped, provisioned guest, use `spook run worker-keyed --wait-authenticated --timeout 120`. The check opens a fresh OpenSSH connection. It requires working login credentials and verifies that the boot did not change. Doctor reports the SSH greeting and batch login separately. A greeting denial can still fail doctor even when login works.
 
-Keep plain `--wait` for a greeting check. Starting in v0.5.4, if macOS explicitly denies the daemon Local Network access, the CLI tries the greeting in the job’s session. Neither a successful interactive check nor a purpose string guarantees unattended access.
+Keep plain `--wait` for a greeting check. If macOS explicitly denies the daemon Local Network access, the CLI tries the greeting in the job’s session. Neither a successful interactive check nor a purpose string guarantees unattended access.
 
 Apple describes how Terminal, SSH, launch daemons and launch agents differ in [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy). A timeout alone cannot establish a privacy denial. Local Network access and access to an external volume are separate permissions. See <doc:GuestAccess>.
 
-For new macOS runners on v0.5.6 or later, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
+If you choose SSH-based provisioning instead, let key installation or clone rotation wait for SSH. A separate plain `wait` can fail in the same job that successfully provisions the guest. See <doc:GuestAccess> for the OpenSSH check and its trust requirements.
 
 For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktacular.io/ec2-retest.md). Apple documents a system-wide Ethernet exception. Its applicability to a particular VM network needs validation. The installer and CLI leave this setting unchanged.
 
@@ -185,9 +175,9 @@ For a controlled comparison, use the [EC2 Mac retest checklist](https://spooktac
 
 Follow <doc:GuestAccess> for noninteractive login and <doc:Environments> for runner setup. Review recipes before execution. Register each runner separately. Keep credentials out of templates, shell arguments and logs. Before accepting untrusted jobs, verify guest access to other guests, host services and [EC2 instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) is blocked. Test without retrieving credentials. Review [GitHub’s runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
-If installation stalls, check `df -h` on the library and destination, `spook system df`, `spook events --once` and `spook logs dev --since 10m`. In v0.5.0, the storage check can pass before a later disk-full failure. Interrupting the CLI can leave the daemon installing. Avoid concurrent retries and preserve the installation directory. Recover space outside the active VM files and confirm the operation has ended before retrying.
+If installation stalls, check `df -h` on the library and destination, `spook system df`, `spook events --once` and `spook logs worker-keyed --since 10m`. A storage check can pass before a later disk-full failure. Interrupting the CLI can leave the daemon installing. Avoid concurrent retries and preserve the installation directory. Recover space outside the active VM files and confirm the operation has ended before retrying.
 
-For unattended shutdown, follow <doc:Lifecycle> to supply the guest administrator password through a trusted pipe to `spook stop dev --ssh --password-stdin --no-input`. Confirm `stopped` with `spook ps -a`. Never force power off to take a backup.
+For unattended shutdown with verified SSH access, follow <doc:Lifecycle> to supply the guest administrator password through a trusted pipe to `spook stop worker-keyed --ssh --password-stdin --no-input`. With Remote Login off, arrange clean shutdown inside the guest or request native shutdown with `spook stop worker`. The guest may require confirmation. Confirm `stopped` with `spook ps -a`. Never force power off to take a backup.
 
 ### Prove recovery before scaling
 

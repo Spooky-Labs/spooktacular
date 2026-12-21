@@ -1,6 +1,6 @@
 # Connect from CI or an EC2 Mac
 
-A guest can answer on port 22 and still reject a CI job. Check the VM, the SSH greeting and the login in that order.
+Install a public key on the stopped disk, verify the guest’s identity on first contact and check that the job can log in without a prompt.
 
 ## Overview
 
@@ -21,6 +21,19 @@ Repeat `--ssh-key` for additional public keys, up to 64. The guest’s `/etc/ssh
 
 To revoke access, remove the matching line from `/etc/ssh/spooktacular/authorized_keys/builder` as a guest administrator, substituting the actual login name. Check the home file for a separate grant. Test a new connection before closing your recovery session. Restoring an older snapshot can restore a key. Capture templates **before** adding offline keys. Spooktacular refuses to turn a VM created with this option into a template.
 
+### Run a script with Remote Login off
+
+If you only need a one-time setup task, put the commands in a trusted, nonempty UTF-8 Bash file of at most 1 MiB. Leave secrets out of it. Run these commands on the host.
+
+```shell
+spook create build --user-data ./setup.sh --no-remote-login
+spook run build
+```
+
+Authorize the host writer during creation. Set the guest password on first boot. The guest runs the script once as root after the account and home directory exist. Handle network retries in the script. Arrange for it to report success or failure to your system. See <doc:AWS> for the exit-code file and recovery after interruption.
+
+The checks below are for guests with Remote Login enabled.
+
 ### Check three different signals
 
 @Image(source: "Access.png", alt: "First check runtime state with spook ps, then the SSH greeting with spook wait, then authenticated access with spook exec.")
@@ -31,28 +44,26 @@ To revoke access, remove the matching line from `/etc/ssh/spooktacular/authorize
 
 ### Verify an unattended job
 
-With v0.5.2 or later, run these commands from the account and launch context that will run your job. Use a running guest with a verified host key and a working SSH key.
+Run these commands from the account and launch context that will run your job. Use a running guest with a verified host key and a working SSH key.
 
 ```shell
 spook doctor --guest ci --json
 spook wait ci --https github.com --timeout 120
 ```
 
-Starting in v0.5.3, `doctor --guest` reports two checks for the same running VM. The service reads the SSH greeting on port 22. The operator’s OpenSSH client runs `true` with strict host key checking, even if the service missed the greeting. Any failed check makes doctor exit 3. A successful greeting alone cannot confirm that the job has access to a key.
+`doctor --guest` reports two checks for the same running VM. The service reads the SSH greeting on port 22. The operator’s OpenSSH client runs `true` with strict host key checking, even if the service missed the greeting. Any failed check makes doctor exit 3. A successful greeting alone cannot confirm that the job has access to a key.
 
 `wait --https` uses verified batch SSH directly to send an HTTPS HEAD request from the guest. Supply a DNS name without a scheme, path or port. HTTP 2xx or 3xx at the root passes. The probe does not follow redirects or test the full download path. The deadline covers SSH and HTTPS retries. An expired HTTPS wait returns 124. Plain `wait` requires only the greeting.
 
-In v0.5.2 the CLI checks the greeting before either command attempts login. If that check fails, compare it with `spook exec ci --no-input --timeout 15 -- true` in the same job. Keep the CLI and service on matching builds.
+After a failed `run --wait`, inspect `spook ps -a` before trying another start. For a running guest with a trusted host key, use `spook exec ci --no-input --timeout 15 -- true` to check login independently.
 
-In v0.5.3 an explicit Local Network denial for `spookd` stops the greeting check. After a failed `run --wait`, inspect `spook ps -a` before starting the VM again. For a running guest with a trusted host key and working credentials, use `spook exec ci --no-input --timeout 15 -- true` to check login independently. Keep the normal provisioning steps for new guests.
-
-Since v0.5.4, only an explicit denial for `spookd` triggers a greeting check from `spook` in the operator’s session. It uses the remaining wait time and the same guest address. If the SSH server responds and the same boot is still running, doctor reports a successful greeting with an advisory. If both processes are denied, the greeting fails. An interactive session and an unattended job can have different access.
+Only an explicit denial for `spookd` triggers a greeting check from `spook` in the operator’s session. It uses the remaining wait time and the same guest address. If the SSH server responds and the same boot is still running, doctor reports a successful greeting with an advisory. If both processes are denied, the greeting fails. An interactive session and an unattended job can have different access.
 
 If the host reports a Local Network denial, check System Settings > Privacy & Security > Local Network for the responsible app if listed. The purpose string in the app explains the request. It grants no permission by itself. A refusal, an unreachable route or a missing SSH greeting has other possible causes. Compare the reserved address with the actual lease and check Remote Login. For a login failure, check the fingerprint, guest account and keys available to the job. Leave host key verification enabled.
 
 ### Wait for a provisioned guest in CI
 
-Starting with v0.5.5, choose the command that matches the current state of the VM.
+Choose the command that matches the current state of the VM.
 
 - **Already running** — `spook wait ci --authenticated --timeout 120`
 - **Stopped** — `spook run ci --wait-authenticated --timeout 120`
@@ -62,7 +73,7 @@ The job needs a trusted host key for the VM alias and a working noninteractive S
 
 Keep the normal provisioning steps for first boot and clone key rotation. For outbound HTTPS, run `spook wait ci --https github.com` separately. A failed wait can leave a running guest. Check `spook ps -a` before retrying.
 
-### Prepare a new build guest
+### Install a key over SSH instead
 
 Start with a trusted host-to-guest network. Make the matching private key available to OpenSSH on the host, either at its normal location or through the host's SSH agent. The example assumes a Keychain entry named `spook-ci` that the current session can read without interaction. Substitute your CI secret provider as needed.
 
@@ -109,7 +120,7 @@ The rotation command verifies the source alias with strict host checking, checks
 
 ### Provision a Mac from an unattended job
 
-Starting with v0.5.6, if macOS explicitly denies both greeting checks during key installation or clone key rotation, the operator’s CLI asks OpenSSH for an Ed25519 response at the same guest address. This includes first boot with saved keys and macOS environment creation. The check shares the original timeout and stops if the guest changes boots. A guest without an Ed25519 host key cannot complete this fallback.
+If macOS explicitly denies both greeting checks during key installation or clone key rotation, the operator’s CLI asks OpenSSH for an Ed25519 response at the same guest address. This includes first boot with saved keys and macOS environment creation. The check shares the original timeout and stops if the guest changes boots. A guest without an Ed25519 host key cannot complete this fallback.
 
 The CLI discards the response. It never uses that key to identify the guest. First contact still requires a trusted network. Rotation still requires the template’s trusted host key and a working login key. The CLI never retries a password or rotation through this check.
 

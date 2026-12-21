@@ -11,10 +11,11 @@ Run macOS VMs on Apple Silicon from the terminal. Keep a development VM on the X
 
 [Install](#install) · [Quick start](#quick-start) · [Workflows](#workflows) · [Commands](#commands) · [Docs](https://spooktacular.io/docs/) · [Preview VM layout](https://spooktacular.io/#layout) · [Contribute](#contribute)
 
-Spooktacular runs on a local Mac or a dedicated EC2 Mac. Each host supports **two active macOS VMs** plus ARM64 Linux guests as resources allow. The CLI and background service run on the host. One SSH session to the Mac gives you control of every guest.
+Spooktacular runs on a local Mac or a dedicated EC2 Mac. Each host supports **two active macOS VMs** plus ARM64 Linux guests as resources allow. The CLI and background service run on the host. Prepare a guest with a Bash script or public key before first boot. SSH is optional for a script-only guest.
 
 | What you want to do | Where to start |
 | --- | --- |
+| Run setup without SSH | [Write a script to the stopped guest](#first-boot) |
 | Run a command and keep your shell | [Start a VM](#quick-start) and use `spook exec` |
 | Reproduce a build on a clean machine | [Clone a template](#workflows) and discard the guest on shutdown |
 | Install a runner or an agent | [Apply a recipe](#environments) for GitHub Actions, GitLab or OpenClaw |
@@ -78,30 +79,23 @@ Run these commands on the Mac that will host the VM.
 spook create dev
 ```
 
-**2. Boot and sign in.** On a trusted network, supply an existing public key on first boot. The matching private key must be available to OpenSSH on the Mac. Set a password for the guest’s `developer` account when prompted. Provisioning accepts the first SSH server key for this VM and rejects later changes.
+**2. Boot and sign in.** Enter a new password for the guest’s `developer` account. Once SSH responds, verify the guest’s fingerprint through a trusted channel before accepting it. Enter the guest password to log in.
 
 ```sh
-spook run dev --ssh-key ~/.ssh/id_ed25519.pub --wait
+spook run dev --wait
 spook ssh dev
 ```
 
-<details>
-<summary>Connecting without an SSH key pair</summary>
-
-For interactive use, omit `--ssh-key ~/.ssh/id_ed25519.pub` and verify the fingerprint on first login. Before scripting an existing password-only Mac, run `spook provision dev --ssh-key ~/.ssh/id_ed25519.pub` with your public key. The `--wait` flag checks the SSH greeting only.
-
-</details>
-
 Inside the VM, run `sw_vers` to check the macOS version. Type `exit` to return to the host. The VM keeps running after you disconnect.
 
-**3. Check in from another terminal on the host.** List active VMs and run a command inside `dev` without opening a shell.
+**3. Check in from another terminal on the host.** List active VMs and check the address reserved for `dev`.
 
 ```sh
 spook ps
-spook exec dev -- sw_vers
+spook ip dev
 ```
 
-Arguments after `--` are literal. For a trusted shell script, use `spook exec dev --shell 'sw_vers && id'`.
+Once you have [installed a public key](#first-boot) and verified the host fingerprint, `spook exec dev -- sw_vers` runs a command without opening an interactive shell. For an existing password-only guest, see [provisioning](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/).
 
 **4. Shut down when you're done.** Request a native shutdown, then check for `stopped`. Your disk stays available for the next `spook run dev`.
 
@@ -122,6 +116,34 @@ macOS can wait for confirmation. If the request times out after 120 seconds and 
 Apple’s Virtualization framework delivers the request to the guest. Run `spook ps -a` to confirm the VM stopped. Reserve `--force` for recovery when losing unsaved data is acceptable.
 
 </details>
+
+<a id="first-boot"></a>
+
+## Prepare a Mac before it boots
+
+Use a fresh macOS restore or a template captured before its first boot. The signed writer needs administrator access on the host. It can install a script, public keys or both.
+
+<p align="center">
+  <img src="docs/assets/first-boot.svg" width="490" alt="A Bash script and a public key are written to the guest Data volume before the VM starts.">
+</p>
+
+**Run a trusted Bash script without SSH.** Save your commands as `setup.sh` on the host, then run the following commands.
+
+```sh
+spook create worker --user-data ./setup.sh --no-remote-login
+spook run worker
+```
+
+Set the guest password at first boot. The guest runs the script once as root after the account and home directory exist. Startup can finish before the script does. Have the script report its result and handle network retries. Keep credentials out of the file. [Check script status and configure unattended startup](https://spooktacular.io/docs/documentation/spooktacular/aws/).
+
+**Install a public key for later use.** Leave Remote Login enabled. Add `--user-data ./setup.sh` to the create command if you also want to run a script.
+
+```sh
+spook create keyed --ssh-key ~/.ssh/id_ed25519.pub --offline-keys
+spook run keyed
+```
+
+Keep the private key on the host. When SSH is available, run `spook ssh keyed` and verify the guest fingerprint independently before accepting it. Use `spook wait keyed --authenticated` for subsequent batch checks. [Read about key storage and revocation](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/).
 
 <a id="environments"></a>
 
@@ -204,7 +226,7 @@ Prefix each command with `spook`. Open any entry for arguments, options and defa
 | --- | --- |
 | Host readiness | [`info`](docs/commands.md#spook-info) · [`doctor`](docs/commands.md#spook-doctor) · [`service status`](docs/commands.md#spook-service-status) |
 | Defaults and profiles | [`config list`](docs/commands.md#spook-config-list) · [`config set`](docs/commands.md#spook-config-set) · [`config unset`](docs/commands.md#spook-config-unset) |
-| Installation (v0.5.2+) | [`install cancel`](docs/commands.md#spook-install-cancel) |
+| Installation | [`install cancel`](docs/commands.md#spook-install-cancel) |
 | Restore images | [`image pull`](docs/commands.md#spook-image-pull) · [`image list`](docs/commands.md#spook-image-list) · [`image rm`](docs/commands.md#spook-image-rm) |
 | VM lifecycle | [`create`](docs/commands.md#spook-create) · [`run`](docs/commands.md#spook-run) · [`wait`](docs/commands.md#spook-wait) · [`pause`](docs/commands.md#spook-pause) · [`resume`](docs/commands.md#spook-resume) · [`restart`](docs/commands.md#spook-restart) · [`stop`](docs/commands.md#spook-stop) · [`rm`](docs/commands.md#spook-rm) |
 | Inventory and networking | [`ps`](docs/commands.md#spook-ps) · [`inspect`](docs/commands.md#spook-inspect) · [`ip`](docs/commands.md#spook-ip) · [`network list`](docs/commands.md#spook-network-list) |
@@ -242,8 +264,7 @@ Run `spook config list` to inspect defaults. Command flags take precedence over 
 
 - Set the first Mac administrator with `create --user` and `--full-name`. Remote Login is enabled by default. `--no-remote-login` disables SSH, including the readiness probe and key provisioning. `--auto-login` requests graphical login and may expose the desktop to anyone with console access.
 - To add a standard account, pipe the administrator password and the new password on separate lines to `spook account add dev --user tester --password-stdin`. This requires trusted key access and leaves the guest’s Remote Login policy unchanged.
-- To authorize a login key before first boot, run `spook create worker --ssh-key ~/.ssh/id_ed25519.pub --offline-keys`. This requires host sudo. [Verify first login and revoke access](Documentation/SpookCore.docc/GuestAccess.md#install-a-public-key-before-boot).
-- For a fresh guest, run `spook create worker --user-data ./setup.sh --no-remote-login`, then `spook run worker`. The host requests sudo to stage the script. The guest runs it as root on first boot. [Check the result and plan for retries](Documentation/SpookCore.docc/AWS.md#run-a-guest-script-without-ssh).
+- For a script or SSH key on a fresh disk, use [first-boot setup](#first-boot).
 - For a one-time task over SSH, use `spook run dev --setup bootstrap.sh` with a stopped, key-provisioned guest. The host streams the script to `/bin/sh -se` as the guest user. A failed script leaves the VM running for inspection.
 
 </details>
@@ -333,7 +354,7 @@ spook ssh worker
 Start with the root EBS volume. See [Deploy on AWS](https://spooktacular.io/docs/documentation/spooktacular/aws/) for capacity planning, shared library storage and macOS privacy checks.
 
 > [!IMPORTANT]
-> On a headless EC2 Mac running v0.5.0, `spookd` could not open two additional APFS volumes even though the SSH user could. Independent EBS recovery still needs verification. Keep SIP enabled.
+> Check both volumes from the signed service before placing guests. Keep the default library on root EBS if access is denied. Validate snapshot recovery on disposable data before relying on it.
 
 To test independent backups, attach two additional EBS volumes to the **host**. [Prepare both as APFS volumes](docs/ec2-storage.md) and check the mount points before creating either guest.
 
@@ -341,7 +362,7 @@ To test independent backups, attach two additional EBS volumes to the **host**. 
   <img src="docs/assets/guest-storage.svg" width="440" alt="Two macOS guests with separate boot disks. SpookA stays online while the operator replaces SpookB." />
 </p>
 
-On v0.5.1 or later, run `spook doctor --storage /Volumes/SpookA` and repeat for the second mount. This checks whether the daemon can read each prepared directory. Test writes with two disposable guests. Stop at the first error.
+Run `spook doctor --storage /Volumes/SpookA` and repeat for the second mount. This checks whether the daemon can read each prepared directory. Test writes with two disposable guests. Stop at the first error.
 
 ```sh
 spook create dev --storage /Volumes/SpookA
@@ -363,6 +384,8 @@ For an existing stopped VM, `spook storage move` moves the VM and snapshots to a
 </p>
 
 **VM control.** `spook` sends local XPC requests to `spookd`, a non-root service managed by launchd. Both processes verify each other’s code signatures. The service checks the operator’s user ID and owns the VM through Apple’s Virtualization framework. Closing the terminal leaves the service running.
+
+**Before boot.** For offline setup, the service mounts the new guest’s Data volume. The CLI authorizes a signed writer with sudo. Only the guest runs the script. The service ejects the disk before registering the VM.
 
 **Guest access.** `spook ssh`, `exec` and `cp` connect from the host through OpenSSH. A successful start means the VM is running. `spook wait` checks the SSH greeting. A successful `spook exec dev -- id -un` confirms you can authenticate and run commands.
 
@@ -417,7 +440,7 @@ For maintainers, the [release workflow](.github/workflows/release.yml) uses Fast
 
 ## 📋 Releases
 
-[v0.5.7](https://github.com/Spooky-Labs/spooktacular/releases/tag/v0.5.7) adds first-boot Bash scripts without SSH and improves unattended SSH key provisioning. [Try the release checks](docs/ec2-retest.md#stage-a-guest-script-without-ssh).
+[Get the latest stable release](https://github.com/Spooky-Labs/spooktacular/releases/latest) for the signed macOS package, matching checksum and release-specific test plan. [Check first-boot scripts and offline keys on EC2 Mac](docs/ec2-retest.md#verify-offline-public-keys).
 
 ## 📄 License
 

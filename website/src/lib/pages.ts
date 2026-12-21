@@ -3,13 +3,13 @@ export const pages = {
     path: '',
     title: 'Spooktacular — macOS VMs on Apple Silicon',
     description:
-      'Create, run, and manage macOS virtual machines on Apple Silicon from the command line. An open-source CLI by Spooky Labs.',
+      'Run macOS VMs on Apple Silicon or EC2 Mac. Install a public key or a first-boot script on the guest disk from the command line.',
   },
   features: {
     path: 'features/',
     title: 'Features — Spooktacular',
     description:
-      'Build on a clean virtual Mac, roll back a toolchain upgrade and reconnect to a remote guest. Explore examples for macOS and EC2 Mac.',
+      'Prepare a guest before boot, build on a clean virtual Mac, roll back a toolchain upgrade and reconnect to a remote guest. Explore examples for macOS and EC2 Mac.',
   },
   roadmap: {
     path: 'roadmap/',

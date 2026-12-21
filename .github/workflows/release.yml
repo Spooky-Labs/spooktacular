@@ -250,6 +250,23 @@ jobs:
           cd distribution
           bash ../.github/scripts/download-verified-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
 
+  refresh-website:
+    needs: [staged, verify-public]
+    if: >-
+      always() && !cancelled() && github.ref_type == 'tag' &&
+      (needs.staged.outputs.published == 'true' || needs.verify-public.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # Publishing with GITHUB_TOKEN won't trigger a release event workflow.
+      # Build the site from main, even when the release came from an older tag.
+      - name: Rebuild static downloads and changelog from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   notify-tap:
     needs: [staged, verify-public]
     if: >-

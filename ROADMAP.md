@@ -6,13 +6,13 @@ The first target is a headless Apple silicon Mac running macOS 27 with two indep
 
 Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. A hosted fleet control plane, remote daemon listener and automatic execution of community recipes are outside this plan. Revisit priorities with maintainers before changing those trust boundaries.
 
-## Next release priorities after v0.5.0
+## Next release priorities
 
 ```mermaid
 flowchart TD
     accTitle: Overview
     accDescr: The target is two independent macOS builders on one Mac. Installation fixes can ship while we test storage recovery on EC2 Mac.
-    release(["v0.5.0"]):::start
+    release(["First boot"]):::start
     subgraph installs["01  /  INSTALLS"]
         access("Check destination") --> cancel("Cancel one job") --> retry(["Retry safely"]):::goal
     end
@@ -20,14 +20,14 @@ flowchart TD
         mounts[("APFS on EBS")] --> restore("Restore VM A") --> live(["VM B stays live"]):::goal
     end
     subgraph ci["03  /  CI READINESS"]
-        login("Verify SSH") --> isolation("Test boundaries") --> builds(["Compare runs"]):::goal
+        login("Verify setup") --> isolation("Test boundaries") --> builds(["Compare runs"]):::goal
     end
     release --> installs
     release --> ebs
     release --> ci
 ```
 
-**Goal.** An operator can start a build, diagnose a failed install and retry safely over SSH. A second guest should keep working throughout. These are proposed changes, not commands available in v0.5.0.
+**Goal.** An operator can start a build, diagnose a failed install and retry safely over SSH. A second guest should keep working throughout. The diagrams show what to validate next. Checked items below identify the commands already implemented.
 
 ### 1. Make installation failures recoverable on every Mac
 
@@ -46,9 +46,9 @@ flowchart TD
     explain -.-> retry
 ```
 
-- [ ] **Check the real destination before a download.** Add `spook doctor --storage PATH` and reuse its validation in create and move. Run checks in the signed service. Report the mount, ownership, available bytes and the failing operation. Distinguish access denied, wrong disk, offline storage and insufficient space. Never infer a TCC grant from an error code. Keep dry runs read-only. Require explicit consent for a temporary create, write and remove probe.
+- [ ] **Check the real destination before a download.** Reuse `spook doctor --storage PATH` validation consistently in create and move. Run checks in the signed service. Report the mount, ownership, available bytes and the failing operation. Distinguish access denied, wrong disk, offline storage and insufficient space. Never infer a TCC grant from an error code. Keep dry runs read-only. Require explicit consent for a temporary create, write and remove probe.
 - [ ] **Budget for both filesystems.** Account for the cached download, local IPSW staging, install writes and a host reserve. Avoid counting the same APFS container’s capacity twice. Explain estimates in text and JSON. Recheck during long operations and handle out-of-space errors without committing an incomplete guest.
-- [ ] **Cancel one install safely.** Use the existing operation ID to bind an authenticated cancellation request to the active job. Connect Ctrl+C and a separate `spook cancel NAME` to the same path. Support download cancellation and [Apple’s installer progress cancellation](https://developer.apple.com/documentation/virtualization/vzmacosinstaller/progress). Distinguish an explicit request from a lost SSH session. Wait for termination before releasing the installer slot. Delete only the failed job’s staging files.
+- [ ] **Cancel one install safely.** Exercise `spook install cancel NAME` against a job that finishes while cancellation is in flight. Connect Ctrl+C and a separate `spook cancel NAME` to the same path. Support download cancellation and [Apple’s installer progress cancellation](https://developer.apple.com/documentation/virtualization/vzmacosinstaller/progress). Distinguish an explicit request from a lost SSH session. Wait for termination before releasing the installer slot. Delete only the failed job’s staging files.
 - [ ] **Release test.** Exercise a full cache disk, a full guest volume, a denied directory, a disconnect, two cancel requests and a cancel racing with completion. Use disposable capacity-limited test volumes. Require an actionable error, stable JSON, no secrets in logs, no loss of existing data, a successful retry without restarting the daemon and uninterrupted commands on the other guest.
 
 ### 2. Validate independent EBS storage in parallel
@@ -76,11 +76,12 @@ flowchart TD
 ```mermaid
 flowchart TD
     accTitle: CI
-    accDescr: An open SSH port is only the first check. Verify login, setup, network access and isolation before comparing the same build across three configurations.
-    boot(["Boot guest"]):::start --> auth("Verify SSH")
-    auth --> setup("Check setup")
-    auth --> web("Test HTTPS")
-    setup & web --> secure{"Isolated?"}
+    accDescr: Prepare a guest on disk. Check the script result or verify a trusted SSH login, then check workload connectivity and isolation before comparing builds.
+    disk(["Prepare disk"]):::start --> boot("Boot guest")
+    boot -->|Script| setup("Check exit code")
+    boot -->|Public key| auth("Verify SSH login")
+    setup & auth --> web("Test required endpoints")
+    web --> secure{"Isolated?"}
     secure -->|No| stop("Hold jobs"):::hold
     secure -->|Yes| test("Run same build")
     test --> bare("Bare Mac")
@@ -107,10 +108,14 @@ Follow the [Swift concurrency plan](docs/swift-concurrency.md) for Apple guidanc
 - [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
 - [x] Suspend asynchronous commands during XPC requests and collect guest statistics with a bounded task group.
 - [ ] Migrate SSH greeting and lifecycle polling to suspending waits.
-- [ ] Add authenticated readiness and opt-in parallel batch execution while keeping existing scripts sequential.
+- [x] Verify an unattended SSH login with `spook wait NAME --authenticated`.
+- [ ] Add opt-in parallel batch execution while keeping existing scripts sequential.
 - [x] Report host MTU as context and check guest HTTPS against each recipe’s download endpoint.
 
 ## Unattended macOS provisioning
+
+- [x] Run a trusted Bash script once in a fresh guest with `--user-data` and Remote Login disabled.
+- [x] Authorize public keys directly on the stopped disk with `--offline-keys`. Keep the private key on the host.
 
 - [x] Set username, full name, Remote Login and automatic login on first boot. Accept the initial password through standard input without saving it in machine records.
 - [x] Accept multiple SSH public keys and support a retry after a slow first boot.

@@ -1,6 +1,6 @@
 # ``SpookCore``
 
-Run macOS VMs on Apple Silicon, connect to them from a terminal, and trace a command from the CLI to the virtual machine.
+Run macOS VMs on Apple Silicon. Prepare a new guest with a Bash script or public key before it boots, then manage it from the host.
 
 @Metadata {
     @DisplayName("Spooktacular")
@@ -10,7 +10,7 @@ Run macOS VMs on Apple Silicon, connect to them from a terminal, and trace a com
 
 ## Overview
 
-Use `spook` on the Mac that hosts your guests. The background service keeps each guest running after your terminal closes. For a headless host, see <doc:AWS>.
+Use `spook` on the Mac that hosts your guests. The background service keeps each guest running after your terminal closes. For a first-boot script with Remote Login disabled, see <doc:GuestAccess>. For a headless host, see <doc:AWS>.
 
 **For operators.** Follow <doc:Installation> to prepare your host, then run your first VM with <doc:GettingStarted> or try the <doc:FirstSession> tutorial. If a VM is running but a build cannot connect, follow <doc:GuestAccess>.
 

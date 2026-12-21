@@ -82,7 +82,7 @@
       <h3 class="text-lg font-semibold tracking-tight">Start a macOS VM</h3>
       <p class="text-sm leading-relaxed text-muted-foreground">
         Choose an unused name such as <code>dev</code>. The first command downloads macOS if needed
-        and installs it. Set the guest password at first boot.
+        and installs it. For this interactive example, set the guest password at first boot.
       </p>
       <Commands lines={guest} />
       <p class="text-sm leading-relaxed text-muted-foreground">

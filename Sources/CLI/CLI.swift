@@ -44,7 +44,7 @@ struct CLI {
     func send(_ request: Request, image: FileHandle? = nil, deadline: DispatchTime? = nil, files: GuestFiles? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
         if let transport { return try checked(transport(request, image)) }
-        return try checked(sendRequest(request, image: image, timeout: deadline, writer: files.map { ScriptWriter(files: $0, noInput: noInput) }))
+        return try checked(sendRequest(request, image: image, timeout: deadline, writer: files.map { GuestFileWriter(files: $0, noInput: noInput) }))
     }
 
     /// Suspends until a validated reply arrives or the local request is cancelled.

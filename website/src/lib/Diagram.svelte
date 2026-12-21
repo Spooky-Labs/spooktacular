@@ -18,7 +18,7 @@
     s.match(new RegExp('^\\s*' + key + ':\\s*(.+)', 'm'))?.[1]
   const label = (entry: MapEntry, i: number) =>
     caption(entry.source, 'accTitle') || 'Plan ' + (i + 1)
-  const scenes: Record<string, string> = { installs: 'stack', ebs: 'disks', ci: 'preflight' }
+  const scenes: Record<string, string> = { installs: 'stack', ebs: 'disks', ci: 'stage' }
   const illustration = $derived(scenes[label(item, index).toLowerCase()] ?? 'host')
   const heading = $derived(item.heading.replace(/^\d+\.\s*/, '') || label(item, index))
   let changed = $state.raw<{ source: string; svg: string }>()

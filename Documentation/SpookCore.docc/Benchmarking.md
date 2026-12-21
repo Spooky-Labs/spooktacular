@@ -45,7 +45,7 @@ Use a guest with at least four vCPUs. With the guest stopped, run the host comma
 Start the provisioned guest on its own. Check that SSH and all four vCPUs are available. Repeat the last command three times.
 
 ```shell
-spook run "$vm" --wait
+spook run "$vm" --wait-authenticated
 spook exec "$vm" -- sw_vers
 spook exec "$vm" -- sysctl -n hw.logicalcpu
 spook exec "$vm" -- /usr/bin/openssl version
@@ -99,7 +99,7 @@ bench_disk /Volumes/Build/bench
 Then start the VM and open its shell from the host.
 
 ```shell
-spook run "$vm" --wait
+spook run "$vm" --wait-authenticated
 spook ssh "$vm"
 ```
 
@@ -111,6 +111,14 @@ bench_disk "$HOME"
 ```
 
 The guest writes to its own filesystem. A shared host folder would measure a different path. Repeat the host and VM pair for each dedicated volume. Keep other guests stopped throughout each pair.
+
+### Separate first-write latency from throughput
+
+The function writes a seed file before timing the transfer. Its write rate includes feeding that file through the pipeline and flushing the output. Use it for sustained throughput. It cannot tell you how long the first write after boot took.
+
+To investigate a slow first run, use a separate test on a disposable disk. Prepare the input in memory before timing. Record the elapsed time since boot and keep the block size, total bytes, cache policy and flush operation identical. Alternate a new file and a rewrite of an existing file across boots. Time opening the file, the first write, the remaining writes, flushing and closing separately with a monotonic clock. Check all return values and the final byte count.
+
+Keep the first trial in your notes even when reporting medians. A slow pipeline can reflect CPU or input contention. A short burst can reflect buffering. A guest flush time alone cannot establish when data reached persistent storage.
 
 ### Read the results
 

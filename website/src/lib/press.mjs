@@ -1,5 +1,5 @@
 export const product =
-  'Spooktacular is an open source command-line tool from Spooky Labs Inc. for running macOS virtual machines on Apple Silicon. Developers can start two virtual Macs on one host, run tests over SSH and restore a clean environment from a snapshot. The same commands work on a local Mac and on Amazon EC2 Mac.'
+  'Spooktacular is an open source command-line tool from Spooky Labs Inc. for running macOS virtual machines on Apple Silicon. Developers can prepare a guest disk with a public key or a first-boot script, run two virtual Macs on one host and restore a clean environment from a snapshot. The same commands work on a local Mac and on Amazon EC2 Mac.'
 export const company =
   'Spooky Labs Inc. builds tools for software teams. Its GitHub app connects a team of AI agents to a repository to plan, implement and review changes. Spooky Labs also maintains Spooktacular, an open source tool for running virtual Macs.'
 export const brands = { spooktacular: 'Spooktacular', 'spooky-labs': 'Spooky Labs' }

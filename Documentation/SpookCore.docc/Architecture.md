@@ -1,16 +1,16 @@
 # Follow a command from the shell to a VM
 
-Start `dev` from a shell, then close the terminal. The background service on your Mac keeps the VM running.
+Prepare a stopped guest, boot it with Apple’s Virtualization framework and decide whether to open a remote session.
 
 ## Overview
 
-@Image(source: "Control.png", alt: "The spook client sends a request over an XPC connection that checks the signing identities of both processes. The daemon uses Virtualization for guest control. OpenSSH connects from the host directly to the guest over vmnet.")
+@Image(source: "Control.png", alt: "The CLI sends spook run dev to spookd over local XPC. The service starts the VM and holds it after the shell prompt returns.")
 
-The startup request stays on the host. A later `spook ssh dev` opens a separate connection directly to the guest.
+The host controls the VM over local XPC. Creating a disk, starting a VM and running a command inside it are separate operations.
 
 ### 1. Parse the command
 
-For `spook run dev --wait`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI inspects the machine before asking for a first-boot password. It creates a ``Request`` and passes it to ``CLI/send(_:image:deadline:files:)``.
+For `spook create dev --user-data ./setup.sh --no-remote-login`, the CLI validates a local Bash file. It sends a `create` request with the requested settings and keeps the file contents in the operator’s process. Add `--ssh-key ~/.ssh/id_ed25519.pub --offline-keys` **in place of** `--no-remote-login` to stage a public key as well.
 
 ### 2. Cross the process boundary
 
@@ -18,17 +18,20 @@ The CLI opens the launchd Mach service and requires the daemon's signing identit
 
 ``Service/perform(_:image:reply:)`` decodes the message and hands it to ``Manager/handle(_:image:)`` on the main actor. The CLI can exit after a successful start because the daemon retains the running VM.
 
-For `spook stats --guest`, ``CLI/sendAsync(_:deadline:)`` suspends while the daemon returns a snapshot. Cancellation ends the local wait and invalidates that connection. Always check state before retrying an interrupted mutation.
+### 3. Write optional files while the guest is stopped
 
-``GuestReading/collect(_:includeUsage:probe:)`` reads up to two running guests concurrently over OpenSSH. Only the parent updates the result array, preserving the order of the snapshot. A probe failure affects one row. A cancelled sample produces no partial report.
+For a fresh restore or an unbooted macOS template, the service reserves the name, attaches the disk and matches its APFS System and Data volumes. It mounts Data privately and calls back on the authenticated connection. The CLI verifies its installed writer, requests sudo authorization and supplies the payload through an anonymous file descriptor. The writer checks the device again and creates files at fixed guest paths. The service ejects the disk before registering the VM.
 
-#### First-boot scripts (development builds)
+- `--user-data` installs a Bash file and a one-shot guest LaunchDaemon. Only the guest executes the script.
+- `--offline-keys` installs root-owned public keys and an OpenSSH configuration file. The guest reads those keys directly. The private key stays on the host.
 
-For `create --user-data`, the operator’s CLI reads the script and keeps it out of the XPC request. The service holds the new VM’s name while it attaches the unbooted disk and verifies which APFS Data volume belongs to the guest system. It asks the same CLI connection to stage the files. The CLI verifies its installed writer, obtains administrator authorization through sudo, and passes the script through an anonymous file descriptor.
+Either can be used alone. Without either option the offline writer stays out of the creation path. See <doc:AWS> for unattended authorization and <doc:GuestAccess> for SSH host verification.
 
-The writer checks the mounted device and creates two files with fixed names inside the guest. The service ejects the image before it registers the VM. The host never runs the supplied script. On first boot the guest’s own launchd runs the job, which claims a directory before starting Bash. See <doc:AWS> for unattended setup and result handling.
+### 4. Start the VM
 
-### 3. Build the hardware
+For `spook run dev`, ``Spook/Run`` describes the arguments and ``CLI/run(_:)`` selects the operation. The CLI checks whether first boot needs a guest password. The service starts the VM with the requested account and Remote Login settings. Inside macOS, the launch job waits for the account and its home directory before invoking Bash as root. Startup can return before the script finishes.
+
+#### Hardware and networking
 
 ``Hardware/makeVM(_:)`` combines platform identity, storage, and networking. Each machine has a dedicated shared-mode vmnet network with a DHCP reservation.
 
@@ -38,14 +41,18 @@ When creating a machine, ``Network/routes()`` reads the host’s IPv4 routes thr
 
 > Important: Separate network reservations are not a firewall. Verify the host routing and filtering policy before running mutually untrusted guests.
 
-### 4. Observe the guest
+### 5. Observe the guest
+
+Use `spook ps` and `spook inspect dev` for VM state. When Remote Login is disabled, arrange for the script to report completion or inspect its exit code in the guest. The remaining checks require SSH.
 
 For a plain `spook wait dev` or `run --wait`, the CLI asks `spookd` to read the SSH greeting. The service uses port 22 at the running VM’s reserved address. It rejects a result if that boot ended during the check. Each request allows up to ten seconds of probing. The CLI can request another check within its wait budget.
 
-In v0.5.4, an explicit Local Network denial from the daemon lets the CLI try the same greeting parser in the operator’s session. The daemon supplies a per-boot identifier. The CLI checks it against a fresh inspection before accepting the result or retrying. A different boot invalidates the result even if the VM still has the same address.
+An explicit Local Network denial from the daemon lets the CLI try the same greeting parser in the operator’s session. The daemon supplies a per-boot identifier. The CLI checks it against a fresh inspection before accepting the result or retrying. A different boot invalidates the result even if the VM still has the same address.
 
 The operator’s OpenSSH client handles host trust, authentication and remote commands. The greeting request carries no login credentials. See <doc:GuestAccess> for credential handling and <doc:Lifecycle> for asynchronous shutdown.
 
-### 5. Verify a change
+For `spook stats --guest`, ``CLI/sendAsync(_:deadline:)`` obtains a snapshot from the service. ``GuestReading/collect(_:includeUsage:probe:)`` reads up to two running guests concurrently over OpenSSH and preserves the order of the snapshot. A failed probe affects one row.
+
+### 6. Verify a change
 
 Change the argument declarations and their documentation together. Use the Swift Testing fixtures to exercise the CLI and an anonymous XPC listener. Run `swift test` and `bundle exec fastlane mac docc` from the checkout. Reserve live tests for disposable guests on a signed installation.

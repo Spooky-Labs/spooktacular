@@ -11,8 +11,7 @@ struct GuestFiles: Codable, Sendable {
     /// Bound the input and revalidate it on both sides of the privilege boundary.
     func validate() throws {
         if let script {
-            guard !script.isEmpty, script.count <= GuestScript.limit, !script.contains(0),
-                  String(data: script, encoding: .utf8) != nil else { throw Failure("Invalid first-boot script.") }
+            guard GuestScript.isValid(script) else { throw Failure("Invalid first-boot script.") }
         }
         guard script != nil || !keys.isEmpty, keys.count <= 64 else {
             throw Failure("Supply a script or up to 64 offline SSH public keys.", code: 2)
@@ -30,7 +29,7 @@ struct GuestFiles: Codable, Sendable {
 }
 
 /// One callback, on the same authenticated connection as create. No file path or script in Request.
-final class ScriptWriter: NSObject, UserDataWriter, Sendable {
+final class GuestFileWriter: NSObject, UserDataWriter, Sendable {
     private let payload: Mutex<GuestFiles?>
     private let noInput: Bool
 
@@ -63,21 +62,22 @@ enum GuestScript {
     /// Fixed guest LaunchDaemon filename.
     static let job = "com.spooktacular.user-data.plist"
 
+    /// Use the same script constraints before staging and in the privileged writer.
+    static func isValid(_ bytes: Data) -> Bool {
+        !bytes.isEmpty && bytes.count <= limit && !bytes.contains(0) && String(data: bytes, encoding: .utf8) != nil
+    }
+
     /// Read a bounded regular file before asking the service to create anything.
     static func read(_ path: String) throws -> Data {
         let fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw Failure("Cannot open --user-data file.", code: 2) }
         let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? file.close() }
-        return try read(file)
-    }
-
-    private static func read(_ file: FileHandle) throws -> Data {
         var s = stat()
         guard fstat(file.fileDescriptor, &s) == 0, s.st_mode & S_IFMT == S_IFREG,
               s.st_size > 0, s.st_size <= limit,
               let bytes = try file.read(upToCount: limit + 1), bytes.count == s.st_size,
-              !bytes.contains(0), String(data: bytes, encoding: .utf8) != nil else {
+              isValid(bytes) else {
             throw Failure("--user-data requires a nonempty UTF-8 Bash file up to 1 MiB without NUL bytes.", code: 2)
         }
         return bytes
@@ -128,7 +128,7 @@ enum GuestScript {
             throw Failure("Invalid guest file input.")
         }
         let files = try JSONDecoder().decode(GuestFiles.self, from: bytes)
-        try writePair(root: fd, device: device, owner: 0, group: 0, user: args[2], scriptBytes: files.script, keys: files.keys)
+        try writeGuestFiles(root: fd, device: device, owner: 0, group: 0, user: args[2], scriptBytes: files.script, keys: files.keys)
     }
 
     /// Return a descriptor for an isolated APFS volume, never the host filesystem.
@@ -183,7 +183,7 @@ enum GuestScript {
     }
 
     /// Create new root-owned files relative to the pinned Data mount without following links.
-    static func writePair(root: Int32, device: dev_t, owner: uid_t, group: gid_t,
+    static func writeGuestFiles(root: Int32, device: dev_t, owner: uid_t, group: gid_t,
                           user: String, scriptBytes: Data?, keys: [String] = []) throws {
         guard validIdentifier(user) else { throw Failure("Invalid first-boot account.") }
         try GuestFiles(script: scriptBytes, keys: keys).validate()

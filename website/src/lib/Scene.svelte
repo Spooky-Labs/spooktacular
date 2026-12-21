@@ -4,9 +4,17 @@
     name,
     ghost = import.meta.env.BASE_URL + 'ghost.png',
     label,
+    files = 'both',
     restoreFirst = false,
     class: classes = '',
-  }: { name: string; ghost?: string; label?: string; restoreFirst?: boolean; class?: string } = $props()
+  }: {
+    name: string
+    ghost?: string
+    label?: string
+    files?: string
+    restoreFirst?: boolean
+    class?: string
+  } = $props()
   const prefix = $derived(name + '-')
 </script>
 
@@ -78,6 +86,39 @@
     {@render unit(220, 143, 0.62, 'base', false)}
     {@render unit(105, 48, 0.52, 'divide left')}
     {@render unit(335, 48, 0.52, 'divide right')}
+  {:else if name === 'stage'}
+    {#key files}
+      <g stroke="var(--bright)" stroke-width="1.6" stroke-linecap="round">
+        <g transform="translate(65 47)" opacity={files === 'key' ? 0.35 : 1}>
+          <path d="M-18-23H5l13 13v33h-36ZM5-23v13h13" fill="var(--background)" />
+          <path d="m-10-4 6 6-6 6M0 9h10" stroke="var(--signal)" stroke-width="2.5" />
+          <text y="46">setup.sh</text>
+        </g>
+        <g transform="translate(65 153)" opacity={files === 'script' ? 0.35 : 1}>
+          <path d="M-4 5a14 14 0 1 1 0-10H22l6 5-7 7-5-5-5 5-5-5-3 3Z" fill="var(--background)" />
+          <circle cx="-19" cy="0" r="3.5" fill="var(--signal)" stroke="none" />
+          <text y="39">Public key</text>
+        </g>
+        {#each ['M96 48h36l47 23v58l34 17', 'M108 152h38l38 19h31'] as path, i}
+          <path d={path} stroke="var(--edge)" stroke-dasharray="2 5" />
+          {#if files === 'both' || files === (i ? 'key' : 'script')}
+            <path d={path} class="deposit" pathLength="1" stroke="var(--signal)"
+              stroke-width="3" style:animation-delay={i * 0.45 + 's'} />
+          {/if}
+        {/each}
+      </g>
+      <g transform="translate(309 153) scale(.73)">
+        {#each [16, 0] as offset}
+          <g transform={'translate(0 ' + offset + ')'}>
+            <use href={'#' + prefix + 'mini-lid'} stroke="var(--signal)" stroke-width="2"
+              fill="var(--background)" />
+            <use href={'#' + prefix + 'mini-lid'} fill={'url(#' + prefix + 'wire-grid)'} />
+          </g>
+        {/each}
+      </g>
+      {@render unit(309, 64, 0.73, 'staged-guest')}
+      <text x="309" y="189" class="arrive">Data</text>
+    {/key}
   {:else if name === 'branch'}
     {@render link('M220 81V91L98 151M220 91L342 151')}
     <g transform="translate(220 49) scale(.47)">
@@ -200,13 +241,13 @@
     {/each}
     {@render disk(220, 'EBS')}
   {:else if name === 'disks'}
-    {#each restoreFirst ? [335,105] : [105,335] as x, i}
+    {#each restoreFirst ? [335, 105] : [105, 335] as x, i}
       <g class:replace={i === 1}>
         {@render link('M' + x + ' 123v20')}
         {#if !i}
           <path
             class="activity"
-            d="M105 123v20"
+            d={'M' + x + ' 123v20'}
             pathLength="1"
             stroke="var(--bright)"
             stroke-dasharray=".18 1"

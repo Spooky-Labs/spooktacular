@@ -39,7 +39,7 @@
     lead: string
     toc: { text: string; anchor: string }[]
   }
-  let { doc, version }: { doc: Page; version: string } = $props()
+  let { doc }: { doc: Page } = $props()
   const guide = 'documentation/spooktacular/'
   const root = 'documentation/spookcore'
   const tutorial = 'tutorials/spooktacular'
@@ -58,7 +58,7 @@
       items: [
         { name: 'Deploy on AWS', icon: Cloud, path: guide + 'aws', art: 'host' },
         { name: 'Benchmarking', icon: Gauge, path: guide + 'benchmarking', art: 'benchmark' },
-        { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: '' },
+        { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: 'stage' },
         { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
         { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
         {
@@ -103,9 +103,9 @@
     },
     {
       key: 'architecture',
-      name: 'Follow a command',
-      detail: 'See where signed XPC ends and where a direct SSH connection begins.',
-      art: 'network',
+      name: 'How a VM starts',
+      detail: 'Follow a script from your shell to the guest disk and through first boot.',
+      art: 'stage',
     },
   ]
 </script>
@@ -144,11 +144,11 @@
     {#if overview}
       <div class="intro-doc">
         <div>
-          <div class="eyebrow">Spooktacular · {version}</div>
+          <div class="eyebrow">Spooktacular</div>
           <h1>Documentation<span class="text-signal">.</span></h1>
           <p class="lead">
-            One Apple Silicon Mac can run two macOS guests. Keep a development VM open while a
-            second guest runs your test suite on a clean install.
+            Run two macOS guests on one Apple Silicon Mac. Give a new guest a first-boot script,
+            install a public key on disk or sign in interactively.
           </p>
           <div class="mt-6 flex flex-wrap gap-2">
             <Button href={url(guide + 'installation')}>
@@ -164,7 +164,8 @@
         <p>
           On an Apple Silicon Mac running macOS 27 or later, open Terminal or SSH into the host.
           Choose an unused VM name. <code>spook create</code> downloads a compatible restore image
-          from Apple if needed.
+          from Apple if needed. For unattended setup, <a href={url(guide + 'guestaccess')}>choose a
+            script or public key</a> before creating the VM.
         </p>
         <div class="listing" data-language="shell">
           <pre><code

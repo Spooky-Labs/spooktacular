@@ -4,6 +4,8 @@ Install GitHub Actions Runner in a macOS VM named `build`. The host prepares the
 
 ## Overview
 
+Recipes execute steps over SSH. For a single Bash script that needs to run as root without SSH, use `spook create build --user-data ./setup.sh --no-remote-login` and then `spook run build`. See <doc:GuestAccess> for first-boot options.
+
 > Important: Only apply recipes you trust. Installers can modify the guest and read its credentials. Restrict self-hosted runners to trusted workloads.
 
 ### Build the recipe on the host
@@ -25,7 +27,7 @@ If `build` is already running, has SSH access and has no runner installed, you c
 
     spook environment apply build runner.json
 
-The v0.5.7 recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
+The bundled recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
 
 ### Connect the runner to GitHub
 

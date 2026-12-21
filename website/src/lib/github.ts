@@ -5,7 +5,7 @@ import type { Release } from './links'
 // with GitHub's ETags. An idle tab never polls or starts overlapping requests.
 export function watchRepository(
   setStars: (count: number) => void,
-  setRelease: (release: NonNullable<Release>) => void,
+  setRelease: (release: Release) => void,
 ) {
   const controller = new AbortController()
   let pending = false
@@ -54,7 +54,7 @@ export function watchRepository(
       }
       if (response.ok) return await response.json()
     } catch {
-      // Retain the last known data or the static build's verified download.
+      // Stars can stay cached. A failed installer lookup falls back to GitHub’s latest page.
     }
   }
 
@@ -63,14 +63,16 @@ export function watchRepository(
     pending = true
     next = Date.now() + 60_000
     try {
+      // Resolve the package independently of the star count.
+      const latest = await request('/releases/latest')
+      if (controller.signal.aborted) return
+      setRelease(installer(latest))
       const count = (await request(''))?.stargazers_count
       if (Number.isSafeInteger(count) && count >= 0) {
         setStars(count)
         write(starKey, count)
         write(starKey + ':time', Date.now())
       }
-      const release = installer(await request('/releases/latest'))
-      if (release) setRelease(release)
     } finally {
       pending = false
     }
