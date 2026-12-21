@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import Brand from './Brand.svelte'
   import { Menu, ChevronDown } from '@lucide/svelte'
   import * as Sheet from '$lib/components/ui/sheet'
@@ -9,6 +10,11 @@
   import ModeToggle from './ModeToggle.svelte'
   import Stars from './Stars.svelte'
 
+  // A prerendered menu cannot respond to clicks until hydration finishes.
+  let ready = $state(false)
+  onMount(() => {
+    ready = true
+  })
   let mobile = $state(false)
   let opened = $state(false)
   import type { SitePage } from './pages'
@@ -77,6 +83,7 @@
       {@render pageLink(menu[0])}
       <Popover.Root bind:open={opened}>
         <Popover.Trigger
+          disabled={!ready}
           aria-current={page === 'docs' ? 'page' : undefined}
           class="flex cursor-pointer items-center gap-1 hover:text-foreground"
         >
@@ -99,6 +106,7 @@
     <div class="min-[1000px]:hidden">
       <Sheet.Root bind:open={mobile}>
         <Sheet.Trigger
+          disabled={!ready}
           class={buttonVariants({ variant: 'ghost', size: 'icon-lg' })}
           aria-label="Open navigation"
         >

@@ -1,9 +1,9 @@
 # Test independent VM storage on EC2 Mac
 
 > [!IMPORTANT]
-> This is a validation procedure. The v0.5.0 headless EC2 Mac test stopped at the first directory access check on both extra mounts. The root EBS library worked. A later run after a privacy grant and graphical login exercised guests on both extra volumes. It did not isolate which change mattered or demonstrate recovery. Read [Deploy on AWS](../Documentation/SpookCore.docc/AWS.md) before selecting a layout.
+> Test service access and recovery on disposable volumes first. If access fails, keep the default library on root EBS and follow the [deployment guide](../Documentation/SpookCore.docc/AWS.md).
 
-Install Spooktacular v0.5.0 or later. Use the same version of the CLI and service. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
+Install the current release. Use the same version of the CLI and service. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
 
 ## Prepare the Mac
 
@@ -35,7 +35,7 @@ The service checks mount paths, APFS UUIDs, ownership and permissions. It has no
 
 ## Check service access
 
-On v0.5.1 or later, check both prepared directories as the registered operator. These read-only checks run in the service and can trigger a host privacy prompt. If a check times out, resolve any pending prompt before retrying.
+Check both prepared directories as the registered operator. These read-only checks run in the service and can trigger a host privacy prompt. If a check times out, resolve any pending prompt before retrying.
 
 ```sh
 spook doctor --storage /Volumes/SpookA
@@ -49,7 +49,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-From v0.5.1 the move preview fails if the private folder is missing or inaccessible. Earlier releases could skip this check. Only a real operation tests writing. `create --dry-run` runs on the client. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
+The move preview fails if the private folder is missing or inaccessible. Only a real operation tests writing. `create --dry-run` runs on the client. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/SpookCore.docc/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
 
 ## Test without changing privacy settings
 

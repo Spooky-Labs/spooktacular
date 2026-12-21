@@ -18,11 +18,10 @@ export function sequence(name: string, label: string) {
 import Docs from './lib/Docs.svelte'
 import DocsHeader from './lib/DocsHeader.svelte'
 import type { ComponentProps } from 'svelte'
-import metadata from './lib/generated/repository.json'
 
 export function renderDoc(doc: ComponentProps<typeof Docs>['doc']) {
   const header = render(DocsHeader)
-  const content = render(Docs, { props: { doc, version: metadata.snapshot.version } })
+  const content = render(Docs, { props: { doc } })
   return {
     head: header.head + content.head,
     body: '<div id="docs-header">' + header.body + '</div>' + content.body,

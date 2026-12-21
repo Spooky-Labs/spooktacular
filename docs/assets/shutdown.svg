@@ -18,6 +18,8 @@
   &amp; .right { --dx: -1; }
   &amp; .base { animation: 1.6s ease-in-out 0s 1 normal backwards running settle; }
   &amp; .divide { animation: 1.6s ease-in-out 0s 1 normal backwards running fork; }
+  &amp; .deposit { animation: 1.1s ease-in-out 0s 1 normal backwards running trace; }
+  &amp; .staged-guest { animation: 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.6s 1 normal backwards running lift-guest; }
   &amp; .clone { animation: 1.65s cubic-bezier(0.45, 0, 0.18, 1) 0.42s 1 normal backwards running copy-guest; }
   &amp; .checkpoint { animation: 3.5s ease-in-out 0s 1 normal backwards running archive; }
   &amp; .revert { animation: 3.9s ease-in-out 0s 1 normal none running restore; }
@@ -25,6 +27,10 @@
   &amp; .line { animation: 1.05s ease-in-out 1.25s 1 normal backwards running trace; }
   &amp; .remote { animation: 1s ease-out 0s 1 normal backwards running boot; }
   &amp; .arrive { animation: 0.5s ease 2.15s 1 normal backwards running boot; }
+}
+@keyframes lift-guest {
+  0% { opacity: 0; transform: translateY(88px); }
+  44% { opacity: 1; }
 }
 @keyframes settle {
   0% { transform: translateY(-85px); }

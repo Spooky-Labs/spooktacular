@@ -1,6 +1,6 @@
 # Concurrent guest operations
 
-In v0.4.5, asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. The daemon, wire format and OpenSSH trust policy are unchanged. v0.5.5 adds authenticated readiness. Parallel batch execution remains a proposal.
+Asynchronous commands suspend during XPC requests. `spook stats --guest` collects up to two independent SSH readings at a time. Authenticated readiness checks a verified login. Parallel batch execution remains a proposal.
 
 ## Shipped behavior and proposed commands
 

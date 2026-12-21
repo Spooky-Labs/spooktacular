@@ -34,6 +34,7 @@ try {
     await page.evaluate(
       async ([heading, svg]) => {
         const title = document.querySelector('h1')
+        title.style.fontSize = ''
         title.textContent = heading
         document.querySelector('main').innerHTML = svg
         await document.fonts.ready

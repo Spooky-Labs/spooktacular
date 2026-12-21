@@ -27,7 +27,7 @@ if (header) {
 
 // The complete diagram is the default for static readers. Play a scene once,
 // when the reader reaches the associated workflow.
-if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+if ('IntersectionObserver' in window) {
   const observer = new IntersectionObserver(
     (entries) => {
       for (const { target, intersectionRatio } of entries) {

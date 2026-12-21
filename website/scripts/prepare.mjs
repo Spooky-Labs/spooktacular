@@ -75,37 +75,10 @@ async function github(path) {
 }
 const repo = await github('')
 const release = await github('/releases/latest')
-// Keep the last good build through rate limits. A fresh, offline checkout
-// can still serve the package verified in scripts/verified-release.json.
-const file = 'src/lib/generated/repository.json'
-const previous = await readFile(file, 'utf8')
-  .then(JSON.parse)
-  .catch(() => null)
-const stars = Number.isSafeInteger(repo?.stargazers_count)
-  ? repo.stargazers_count
-  : (previous?.stars ?? null)
-const fallback = JSON.parse(await readFile('scripts/verified-release.json', 'utf8'))
-const selected = installer(release)
-  ? release
-  : installer(previous?.assets)
-    ? previous.assets
-    : fallback
-const snapshot = installer(selected)
-if (!snapshot) throw Error('The verification snapshot must contain an installer and its checksum.')
-const assets = {
-  tag_name: selected.tag_name,
-  published_at: snapshot.published,
-  assets: selected.assets
-    .filter((a) => a?.name === snapshot.name || a?.name === snapshot.name + '.sha256')
-    .map(({ name, browser_download_url, state, size, digest }) => ({
-      name,
-      browser_download_url,
-      state,
-      size,
-      digest,
-    })),
-}
-await writeFile(file, JSON.stringify({ api, stars, snapshot, assets }) + '\n')
+// The release is a single unit. Never pair a new label with a cached installer.
+const stars = Number.isSafeInteger(repo?.stargazers_count) ? repo.stargazers_count : null
+const snapshot = installer(release)
+await writeFile('src/lib/generated/repository.json', JSON.stringify({ stars, snapshot }) + '\n')
 // Preserve the public schema, manual, agent index, release assets and guidance at their
 // existing paths. Output stays outside the Swift source and Pages source directories.
 await rm('static/assets', { recursive: true, force: true })

@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 232" width="440" height="232"><style>
+        :root {--foreground:#222;--background:white;--signal:#006b53;--muted-foreground:#444;
+          --bright:#333;--edge:#858585;--rim:#aaa;color:var(--foreground);font-family:ui-monospace,monospace}
+        .mini-art {
+  &amp; .ports { --contact: #aaa; fill: rgb(23, 23, 23); stroke: rgb(221, 221, 221); stroke-width: 0.8; }
+  &amp; .wire .ports { --contact: var(--edge); fill: var(--background); stroke: var(--bright); stroke-width: 1.4; }
+  &amp; .ports .led { stroke: rgb(52, 52, 52); stroke-width: 1; }
+  &amp; .mesh, &amp; .hidden-edge { stroke: var(--bright); stroke-opacity: 0.36; stroke-width: 1; }
+  &amp; .hidden-edge { stroke-dasharray: 4, 5; stroke-opacity: 0.45; }
+  &amp; .wire.inactive { opacity: 0.62; }
+  &amp; .led { fill: var(--signal); }
+  &amp; .chip { image-rendering: pixelated; }
+}
+.scene { --bright: #333; --edge: #858585; --rim: #aaa; display: block; width: 100%; height: auto; max-width: 100%; font-family: ui-monospace, monospace; }
+.scene text { fill: var(--foreground); stroke: none; font-size: 18px; text-anchor: middle; }
+@media (prefers-reduced-motion: no-preference){.scene.playing {
+  &amp; .left { --dx: 1; }
+  &amp; .right { --dx: -1; }
+  &amp; .base { animation: 1.6s ease-in-out 0s 1 normal backwards running settle; }
+  &amp; .divide { animation: 1.6s ease-in-out 0s 1 normal backwards running fork; }
+  &amp; .deposit { animation: 1.1s ease-in-out 0s 1 normal backwards running trace; }
+  &amp; .staged-guest { animation: 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 1.6s 1 normal backwards running lift-guest; }
+  &amp; .clone { animation: 1.65s cubic-bezier(0.45, 0, 0.18, 1) 0.42s 1 normal backwards running copy-guest; }
+  &amp; .checkpoint { animation: 3.5s ease-in-out 0s 1 normal backwards running archive; }
+  &amp; .revert { animation: 3.9s ease-in-out 0s 1 normal none running restore; }
+  &amp; .back { animation: 1.2s ease 1.5s 1 normal backwards running trace; }
+  &amp; .line { animation: 1.05s ease-in-out 1.25s 1 normal backwards running trace; }
+  &amp; .remote { animation: 1s ease-out 0s 1 normal backwards running boot; }
+  &amp; .arrive { animation: 0.5s ease 2.15s 1 normal backwards running boot; }
+}
+@keyframes lift-guest {
+  0% { opacity: 0; transform: translateY(88px); }
+  44% { opacity: 1; }
+}
+@keyframes settle {
+  0% { transform: translateY(-85px); }
+}
+@keyframes fork {
+  0% { opacity: 0; transform: translate(calc(var(--dx) * 221px), 82px) scale(1.2); }
+  32% { opacity: 1; }
+}
+@keyframes copy-guest {
+  0% { opacity: 0; transform: translate(calc(var(--dx) * 218px), -173px) scale(0.76); }
+  45% { opacity: 1; }
+}
+@keyframes archive {
+  0%, 100% { transform: translateY(0px); }
+  35%, 60% { transform: translateY(15px); }
+}
+@keyframes restore {
+  0%, 100% { transform: translateY(0px); }
+  35%, 60% { transform: translateY(-12px); }
+  70% { opacity: 0.25; }
+  90% { opacity: 1; }
+}
+@keyframes boot {
+  0% { opacity: 0; transform: translateY(10px); }
+}
+@keyframes trace {
+  0% { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  100% { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}}
+@media (prefers-reduced-motion: no-preference){.scene.playing {
+  &amp; .package { animation: 2.6s ease-in-out 0s 1 normal both running install-package; }
+  &amp; .tick { animation: 0.45s ease-out 0s 1 normal backwards running trace; }
+  &amp; .first-boot { animation: 2.35s cubic-bezier(0.45, 0, 0.18, 1) 0s 1 normal backwards running provision; }
+  &amp; .reply { animation: 0.9s ease-in-out 2.2s 1 normal backwards running trace; }
+  &amp; .shell { animation: 0.26s ease 3.05s 1 normal backwards running boot; }
+  &amp;[data-scene="disks"] .line { animation: auto ease 0s 1 normal none running none; }
+  &amp; .replace .volume { animation: 3.65s ease-in-out 0s 1 normal none running swap; }
+  &amp;[data-scene="disks"] .replace .line { animation: 3.85s ease-in-out 0s 1 normal none running reconnect; }
+  &amp; .replace .target { animation: 3.95s ease-in-out 0s 1 normal none running suspend; }
+  &amp; .activity { animation: 0.95s linear 0s 4 normal backwards running transfer; }
+}
+@keyframes install-package {
+  0% { opacity: 0; transform: translateY(-40px); }
+  24%, 55% { opacity: 1; transform: translateY(0px); }
+  83%, 100% { opacity: 0; transform: translateY(75px); }
+}
+@keyframes provision {
+  0%, 15% { opacity: 0; transform: translate(-360px, 24px); }
+  35% { opacity: 1; transform: translate(-360px, 24px); }
+  60% { transform: translate(-183px, -35px); }
+}
+@keyframes swap {
+  0%, 24%, 84%, 100% { opacity: 1; transform: translateX(0px); }
+  46% { opacity: 0; transform: translateX(65px); }
+  50% { opacity: 0; transform: translateY(42px); }
+}
+@keyframes reconnect {
+  0%, 100% { stroke-dasharray: 1; stroke-dashoffset: 0; }
+  25%, 78% { stroke-dasharray: 1; stroke-dashoffset: 1; }
+}
+@keyframes suspend {
+  18%, 83% { opacity: 0.48; }
+}
+@keyframes transfer {
+  0% { stroke-dashoffset: 0.18; }
+  100% { stroke-dashoffset: -1; }
+}}
+@media (prefers-reduced-motion: no-preference){}
+@media (prefers-reduced-motion: no-preference){@keyframes reveal-step {
+  0% { opacity: 0; }
+}
+@keyframes name-step {
+  0% { opacity: 0.28; transform: translateY(3px); }
+}
+@keyframes finish-shutdown {
+  0% { opacity: 1; }
+}}
+@media (max-width: 650px){}
+@media (prefers-reduced-motion: no-preference){@keyframes fill-guest {
+  0% { opacity: 0; transform: translateY(66px); }
+  18% { opacity: 1; }
+  100% { transform: translateY(0px); }
+}
+@keyframes install-runner {
+  0% { opacity: 0; transform: translateY(66px); }
+  15% { opacity: 1; }
+  37%, 46% { transform: translateY(43px); }
+  70%, 78% { transform: translateY(22px); }
+  100% { transform: translateY(0px); }
+}
+@keyframes resolve-recipe {
+  0% { opacity: 0; transform: translateY(-10px); }
+}
+@keyframes appear-state {
+  0% { opacity: 0; }
+}
+@keyframes trace-phase {
+  0% { transform: scaleX(0); }
+}}
+        @media (prefers-color-scheme:dark) {
+          :root, .scene {--background:#0d1117;--foreground:#eee;--muted-foreground:#ddd;
+            --bright:#ddd;--edge:#949494;--rim:#dadada;--signal:#59ffd7}
+        }
+      </style><svg class="scene mini-art playing" data-scene="stage" role="img" aria-label="SSH and CI" aria-hidden="false" viewBox="0 0 440 232" width="440" height="232" fill="none" stroke-linejoin="round"><defs><path id="stage-mini-lid" d="M-139.6 0A39.6 19.8 0 0 1 -128 -14L-28 -64A39.6 19.8 0 0 1 28 -64L128 -14A39.6 19.8 0 0 1 128 14L28 64A39.6 19.8 0 0 1 -28 64L-128 14A39.6 19.8 0 0 1 -139.6 0Z"/><path id="stage-mini-front" d="M-139.6 0A39.6 19.8 0 0 0 -128 14L-28 64A39.6 19.8 0 0 0 28 64L128 14A39.6 19.8 0 0 0 139.6 0"/><path id="stage-mini-sides" d="M-139.6 0V66A39.6 19.8 0 0 0 -128 80L-28 130A39.6 19.8 0 0 0 28 130L128 80A39.6 19.8 0 0 0 139.6 66V0A39.6 19.8 0 0 1 128 14L28 64A39.6 19.8 0 0 1 -28 64L-128 14A39.6 19.8 0 0 1 -139.6 0Z"/><path id="stage-mini-foot" d="M-103 65Q-102 76 -97 82 A97 48.5 0 0 0 97 82Q102 76 103 65A103 51.5 0 0 1 -103 65Z"/><pattern id="stage-wire-grid" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 0 40 20M40 0 0 20" class="mesh"/></pattern><linearGradient id="stage-silver" x1="0" y1="0" x2=".87" y2="1"><stop stop-color="#fff"/><stop offset=".46" stop-color="#ebebeb"/><stop offset="1" stop-color="#c6c6c6"/></linearGradient><linearGradient id="stage-alloy"><stop stop-color="#979797"/><stop offset=".035" stop-color="#cecece"/><stop offset=".24" stop-color="#c1c1c1"/><stop offset=".407" stop-color="#b8b8b8"/><stop offset=".46" stop-color="#c4c4c4"/><stop offset=".49" stop-color="#bcbcbc"/><stop offset=".55" stop-color="#939393"/><stop offset=".6" stop-color="#878787"/><stop offset=".94" stop-color="#989898"/><stop offset="1" stop-color="#777"/></linearGradient><linearGradient id="stage-bevel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".15"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".13"/></linearGradient><linearGradient id="stage-foot"><stop stop-color="#151515"/><stop offset=".28" stop-color="#343434"/><stop offset=".7" stop-color="#101010"/><stop offset="1" stop-color="#303030"/></linearGradient><radialGradient id="stage-ground"><stop stop-opacity=".55"/><stop offset="1" stop-opacity="0"/></radialGradient><mask id="stage-guest-logo" maskUnits="userSpaceOnUse" x="-32" y="-32" width="64" height="64" style="mask-type:alpha"><image x="-32" y="-32" width="64" height="64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAxklEQVR4nNVXSw5EIQgDYrj/ednMrEwmExHqJ8SuXnzQIvUTiYrBaIKZffq3qnI0HkHopQ7YzywzyHRCqBjyhAUGth6xQagYfGPWSDe42oJ2kmyl8HaaEIWcJrxagA4s8MaydslO27vITDCyjRHh3UU4ypcdwllcNlaoGBwFoFag8RLXOBY5dSbwTCRK/p9ZlLO9CG9ArrA+X4BduHSO3IYedgpuK0nokQxboIBAdrt6nJwV6mLecywqwPvHWeEV8ie2IVXjC7IrbDu+CqlCAAAAAElFTkSuQmCC" class="chip"/></mask><pattern id="stage-grid" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 0 40 20M0 20 40 0" stroke="currentColor" stroke-opacity=".09" stroke-width=".65"/><path d="M17 10h6m-3 -3v6" stroke="currentColor" stroke-opacity=".21"/></pattern><radialGradient id="stage-fade"><stop offset="45%" stop-color="white"/><stop offset="100%" stop-color="white" stop-opacity="0"/></radialGradient><mask id="stage-mask"><ellipse cx="220" cy="118" rx="227" ry="123" fill="url(#stage-fade)"/></mask></defs><rect width="440" height="232" fill="url(#stage-grid)" mask="url(#stage-mask)"/><g stroke="var(--bright)" stroke-width="1.6" stroke-linecap="round"><g transform="translate(65 47)" opacity="1"><path d="M-18-23H5l13 13v33h-36ZM5-23v13h13" fill="var(--background)"/><path d="m-10-4 6 6-6 6M0 9h10" stroke="var(--signal)" stroke-width="2.5"/><text y="46">setup.sh</text></g><g transform="translate(65 153)" opacity="1"><path d="M-4 5a14 14 0 1 1 0-10H22l6 5-7 7-5-5-5 5-5-5-3 3Z" fill="var(--background)"/><circle cx="-19" cy="0" r="3.5" fill="var(--signal)" stroke="none"/><text y="39">Public key</text></g><path d="M96 48h36l47 23v58l34 17" stroke="var(--edge)" stroke-dasharray="2 5"/><path d="M96 48h36l47 23v58l34 17" class="deposit" pathLength="1" stroke="var(--signal)" stroke-width="3" style="animation-delay: 0s;"/><path d="M108 152h38l38 19h31" stroke="var(--edge)" stroke-dasharray="2 5"/><path d="M108 152h38l38 19h31" class="deposit" pathLength="1" stroke="var(--signal)" stroke-width="3" style="animation-delay: 0.45s;"/></g><g transform="translate(309 153) scale(.73)"><g transform="translate(0 16)"><use href="#stage-mini-lid" stroke="var(--signal)" stroke-width="2" fill="var(--background)"/><use href="#stage-mini-lid" fill="url(#stage-wire-grid)"/></g><g transform="translate(0 0)"><use href="#stage-mini-lid" stroke="var(--signal)" stroke-width="2" fill="var(--background)"/><use href="#stage-mini-lid" fill="url(#stage-wire-grid)"/></g></g><g transform="translate(309 64) scale(0.73)"><g class="staged-guest"><g class="wire"><use href="#stage-mini-foot" class="hidden-edge"/><use href="#stage-mini-lid" y="66" class="hidden-edge"/><path d="M0 -69.8V-3.8M-128 -14V52M128 -14V52" class="hidden-edge"/><use href="#stage-mini-sides" fill="var(--background)" fill-opacity=".28" stroke="var(--bright)" stroke-width="1.7"/><g class="mesh"><use href="#stage-mini-front" y="16.5"/><use href="#stage-mini-front" y="33"/><use href="#stage-mini-front" y="49.5"/><g transform="scale(1 1)"><path d="M137 7V73M128 14V80 M28 64V130M16 68V134"/><path d="M48 54v66"/><path d="M68 44v66"/><path d="M88 34v66"/><path d="M108 24v66"/></g><g transform="scale(-1 1)"><path d="M137 7V73M128 14V80 M28 64V130M16 68V134"/><path d="M48 54v66"/><path d="M68 44v66"/><path d="M88 34v66"/><path d="M108 24v66"/></g><path d="M0 69.8V135.8"/></g><use href="#stage-mini-lid" fill="var(--background)" fill-opacity=".64" stroke="var(--bright)" stroke-width="1.8"/><use href="#stage-mini-lid" fill="url(#stage-wire-grid)"/><g transform="matrix(1 .5 -1 .5 0 0)"><rect x="-32" y="-32" width="64" height="64" fill="var(--foreground)" mask="url(#stage-guest-logo)"/></g><g transform="matrix(1 .5 0 1 -78 72)" class="ports"><rect x="-41" y="-2.9" width="13.5" height="5.8" rx="2.9"/><path d="M-38.2 0h7.9" stroke="var(--contact)" stroke-width=".95" stroke-linecap="round"/><rect x="-21" y="-2.9" width="13.5" height="5.8" rx="2.9"/><path d="M-18.2 0h7.9" stroke="var(--contact)" stroke-width=".95" stroke-linecap="round"/><circle cx="18" cy="0" r="2.7" class="led"/><circle cx="36" cy="0" r="3.85"/></g></g></g></g><text x="309" y="189" class="arrive">Data</text></svg></svg>

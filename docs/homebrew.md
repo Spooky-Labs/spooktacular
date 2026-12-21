@@ -16,6 +16,8 @@ man spook
 
 Homebrew uses [sudo for the package and system service](https://docs.brew.sh/Installation#running-without-sudo). On first install the cask runs `spookd` under the installing user’s account. Upgrades keep the original operator and service account. For passwordless setup on AWS-provided macOS images, see [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/).
 
+Creating a VM with `--user-data` or `--offline-keys` can prompt again. This authorizes the signed writer to place root-owned files on the stopped guest disk. Run `spook` as the registered operator. For automation, test noninteractive authorization and disk access before starting a job.
+
 ### Shell completion
 
 Homebrew installs Zsh and Bash completions. To avoid writing into a restricted system Fish directory, generate Fish completion in your own configuration after each install or upgrade. Run these commands in Fish.

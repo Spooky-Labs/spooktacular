@@ -19,6 +19,10 @@ The primary IPv4 interface and its MTU in bytes are informational. Only a missin
 
 If `doctor` reports a failed check, address its suggested remedy first. An empty inventory on a new installation is expected. If `dev` already exists, choose a different name. Up to two macOS guests can be active at once, including paused guests. Linux guests share host resources.
 
+### Choose what happens at first boot
+
+The walkthrough uses an interactive password login. For a script that runs inside a fresh guest, add `--user-data ./setup.sh` to `create`. For a public key on disk before startup, add `--ssh-key ~/.ssh/id_ed25519.pub --offline-keys`. Both options require host sudo. If you disable Remote Login, omit `--wait` and skip the SSH steps. See <doc:GuestAccess> for complete examples.
+
 ### Create and boot
 
 ```shell
@@ -42,7 +46,7 @@ The actual subnet depends on routes and existing reservations. A reserved addres
 
 ### Connect and finish
 
-Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Enter the guest password if prompted. Inside the VM, run `sw_vers`, then `exit`. For unattended login on a trusted network, add --ssh-key with a public key file during creation or on the first run. See <doc:GuestAccess> for the complete workflow.
+Run `spook ssh dev` in an interactive terminal. Verify the guest fingerprint before accepting the first host key. Enter the guest password if prompted. Inside the VM, run `sw_vers`, then `exit`. For unattended login, first verify the host key and configure key-based authentication. See <doc:GuestAccess> for the complete workflow.
 
 Back on the host, use `spook stop dev`, then `spook ps -a`. If macOS is waiting for confirmation, read <doc:Lifecycle> before taking further action.
 

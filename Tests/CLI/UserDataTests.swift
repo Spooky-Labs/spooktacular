@@ -42,7 +42,7 @@ struct UserDataTests {
             let script = root.appendingPathComponent("Library/\(GuestScript.script)")
             let job = root.appendingPathComponent("Library/LaunchDaemons/\(GuestScript.job)")
             let bytes = Data("echo started >> ./runs\nexit \(status)\n".utf8)
-            try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+            try GuestScript.writeGuestFiles(root: fd, device: device, owner: geteuid(), group: getegid(),
                                       user: "builder", scriptBytes: bytes)
             #expect(try Data(contentsOf: script) == bytes)
             for (url, expected) in [(script, 0o600), (job, 0o644)] {
@@ -92,7 +92,7 @@ struct UserDataTests {
             try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
             let payload = GuestFiles(script: includeScript ? Data("true".utf8) : nil, keys: [publicKey])
             let files = try JSONDecoder().decode(GuestFiles.self, from: JSONEncoder().encode(payload))
-            try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+            try GuestScript.writeGuestFiles(root: fd, device: device, owner: geteuid(), group: getegid(),
                                       user: "builder", scriptBytes: files.script, keys: files.keys)
             #expect(try String(contentsOf: keys, encoding: .utf8) == publicKey + "\n")
             #expect(try String(contentsOf: config, encoding: .utf8) ==
@@ -126,7 +126,7 @@ struct UserDataTests {
             let user = scenario == "invalidUser" ? "../root" : "builder"
             let record = scenario == "injectedLine" ? publicKey + "\n" + publicKey : publicKey
             #expect(throws: Failure.self) {
-                try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+                try GuestScript.writeGuestFiles(root: fd, device: device, owner: geteuid(), group: getegid(),
                                           user: user, scriptBytes: nil, keys: [record])
             }
             if scenario == "existing" { #expect(try Data(contentsOf: config) == Data("keep".utf8)) }
@@ -141,7 +141,7 @@ struct UserDataTests {
             try Data("original".utf8).write(to: victim)
             try FileManager.default.createSymbolicLink(at: script, withDestinationURL: victim)
             #expect(throws: Failure.self) {
-                try GuestScript.writePair(root: fd, device: device, owner: geteuid(), group: getegid(),
+                try GuestScript.writeGuestFiles(root: fd, device: device, owner: geteuid(), group: getegid(),
                                           user: "builder", scriptBytes: Data("exit 1".utf8))
             }
             #expect(try String(contentsOf: victim, encoding: .utf8) == "original")

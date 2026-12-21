@@ -17,13 +17,14 @@ text = <<~TEXT
 
   > Run macOS VMs on Apple Silicon. These references describe spook v#{version} on macOS 27 or later.
 
-  Use at most two active macOS guests. Verify SSH access before running commands.
+  Use at most two active macOS guests. Use --user-data for a trusted first-boot script or --offline-keys with --ssh-key for a public key on a fresh macOS disk. Verify SSH access before remote commands.
   Recipes execute shell code in the guest. Review inherited steps and protect credentials.
   Request a graceful shutdown before removal. Forced stops can lose data.
   Get permission before deleting machines, volumes, snapshots or templates.
 
   ## Documentation
 
+  - [Host control and guest provisioning](#{site}/docs/documentation/spooktacular/architecture/)
 TEXT
 entries.each do |title, path|
   abort "Missing #{path}" unless File.file?(path)

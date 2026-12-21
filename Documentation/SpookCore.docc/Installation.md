@@ -71,6 +71,8 @@ If Homebrew lists a version but the receipt, app and CLI are all missing, follow
 
 Run `spook ps -a` to check which names are available. An empty list is normal on a new host. Follow <doc:GettingStarted> to install macOS in a new VM, boot it and sign in over SSH.
 
+For setup without SSH, see <doc:GuestAccess> before creating the VM. The installed CLI requests separate sudo authorization when it writes a first-boot script or offline public keys. For unattended use, check the operator’s permissions as described in <doc:AWS>.
+
 ### Upgrade an existing installation
 
 Before upgrading, save any files you need from ephemeral VMs. Stopping one deletes it. Resume paused guests, shut down all guests and confirm their state with `spook ps -a`. Wait for downloads, installations and other operations to finish. See <doc:Lifecycle> if a guest takes time to shut down.

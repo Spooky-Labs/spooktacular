@@ -97,7 +97,9 @@ test('Get started offers the Homebrew command and the current download on the ho
     'brew install --cask spooky-labs/tap/spooktacular',
   )
   await install.getByRole('tab', { name: 'Download', exact: true }).click()
-  await expect(install.getByRole('link', { name: /^Download v\d/ })).toBeVisible()
+  await expect(install.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
+    'href', 'https://github.com/Spooky-Labs/spooktacular/releases/latest',
+  )
 })
 
 test('Features allows copying the commands shown in each workflow', async ({ page }) => {
@@ -202,4 +204,36 @@ test('branded prompts stay separate from copied commands', async ({
     'brew install --cask spooky-labs/tap/spooktacular',
   )
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('first boot separates script-only setup from later SSH access', async ({ page }) => {
+  await mockClipboard(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('./')
+  const intro = page.locator('#first-boot')
+  const command = 'spook create build --user-data ./setup.sh --no-remote-login'
+  await intro.getByRole('button', { name: 'Copy ' + command }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+  const scene = intro.locator('[data-scene="stage"]')
+  await expect(scene.locator('.staged-guest')).toBeVisible()
+  await expect(scene.locator('.staged-guest')).toHaveCSS('animation-name', 'none')
+  await expect(scene).toContainText('Public key')
+  await expect(scene.locator('.deposit')).toHaveCount(1)
+  await intro.getByRole('tab', { name: 'Public key' }).click()
+  await expect(intro.getByRole('tabpanel').locator('code').first()).toContainText('--offline-keys')
+  await expect(intro.getByRole('tabpanel').locator('code').first()).not.toContainText('--user-data')
+  await intro.getByRole('tab', { name: 'Both' }).click()
+  await expect(scene.locator('.deposit')).toHaveCount(2)
+  await expect(intro.getByRole('tabpanel')).toContainText('--user-data ./setup.sh --ssh-key')
+  await expect(intro.getByRole('tabpanel').locator('code').first()).not.toContainText('--no-remote-login')
+  await intro.getByRole('link', { name: /Check the script result/ }).click()
+  await expect(page).toHaveURL(/features\/#first-boot$/)
+  const combined = page.locator('#first-boot')
+  await expect(combined).toContainText('--ssh-key ~/.ssh/id_ed25519.pub --offline-keys')
+  await expect(combined).toContainText('exit-code')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await combined.getByRole('button', { name: /Replay animation/ }).click()
+  await expect(combined.locator('.staged-guest')).toHaveCSS('animation-name', 'lift-guest')
 })
