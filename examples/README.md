@@ -14,10 +14,10 @@ spook create build --user builder --user-data ./examples/github-runner.sh
 spook run build
 ```
 
-Authorize the host writer at creation and set the guest password on first boot. Use [your own client](../Documentation/GuestAccess.md) to connect. For an offline SSH public key, add `--offline-keys --ssh-key ~/.ssh/id_ed25519.pub` to the create command. Only add `--no-remote-login` if you have another way to inspect the result and register the runner.
+Authorize the host writer at creation and set the guest password on first boot. Use [your own client](../Documentation/Guides/GuestAccess.md) to connect. For an offline SSH public key, add `--offline-keys --ssh-key ~/.ssh/id_ed25519.pub` to the create command. Only add `--no-remote-login` if you have another way to inspect the result and register the runner.
 
 User data starts as guest root. Each example switches to `SPOOK_GUEST_USER` before downloading or installing software. It verifies the archive or binary and runs a version check. Inside the guest, read `/private/var/db/com.spooktacular.user-data/exit-code` as root. Zero means installation succeeded. A missing result can indicate pending or interrupted work. The script runs once. Retry on a fresh guest.
 
 Register separately with short-lived credentials. Keep tokens, keys and runner state out of the script and template. Install Xcode or other job dependencies separately. Limit self-hosted jobs to trusted workloads. Verify the runner is online with your provider before scheduling work.
 
-To update a runner, review the upstream release and change its URL and trusted checksum together. For older JSON recipes see the [migration guide](../docs/migration.md).
+To update a runner, review the upstream release and change its URL and trusted checksum together. For older JSON recipes see the [migration guide](../Documentation/Guides/Migration.md).

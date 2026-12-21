@@ -2,7 +2,7 @@
 
 ![](.github/art/support.svg)
 
-Start with the last step that worked. Did the host install the service, did the service start the VM, and did the guest finish setup? Those are three separate checks. If you’re adapting automation from v0.5.7, [compare the commands](docs/migration.md) before diagnosing a missing flag.
+Start with the last step that worked. Did the host install the service, did the service start the VM, and did the guest finish setup? Those are three separate checks. If you’re adapting automation from v0.5.7, [compare the commands](Documentation/Guides/Migration.md) before diagnosing a missing flag.
 
 ## First checks
 
@@ -20,7 +20,7 @@ spook ps -a
 
 | What you see | What to check |
 | --- | --- |
-| Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](docs/homebrew.md#retry-an-interrupted-installation) before removing anything. |
+| Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](Documentation/Reference/Homebrew.md#retry-an-interrupted-installation) before removing anything. |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
 | The installer refuses to replace files | The package can upgrade a package installation. It refuses to take over a legacy ZIP installation. Keep the existing service and VM storage intact. Include the error in a support request. |
 | A guest installation stalls | Check free space on the VM and image volumes. Request cancellation with `spook install cancel NAME`. Wait for cleanup before retrying. |
@@ -32,11 +32,11 @@ Use `spook inspect dev` and `spook logs dev --since 10m` with the affected guest
 
 | What you see | What to check |
 | --- | --- |
-| A VM starts but the setup result is missing | Check the guest’s `/private/var/db/com.spooktacular.user-data/exit-code` as root. A script can still be running or have been interrupted. [Check first-boot setup](Documentation/AWS.md). |
+| A VM starts but the setup result is missing | Check the guest’s `/private/var/db/com.spooktacular.user-data/exit-code` as root. A script can still be running or have been interrupted. [Check first-boot setup](Documentation/Guides/AWS.md). |
 | The runner never comes online | Confirm the [runner script](examples/README.md) completed in the guest. Registration with your CI provider is a separate step. |
-| An offline public key fails at login | Confirm the guest account, matching private key and trusted host fingerprint. [Check the managed key file](Documentation/GuestAccess.md). |
+| An offline public key fails at login | Confirm the guest account, matching private key and trusted host fingerprint. [Check the managed key file](Documentation/Guides/GuestAccess.md). |
 | A job fails after logout | Check `spook ps -a` and the guest job result. A forwarded agent may be tied to the original host session. |
-| SSH works but a script cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
+| SSH works but a script cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](Documentation/Testing/EC2Retest.md#ec2-networking). |
 | A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |
 | A prepared clone shares its parent’s host keys | Prefer an unbooted template. Isolate any prepared clone until you rotate inherited credentials and server keys. |
 | A script needs to run before login | Stage it with `create --user-data` on a fresh macOS guest. Use `--no-remote-login` for script-only machines. |
@@ -45,7 +45,7 @@ Use `spook inspect dev` and `spook logs dev --since 10m` with the affected guest
 
 ## Where to ask
 
-- [Manage guest access](Documentation/GuestAccess.md) with your own client and verify job completion independently.
+- [Manage guest access](Documentation/Guides/GuestAccess.md) with your own client and verify job completion independently.
 - [Share a script](https://github.com/Spooky-Labs/spooktacular/discussions) with the guest OS, tested version and cleanup instructions. Remove secrets first.
 - [Ask a question](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) for help with installation, networking and VM workflows.
 - [Report a reproducible bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) or [suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml).

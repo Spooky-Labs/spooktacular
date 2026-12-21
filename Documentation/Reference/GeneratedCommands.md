@@ -1,6 +1,6 @@
 # Spook command reference
 
-Generated from the CLI. See [the manual](spook.1) for examples and safety notes.
+Generated from the CLI. See [the manual](../../Installer/Resources/spook.1) for examples and safety notes.
 
 ## Global options
 

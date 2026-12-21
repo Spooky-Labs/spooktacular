@@ -1,21 +1,24 @@
 # Offline checks for the Markdown and static site. Run from the repository root.
 require "yaml"
+require "json"
 require "date"
 require "open3"
 require "rexml/document"
 
-Dir["docs/**/*.svg", ".github/art/*.svg"].each do |file|
+DOWNLOADS = JSON.parse(File.read("website/scripts/downloads.json"))
+SITE = "https://#{File.read("website/static/CNAME").strip}/"
+Dir["Documentation/Assets/**/*.svg", ".github/art/*.svg"].each do |file|
   document = REXML::Document.new(File.read(file))
   abort "Invalid SVG #{file}" unless document.root&.name == "svg"
 end
 
 def check_link(source, link)
-  site = "https://#{File.read("docs/CNAME").strip}/"
   target, anchor = link.split("#", 2)
-  if target.start_with?(site)
+  if target.start_with?(SITE)
     # Website CI checks prerendered page routes and fragments in the built site.
     return if target.end_with?("/")
-    target = "docs/" + target.delete_prefix(site)
+    resource = target.delete_prefix(SITE)
+    target = DOWNLOADS.fetch(resource) { "website/static/#{resource}" }
   elsif target.match?(%r{\A[a-z]+:}i)
     return
   elsif target.empty?
@@ -36,7 +39,7 @@ end
 # Form introductions render outside GitHub's repository file viewer.
 art = "https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/"
 forms = Dir[".github/{ISSUE,DISCUSSION}_TEMPLATE/*.yml"]
-guides = Dir["*.md", "*/README.md", "Documentation/*.md", "docs/*.md", ".github/*.md"]
+guides = Dir["*.md", "*/README.md", "Documentation/**/*.md", ".github/*.md"].uniq
 (guides + forms).each do |file|
   File.read(file).scan(/\]\(([^)\s]+)\)/).flatten.each do |url|
     if url.start_with?(art)
@@ -50,7 +53,7 @@ guides = Dir["*.md", "*/README.md", "Documentation/*.md", "docs/*.md", ".github/
 end
 
 # Parse the published shell examples without running them or contacting a guest.
-Dir["Documentation/*.md", "examples/README.md", "docs/{ec2-*,migration}.md"].each do |file|
+Dir["Documentation/**/*.md", "examples/README.md"].each do |file|
   File.read(file).scan(/^```(?:sh|shell|bash)\n(.*?)^```$/m).each_with_index do |(script), index|
     error, result = Open3.capture2e("/bin/bash", "-n", stdin_data: script)
     abort "#{file} shell example #{index + 1}: #{error}" unless result.success?
@@ -59,12 +62,12 @@ end
 
 # Keep the task index in sync with the CLI-generated reference.
 readme = File.read("README.md")
-commands = File.readlines("docs/commands.md", chomp: true).grep(/^## spook /)
+commands = File.readlines(DOWNLOADS.fetch("commands.md"), chomp: true).grep(/^## spook /)
 commands.each do |heading|
   anchor = heading.delete_prefix("## ").tr(" ", "-")
-  abort "README command index missing #{heading}" unless readme.include?("](docs/commands.md##{anchor})")
+  abort "README command index missing #{heading}" unless readme.include?("](#{DOWNLOADS.fetch("commands.md")}##{anchor})")
 end
-readme.scan(/<img src="(docs\/assets\/[^"]+)"/).flatten.each { |path| check_link("README.md", path) }
+readme.scan(/<img src="(Documentation\/Assets\/[^"]+)"/).flatten.each { |path| check_link("README.md", path) }
 
 Dir[".github/**/*.yml", "CITATION.cff"].each do |file|
   YAML.safe_load(File.read(file), permitted_classes: [Date], filename: file)

@@ -4,7 +4,7 @@ Run these read-only checks from the physical Mac. On EC2, use a shell on the ins
 
 ## Check the host
 
-![The service owns the VM after a start request. This exercise only checks state.](../docs/assets/run.svg)
+![The service owns the VM after a start request. This exercise only checks state.](../Assets/run.svg)
 
 ```sh
 spook --version
@@ -24,7 +24,7 @@ spook ip dev
 
 Check the machine state first. A stopped machine can still have a reserved address. If a runner must accept a build, check registration in your CI system. For an interactive session, [verify the guest host key](GuestAccess.md) with your own client.
 
-![Read the guest reservation from the service and manage any login separately.](../docs/assets/access.svg)
+![Read the guest reservation from the service and manage any login separately.](../Assets/access.svg)
 
 ## Check Your Understanding
 

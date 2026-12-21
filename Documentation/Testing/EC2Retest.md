@@ -1,25 +1,25 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.8.0** and its [installer changes](migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.8.0** and its [installer changes](../Guides/Migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
-![A script and public key are staged on a stopped guest disk before startup.](assets/first-boot.svg)
+![A script and public key are staged on a stopped guest disk before startup.](../Assets/first-boot.svg)
 
-For per-VM storage, follow the [two-volume EC2 Mac test](ec2-storage.md).
+For per-VM storage, follow the [two-volume EC2 Mac test](EC2Storage.md).
 
-Testing the separate Spooktacular Server preview? Follow the [Server testing guide](../Documentation/ServerTesting.md). The checks below exercise a single host without a server.
+Testing the separate Spooktacular Server preview? Follow the [Server testing guide](ServerTesting.md). The checks below exercise a single host without a server.
 
 Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network, the registered operator account, and fresh VM names. Only the key tests need an existing Ed25519 login key pair. Skip any step that would overwrite an existing guest. Never send passwords, keys, identifiers or unredacted logs with the report.
 
 ## Verify the download
 
-For a GitHub Actions release, follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Verify the installer against its bundle. Confirm that a modified copy of the installer and a mismatched source tag both fail. Keep the originals unchanged.
+For a GitHub Actions release, follow the [signed-out verification instructions](../../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Verify the installer against its bundle. Confirm that a modified copy of the installer and a mismatched source tag both fail. Keep the originals unchanged.
 
 ## Install and check
 
 Record the existing inventory. Stop all guests and let pending operations finish. Use separate disposable hosts for different installation methods.
 
-- **Signed candidate.** Record its source commit and verify the checksum and installer identity from the build. [Install the package directly](homebrew.md#install-the-package-directly). Installing from the tap would select the published build.
-- **Published cask.** When testing a release through Homebrew, record `brew --version`, run `brew update` and check `brew list --cask --versions spooktacular`. [Install or upgrade](homebrew.md) as appropriate, then switch to that release’s checklist.
+- **Signed candidate.** Record its source commit and verify the checksum and installer identity from the build. [Install the package directly](../Reference/Homebrew.md#install-the-package-directly). Installing from the tap would select the published build.
+- **Published cask.** When testing a release through Homebrew, record `brew --version`, run `brew update` and check `brew list --cask --versions spooktacular`. [Install or upgrade](../Reference/Homebrew.md) as appropriate, then switch to that release’s checklist.
 
 Run as the registered operator.
 
@@ -32,9 +32,9 @@ spook ps -a
 spook template list
 ```
 
-Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, the package must refuse installation.
+Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](../Reference/Homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](../Reference/Homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, the package must refuse installation.
 
-On a fresh host, check [root user data installation](../Documentation/AWS.md#install-from-ec2-user-data) before a graphical login. On a separate host, upgrade an idle 0.7.0 package with a dedicated service account. Compare the operator UID, service user and VM inventory before and after the upgrade.
+On a fresh host, check [root user data installation](../Guides/AWS.md#install-from-ec2-user-data) before a graphical login. On a separate host, upgrade an idle 0.7.0 package with a dedicated service account. Compare the operator UID, service user and VM inventory before and after the upgrade.
 
 ```sh
 job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
@@ -156,7 +156,7 @@ On a disposable host with two running guests, compare `spook ps -a --json` and `
 
 ## Runner scripts and error handling
 
-Review the [runner examples](../examples/README.md) in the matching source checkout. Test one disposable guest at a time. Use the `guest_secret` function described above. To inspect the result via SSH, use a disposable account and verify host trust first.
+Review the [runner examples](../../examples/README.md) in the matching source checkout. Test one disposable guest at a time. Use the `guest_secret` function described above. To inspect the result via SSH, use a disposable account and verify host trust first.
 
 ```sh
 spook create qa-runner --user builder --user-data ./examples/github-runner.sh

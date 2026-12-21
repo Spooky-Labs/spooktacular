@@ -117,7 +117,7 @@ try {
   <g transform="translate(690 9) scale(.83)">${svg}</g>
 </svg>`
         : svg
-    await writeFile('../docs/assets/' + name + '.svg', output.trimEnd() + '\n')
+    await writeFile('../Documentation/Assets/' + name + '.svg', output.trimEnd() + '\n')
   }
 } finally {
   await browser.close()

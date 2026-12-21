@@ -1,8 +1,8 @@
 # 💾 Test independent VM storage on EC2 Mac
 
-Verify that a second guest can keep running while you restore the first guest from an EBS snapshot. Use disposable volumes. If access fails, keep the default library on root EBS and follow the [deployment guide](../Documentation/AWS.md).
+Verify that a second guest can keep running while you restore the first guest from an EBS snapshot. Use disposable volumes. If access fails, keep the default library on root EBS and follow the [deployment guide](../Guides/AWS.md).
 
-![Keep one guest running during recovery of the other guest’s EBS volume.](assets/guest-storage.svg)
+![Keep one guest running during recovery of the other guest’s EBS volume.](../Assets/guest-storage.svg)
 
 Install the matching CLI and service for the build under test. For a published version, follow this guide at its release tag. Run `spook create --help`, `spook storage --help`, `spook service status`, `spook doctor` and `spook ps -a` before starting. Use two disposable VM names on an idle test Mac. Leave any existing guests alone.
 
@@ -50,7 +50,7 @@ spook --dry-run storage move dev --storage /Volumes/SpookA
 spook --dry-run storage move dev --storage /Volumes/SpookB
 ```
 
-The move preview fails if the private folder is missing or inaccessible. Only a real operation tests writing. `create --dry-run` runs on the client. If a preview fails, stop and review the [TCC diagnostic steps](../Documentation/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
+The move preview fails if the private folder is missing or inaccessible. Only a real operation tests writing. `create --dry-run` runs on the client. If a preview fails, stop and review the [TCC diagnostic steps](../Guides/AWS.md#diagnose-tcc-and-full-disk-access-on-macos). If there is no suitable source VM, skip the previews and test the first disposable installation before proceeding to the second. Never disable SIP or modify the privacy database.
 
 ## Test without changing privacy settings
 
@@ -62,7 +62,7 @@ Use a disposable test host with no pre-existing grant for the app, the signed pa
 2. **Prepared directory.** Follow the preparation steps above on a blank test volume. Check the preview and record the first failed operation. If permitted, attempt a disposable create. Record daemon logs separately from SSH access.
 3. **Service-created directory.** On another verified blank APFS mount with ownership enabled, omit only the directory creation step. The service account must already be allowed to create a directory at the mount root. If it lacks ordinary write permission, record that separately and stop this case. Keep normal ownership checks. Do not broaden permissions. For a new mount named `SpookTest` and an unused VM name, run `spook create qa-new --storage /Volumes/SpookTest`. Only an actual create can make the missing `Spooktacular` folder. Expect a read check on a missing directory to fail.
 4. **Persistence.** If creation succeeds, boot the VM, verify a file hash, stop cleanly, then repeat after remount and a planned host restart. Run the recovery test below on a separate restored volume. A successful first write is insufficient for recovery.
-5. **Shared library.** On a separate fresh host or empty test library, check the `storage.path` preview in the [AWS guide](../Documentation/AWS.md). If approved for a disposable test, select the library and verify image pull, guest creation and restart. Never empty an existing library for this test.
+5. **Shared library.** On a separate fresh host or empty test library, check the `storage.path` preview in the [AWS guide](../Guides/AWS.md). If approved for a disposable test, select the library and verify image pull, guest creation and restart. Never empty an existing library for this test.
 
 Record success, failure or untested for each operation. If macOS denies access, stop that case and retain the root EBS baseline. Any test with a privacy grant belongs in a separate run and cannot demonstrate zero-grant operation.
 

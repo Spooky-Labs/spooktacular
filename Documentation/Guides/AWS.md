@@ -37,7 +37,7 @@ Spooktacular uses a [system LaunchDaemon](https://developer.apple.com/documentat
 
 [AWS EC2 macOS Init](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html) runs at boot. On a custom AMI, check that [user data execution](https://github.com/aws/ec2-macos-init#userdata) is enabled. When the script runs as root, install the same signed package directly. Choose an existing non-root operator explicitly. Using `$USER` here would select root.
 
-For a clean host, stage the [verified package](../docs/homebrew.md#install-the-package-directly) in a root-only directory and set `SPOOK_PKG` to its absolute path. This example uses the standard `ec2-user` account. Replace it consistently if your AMI uses another operator.
+For a clean host, stage the [verified package](../Reference/Homebrew.md#install-the-package-directly) in a root-only directory and set `SPOOK_PKG` to its absolute path. This example uses the standard `ec2-user` account. Replace it consistently if your AMI uses another operator.
 
 ```bash
 set -eu
@@ -80,7 +80,7 @@ Only after the preview succeeds, use `spook config set storage.path /Volumes/VMs
 
 **One additional EBS volume per persistent VM.** Choose this layout to back up or restore one guest separately. Attach the volumes to the Mac in its Availability Zone. macOS mounts each filesystem and `spookd` manages VM files on it. The guest sees a virtual disk. AWS device identifiers stay on the host. The primary library still needs space for cached images and templates. A local restore image supplied with `--ipsw` is staged on the destination, so allow space there for both the image and the install. Ephemeral guests cannot use `--storage`.
 
-Follow the [volume preparation checklist](../docs/ec2-storage.md#prepare-the-mac) for two blank, encrypted gp3 volumes. Record each EBS ID, APFS UUID and mount path. The root disk can also appear as external. Never identify a disk by enumeration order or format a restored volume.
+Follow the [volume preparation checklist](../Testing/EC2Storage.md#prepare-the-mac) for two blank, encrypted gp3 volumes. Record each EBS ID, APFS UUID and mount path. The root disk can also appear as external. Never identify a disk by enumeration order or format a restored volume.
 
 **Guest data disks.** `spook volume create` makes a virtual data disk in the library. Attach it with `run --volume` for each boot. Back it up separately from a VM placed on its own EBS volume. A read-only `--share` exposes a host directory for that boot. Neither option attaches an AWS block device directly to a guest.
 
@@ -123,7 +123,7 @@ sudo log show --last 5m --style compact --predicate 'process == "tccd" AND (even
 
 **No change to privacy settings.** If the intended operation succeeds, leave permissions alone. If the mount is denied and policy changes are out of scope, keep the default library on root EBS. Missing or redacted log entries are inconclusive. The reported `SystemPolicyAllFiles` denial identifies a check macOS made. It does not prove that broad access is the only solution.
 
-**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). Use the service name in the privacy log to identify the permission macOS evaluated. A disk’s external location alone cannot establish which policy applies. Do not assume this exception applies to EBS. The [test without privacy changes](../docs/ec2-storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
+**Can the service create its own files?** [Apple documents implicit access to files an app creates on a removable volume](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription). Use the service name in the privacy log to identify the permission macOS evaluated. A disk’s external location alone cannot establish which policy applies. Do not assume this exception applies to EBS. The [test without privacy changes](../Testing/EC2Storage.md#test-without-changing-privacy-settings) compares a new service-created folder with an operator-created one. Use only fresh test mounts. Keep existing VM directories intact.
 
 **Interactive administration.** If your policy permits a grant, use [AWS’s SSH-tunneled Screen Sharing procedure](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html). In System Settings, open Privacy & Security. Inspect Files & Folders for the responsible signed app and a relevant volume control if one is available. A GUI session alone does not authorize a launch daemon. Reserve Full Disk Access for an explicitly approved, verified need. It covers substantially more than the VM folders.
 
@@ -139,7 +139,7 @@ Run `spook` as the registered operator. For a fresh macOS VM, stage a script, a 
 
 ## Run a guest script without SSH
 
-![The host stages files before boot. After startup, the guest waits for the account and runs Bash locally.](../docs/assets/job.svg)
+![The host stages files before boot. After startup, the guest waits for the account and runs Bash locally.](../Assets/job.svg)
 
 EC2 user data runs on the host. To run a separate Bash file **inside a new macOS guest**, give the operator read access to a trusted file such as `/Users/ec2-user/setup.sh`. Use the installed CLI and service from the same build. If the host script runs as root and the registered operator is `ec2-user`, create the VM as follows.
 
@@ -182,7 +182,7 @@ For CI, test the workload signal after the initiating host session closes and af
 
 ## Run CI and recover from failure
 
-Follow [Connect from CI or an EC2 Mac](GuestAccess.md) for noninteractive login and [Install a runner at first boot](Environments.md) for runner setup. Review each Bash script before execution. Register each runner separately. Keep credentials out of templates, shell arguments and logs. Before accepting untrusted jobs, verify guest access to other guests, host services and [EC2 instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) is blocked. Test without retrieving credentials. Review [GitHub’s runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+Follow [Connect from CI or an EC2 Mac](GuestAccess.md) for noninteractive login and [Install a runner at first boot](RunnerSetup.md) for runner setup. Review each Bash script before execution. Register each runner separately. Keep credentials out of templates, shell arguments and logs. Before accepting untrusted jobs, verify guest access to other guests, host services and [EC2 instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) is blocked. Test without retrieving credentials. Review [GitHub’s runner security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
 If installation stalls, check `df -h` on the library and destination, `spook system df`, `spook events --once` and `spook logs worker-keyed --since 10m`. A storage check can pass before a later disk-full failure. Interrupting the CLI can leave the daemon installing. Avoid concurrent retries and preserve the installation directory. Recover space outside the active VM files and confirm the operation has ended before retrying.
 
@@ -190,8 +190,8 @@ Plan for a native shutdown confirmation dialog. For unattended jobs, have the gu
 
 ## Prove recovery before scaling
 
-Use the [EC2 recovery test](../docs/ec2-storage.md#prove-isolation-and-recover-a) on disposable guests. Stop A cleanly and unmount its dedicated filesystem before [taking an EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html). Keep B running and check its marker hash throughout. Restore A with the original disk offline. Verify its identity, SSH fingerprint, marker hash and local snapshots. A restored filesystem may retain its original UUID. Check the EBS ID separately.
+Use the [EC2 recovery test](../Testing/EC2Storage.md#prove-isolation-and-recover-a) on disposable guests. Stop A cleanly and unmount its dedicated filesystem before [taking an EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html). Keep B running and check its marker hash throughout. Restore A with the original disk offline. Verify its identity, SSH fingerprint, marker hash and local snapshots. A restored filesystem may retain its original UUID. Check the EBS ID separately.
 
-Repeat after a reboot and on the intended host model before rolling out to a fleet. Track installed versions, mount identities, available capacity and guest readiness per host. After storage and recovery pass, follow [Benchmark on AWS](Benchmarking.md) to compare the host and guest on the same EBS volume.
+Repeat after a reboot and on the intended host model before rolling out to a fleet. Track installed versions, mount identities, available capacity and guest readiness per host. After storage and recovery pass, follow [Benchmark on AWS](../Testing/Benchmarking.md) to compare the host and guest on the same EBS volume.
 
 When retiring the test, preserve required data and check volume retention settings before terminating the instance. Release the Dedicated Host when eligible. Review retained EBS volumes, snapshots, public addresses and NAT gateways for ongoing charges.

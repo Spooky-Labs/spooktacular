@@ -8,10 +8,10 @@ Pick one behavior you can demonstrate. A useful first change might turn a vague 
 | --- | --- | --- |
 | 📖 A guide or example | [Documentation](Documentation/README.md) · [Runner scripts](examples/README.md) | [Run the portable checks](#check-documentation-and-examples-on-linux-or-macos) |
 | ⌨️ CLI behavior | [Command tree](Sources/CLI/Arguments.swift) · [Arguments](https://github.com/Spooky-Labs/spooktacular/tree/main/Sources/CLI/Arguments) · [CLI tests](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests/CLI) | Check the help output and add a case with a simulated transport. |
-| 🖥️ VM lifecycle | [Manager](Sources/Daemon/Manager.swift) · [Boot and shutdown](Sources/Daemon/Manager+Lifecycle.swift) · [XPC and concurrency](docs/swift-concurrency.md) | Exercise the success path and a refusal. Verify the VM state afterward. |
+| 🖥️ VM lifecycle | [Manager](Sources/Daemon/Manager.swift) · [Boot and shutdown](Sources/Daemon/Manager+Lifecycle.swift) · [XPC and concurrency](Documentation/Architecture/SwiftConcurrency.md) | Exercise the success path and a refusal. Verify the VM state afterward. |
 | 🎨 Website or GitHub artwork | [Website guide](website/README.md) | Check both themes, reduced motion and the static frame. |
 
-The [migration guide](docs/migration.md) explains which guest operations now belong to the operator’s tools. Keep release examples usable with the signed build and identify branch-only behavior.
+The [migration guide](Documentation/Guides/Migration.md) explains which guest operations now belong to the operator’s tools. Keep release examples usable with the signed build and identify branch-only behavior.
 
 Use [issues](https://github.com/Spooky-Labs/spooktacular/issues) for reproducible bugs and proposals. For a vulnerability, follow the [security policy](SECURITY.md).
 
@@ -31,7 +31,7 @@ The build checks both products without distribution credentials. Running a VM al
 
 Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Add automated tests for new functionality and regression tests for bug fixes. Exercise success and failure paths. For Swift changes, run `swift test` from the repository root. Identify any live VM checks separately.
 
-When a command changes, update CLI help, `docs/spook.1` and README examples. [Regenerate the reference](Documentation/README.md#edit-a-guide) with the rebuilt CLI. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
+When a command changes, update CLI help, `Installer/Resources/spook.1` and README examples. [Regenerate the reference](Documentation/README.md#edit-a-guide) with the rebuilt CLI. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Decisions and responsibilities
 
@@ -45,15 +45,15 @@ Follow the [Swift API Design Guidelines](https://www.swift.org/documentation/api
 
 ## Security and testing
 
-SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
+SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](Documentation/Compliance/OpenSSF.md) for the checks and their limits.
 
 Use `swift test --filter EnvironmentTests` to run one suite. In Xcode, filter by the Swift Testing tags `storage` or `concurrency` to follow a behavior across suites. CLI tests start with `testCLI()` and supply the transports they expect. Keep each case independent so it can run in parallel.
 
-The daemon tests use an anonymous XPC listener and simulated guest runtimes. The [two-volume APFS test](docs/ec2-storage.md#reproduce-the-local-storage-tests) requires separate disposable disk images and skips by default.
+The daemon tests use an anonymous XPC listener and simulated guest runtimes. The [two-volume APFS test](Documentation/Testing/EC2Storage.md#reproduce-the-local-storage-tests) requires separate disposable disk images and skips by default.
 
 For a [parameterized test](https://developer.apple.com/documentation/testing/parameterizedtesting), give each case a meaningful input name so a failure identifies the behavior. Use paired inputs for a scenario and its expected outcome. Use two argument collections when every combination matters, as in the `ps` and `stats` protocol checks. When a refusal protects a VM, assert the specific error and inspect the VM or files afterward.
 
-The first-boot tests run the staged job in a temporary directory. `ruby .github/scripts/check-examples.rb` exercises both runner scripts with a simulated user switch and local download fixtures. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](docs/ec2-retest.md).
+The first-boot tests run the staged job in a temporary directory. `ruby .github/scripts/check-examples.rb` exercises both runner scripts with a simulated user switch and local download fixtures. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](Documentation/Testing/EC2Retest.md).
 
 The parser property test exercises 256 generated examples across CLI arguments, user-data payloads, XPC requests and machine records. These tests run in memory without starting guests or running guest scripts. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
 
@@ -69,7 +69,7 @@ Run `bash .github/scripts/check-contributor.sh` to check local links, forms, com
 
 ## Run Fastlane
 
-From the repository root, use `bundle exec fastlane lanes` to list the available lanes. Run `bundle exec fastlane mac build` for an unsigned rehearsal. It checks the installer and verifies CLI help, the manual and completions in a temporary directory. See the [maintainer checklist](docs/homebrew.md#maintainer-checklist) for signing and publication.
+From the repository root, use `bundle exec fastlane lanes` to list the available lanes. Run `bundle exec fastlane mac build` for an unsigned rehearsal. It checks the installer and verifies CLI help, the manual and completions in a temporary directory. See the [maintainer checklist](Documentation/Reference/Homebrew.md#maintainer-checklist) for signing and publication.
 
 ## Prepare release notes
 

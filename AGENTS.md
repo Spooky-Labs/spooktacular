@@ -7,6 +7,7 @@
 - `Sources/Shared/` belongs to both targets. `Protocol.swift` defines the XPC contract and release version. `Machine.swift` defines the VM records. Keep both ends compatible.
 - `Tests/CLI/` and `Tests/Daemon/` exercise both sides through SwiftPM. `Tests/Fixtures.swift` holds shared test data.
 - `Installer/` holds the macOS package definition, resources and scripts. Signing entitlements live in `Sources/Daemon/Spook.entitlements`. Preserve the operator UID check, mutual XPC signing checks and per-guest network reservations. Keep passwords out of arguments, logs, fixtures and machine records.
+- `Documentation/` is the source for the website handbook and GitHub guides. Keep assets in `Documentation/Assets/` and public download paths in `website/scripts/downloads.json`. See the [editing guide](Documentation/README.md#edit-a-guide).
 
 ## Xcode
 
@@ -20,9 +21,9 @@ xcrun xcprojformatter spooktacular.xcodeproj | diff -u spooktacular.xcodeproj/pr
 
 ## CLI and dependencies
 
-Keep the command tree and global options in `Sources/CLI/Arguments.swift`. Define related commands and shared option groups in `Sources/CLI/Arguments/`. For CLI changes, update `docs/spook.1` and run `ruby fastlane/cli_reference.rb PATH_TO_SPOOK --write` against the newly built CLI after `swift package resolve`. Commit the generated command reference and notices. Update the SwiftPM and Xcode package locks together. Fastlane checks both locks, the manual and generated shell scripts.
+Keep the command tree and global options in `Sources/CLI/Arguments.swift`. Define related commands and shared option groups in `Sources/CLI/Arguments/`. For CLI changes, update `Installer/Resources/spook.1` and run `ruby fastlane/cli_reference.rb PATH_TO_SPOOK --write` against the newly built CLI after `swift package resolve`. Commit the generated command reference and notices. Update the SwiftPM and Xcode package locks together. Fastlane checks both locks, the manual and generated shell scripts.
 
-Guest connections, file transfers and workload readiness belong to the operator. Distinguish host authorization for disk staging from the guest password on first boot. See [the migration guide](docs/migration.md).
+Guest connections, file transfers and workload readiness belong to the operator. Distinguish host authorization for disk staging from the guest password on first boot. See [the migration guide](Documentation/Guides/Migration.md).
 
 ## Verification
 

@@ -1,0 +1,12 @@
+{
+  "ThirdPartyNotices.txt": "Installer/Resources/ThirdPartyNotices.txt",
+  "commands.md": "Documentation/Reference/GeneratedCommands.md",
+  "ec2-retest.md": "Documentation/Testing/EC2Retest.md",
+  "ec2-storage.md": "Documentation/Testing/EC2Storage.md",
+  "homebrew.md": "Documentation/Reference/Homebrew.md",
+  "migration.md": "Documentation/Guides/Migration.md",
+  "openssf.md": "Documentation/Compliance/OpenSSF.md",
+  "silver.md": "Documentation/Compliance/Silver.md",
+  "spook.1": "Installer/Resources/spook.1",
+  "swift-concurrency.md": "Documentation/Architecture/SwiftConcurrency.md"
+}

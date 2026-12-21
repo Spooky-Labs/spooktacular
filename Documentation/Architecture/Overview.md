@@ -2,7 +2,7 @@
 
 Prepare a stopped guest, boot it with Apple’s Virtualization framework and decide whether to open a remote session.
 
-![The CLI sends spook run dev to spookd over local XPC. The service starts the VM and holds it after the shell prompt returns.](../docs/assets/run.svg)
+![The CLI sends spook run dev to spookd over local XPC. The service starts the VM and holds it after the shell prompt returns.](../Assets/run.svg)
 
 The host controls the VM over local XPC. Creating a disk, starting a VM and running a command inside it are separate operations.
 
@@ -23,7 +23,7 @@ For a fresh restore or an unbooted macOS template, the service reserves the name
 - `--user-data` installs a Bash file and a one-shot guest LaunchDaemon. Only the guest executes the script.
 - `--offline-keys` installs root-owned public keys and an OpenSSH configuration file. The guest reads those keys directly. The private key stays on the host.
 
-Either can be used alone. Without either option the offline writer stays out of the creation path. See [Deploy on AWS EC2 Mac](AWS.md) for unattended authorization and [Connect from CI or an EC2 Mac](GuestAccess.md) for SSH host verification.
+Either can be used alone. Without either option the offline writer stays out of the creation path. See [Deploy on AWS EC2 Mac](../Guides/AWS.md) for unattended authorization and [Connect from CI or an EC2 Mac](../Guides/GuestAccess.md) for SSH host verification.
 
 ## 4. Start the VM
 
@@ -43,9 +43,9 @@ Separate network reservations are not a firewall. Verify the host routing and fi
 
 Use `spook ps` and `spook inspect dev` to check VM state. `spook stats` reads allocations and uptime through `CLI.sendAsync(_:)`. Both the CLI and service leave guest connections to you. Neither probes the guest network or manages host trust.
 
-For remote access, use `spook ip dev` and your own SSH client. For automation, have the workload report completion to your CI system. A successful start only confirms the VM started. See [Connect from CI or an EC2 Mac](GuestAccess.md) and [Stop and restart a guest safely](Lifecycle.md).
+For remote access, use `spook ip dev` and your own SSH client. For automation, have the workload report completion to your CI system. A successful start only confirms the VM started. See [Connect from CI or an EC2 Mac](../Guides/GuestAccess.md) and [Stop and restart a guest safely](../Guides/Lifecycle.md).
 
-The guest starts `--user-data` as root with `SPOOK_GUEST_USER` set to the initial login name. The [runner examples](Environments.md) switch to that account before installing tools. A custom script controls its own privileges.
+The guest starts `--user-data` as root with `SPOOK_GUEST_USER` set to the initial login name. The [runner examples](../Guides/RunnerSetup.md) switch to that account before installing tools. A custom script controls its own privileges.
 
 ## 6. Verify a change
 

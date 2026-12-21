@@ -4,7 +4,7 @@ Restore a build VM without stopping the development VM beside it.
 
 On EC2 Mac, start with [Deploy on AWS EC2 Mac](AWS.md). Confirm that the signed service can access each volume and test recovery with disposable guests before storing production data.
 
-On an EC2 Mac, follow the [volume preparation checklist](../docs/ec2-storage.md#prepare-the-mac) to attach two EBS volumes to the host. Format each new, empty volume as APFS. Spooktacular stores the guest’s boot image and its Mac identity together on that filesystem. The operator controls EBS attachment, encryption and retention.
+On an EC2 Mac, follow the [volume preparation checklist](../Testing/EC2Storage.md#prepare-the-mac) to attach two EBS volumes to the host. Format each new, empty volume as APFS. Spooktacular stores the guest’s boot image and its Mac identity together on that filesystem. The operator controls EBS attachment, encryption and retention.
 
 ## Check the mount points
 
@@ -65,7 +65,7 @@ ssh "developer@$(spook ip build)" ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.p
 ssh "developer@$(spook ip build)" 'shasum -a 256 "$HOME/storage-marker"'
 ```
 
-Check the machine identifier, SSH host key and a known file hash from before the restore. Never start both copies. Use the [EC2 recovery checklist](../docs/ec2-storage.md) for the full test.
+Check the machine identifier, SSH host key and a known file hash from before the restore. Never start both copies. Use the [EC2 recovery checklist](../Testing/EC2Storage.md) for the full test.
 
 ## What travels with the disk
 

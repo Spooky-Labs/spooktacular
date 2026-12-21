@@ -6,7 +6,7 @@ Use an Apple Silicon Mac running macOS 27 or later. You need administrator acces
 
 Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign up or create a new user. Homebrew sets up the local service automatically. If you download the package yourself, verify it first and run the one-time setup command after installation.
 
-If you installed from a standalone ZIP, leave it in place and back up stopped VMs. Review the [migration guide](../docs/migration.md#switch-to-the-package-installer) before changing installation methods.
+If you installed from a standalone ZIP, leave it in place and back up stopped VMs. Review the [migration guide](Migration.md#switch-to-the-package-installer) before changing installation methods.
 
 ## Homebrew
 
@@ -64,7 +64,7 @@ pkgutil --pkg-info com.spooktacular.app.pkg
 ls -ld /Applications/Spooktacular.app /usr/local/bin/spook
 ```
 
-If Homebrew lists a version but the receipt, app and CLI are all missing, follow the [interrupted installation guide](../docs/homebrew.md#retry-an-interrupted-installation). If the app is present and signature verification fails, stop and investigate before running any helper. Preserve the VM library and operator record.
+If Homebrew lists a version but the receipt, app and CLI are all missing, follow the [interrupted installation guide](../Reference/Homebrew.md#retry-an-interrupted-installation). If the app is present and signature verification fails, stop and investigate before running any helper. Preserve the VM library and operator record.
 
 ## Start your first VM
 
@@ -74,7 +74,7 @@ For setup without SSH, see [Connect from CI or an EC2 Mac](GuestAccess.md) befor
 
 ## Upgrade an existing installation
 
-Review the [migration guide](../docs/migration.md) before upgrading scripts that use built-in guest commands. Save any files you need from ephemeral VMs. Stopping one deletes it. Resume paused guests, shut down all guests and confirm their state with `spook ps -a`. Wait for downloads, installations and other operations to finish. See [Stop and restart a guest safely](Lifecycle.md) if a guest takes time to shut down.
+Review the [migration guide](Migration.md) before upgrading scripts that use built-in guest commands. Save any files you need from ephemeral VMs. Stopping one deletes it. Resume paused guests, shut down all guests and confirm their state with `spook ps -a`. Wait for downloads, installations and other operations to finish. See [Stop and restart a guest safely](Lifecycle.md) if a guest takes time to shut down.
 
 For a Homebrew installation, run the upgrade as the original operator.
 
