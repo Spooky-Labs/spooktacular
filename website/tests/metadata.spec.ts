@@ -11,6 +11,16 @@ test('static metadata, previews and sitemap agree without JavaScript', () => {
   const previews = new Set<string>()
   for (const file of globSync('build/**/index.html')) {
     const head = readFileSync(file, 'utf8').split('</head>')[0]
+    if (head.includes('http-equiv="refresh"')) {
+      const target = head.match(/content="0;url=([^"]+)"/)?.[1]
+      const prefix = process.env.BASE_PATH ?? ''
+      assert(file.startsWith('build/docs/documentation/spookcore/'), file)
+      assert(target?.startsWith(prefix + '/docs/documentation/'), file)
+      const path = target!.slice(prefix.length + 1)
+      assert(head.includes('rel="canonical" href="' + origin + path + '"'), file)
+      assert(locations.includes(origin + path), file)
+      continue
+    }
     function field(pattern: RegExp) {
       const matches = Array.from(head.matchAll(pattern))
       assert.equal(matches.length, 1, file + ' ' + pattern)

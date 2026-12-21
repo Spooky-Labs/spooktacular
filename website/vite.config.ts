@@ -4,7 +4,7 @@ import { defineConfig, type Connect } from 'vite'
 import { fileURLToPath } from 'node:url'
 
 const base = (process.env.BASE_PATH ?? '') + '/'
-// Serve DocC's directory indexes in development as a static host would.
+// Serve the handbook’s directory indexes in development as a static host would.
 const docPages: Connect.NextHandleFunction = (req, res, next) => {
   const [path, query] = (req.url ?? '').split('?')
   const docs = base + 'docs'
@@ -31,7 +31,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     svelte(),
     tailwindcss(),
     {
-      name: 'docc-indexes',
+      name: 'handbook-indexes',
       configureServer(server) {
         server.middlewares.use(docPages)
       },

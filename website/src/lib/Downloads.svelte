@@ -115,7 +115,7 @@
         {:else}
           <p>
             Get the package and matching checksum from GitHub Releases. Follow the
-            <a href={installation} class="underline underline-offset-4">verification guide</a> before
+            <a href={installation + '#download'} class="underline underline-offset-4">verification guide</a> before
             opening the installer.
           </p>
         {/if}

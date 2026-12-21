@@ -1,50 +1,15 @@
 import { marked } from 'marked'
 import { diagram } from '../src/lib/diagram.mjs'
 import { published, releases } from '../src/lib/project.mjs'
-import { api, installer } from '../src/lib/release.mjs'
-import { spawnSync } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
-import { cp, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { api, installer, repository } from '../src/lib/release.mjs'
+import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const base = process.env.BASE_PATH ?? ''
 if (base && !/^([/][\w-]+)+$/.test(base))
   throw Error('BASE_PATH must be empty or a path such as /spooktacular')
-const target = base + '/docs'
-const site = '../build/WebsiteDocumentation/site'
-const home = site + '/documentation/spookcore/index.html'
-const inputs = [
-  '../LICENSE',
-  '../Package.swift',
-  '../Sources',
-  '../Documentation',
-  '../docs/assets',
-  '../docs/commands.md',
-  '../fastlane/documentation.rb',
-]
-async function changed(path, date) {
-  const s = statSync(path)
-  if (s.mtimeMs > date) return true
-  if (s.isDirectory())
-    for (const name of await readdir(path)) if (await changed(join(path, name), date)) return true
-  return false
-}
-const docc = existsSync(home) && (await readFile(home, 'utf8')).includes(`baseUrl = "${target}/"`)
-if (
-  !docc ||
-  (await Promise.all(inputs.map((p) => changed(p, statSync(home).mtimeMs)))).some(Boolean)
-) {
-  const result = spawnSync('ruby', ['fastlane/documentation.rb', '--website'], {
-    cwd: '..',
-    env: { ...process.env, DOCC_BASE_PATH: target },
-    stdio: 'inherit',
-  })
-  if (result.status !== 0)
-    throw Error('DocC export failed. Use the project Xcode toolchain on macOS.')
-}
 const docs = 'static/docs'
 await rm(docs, { recursive: true, force: true })
-await cp(site + '/images', docs + '/images', { recursive: true })
 await writeFile('static/.nojekyll', '')
 await mkdir('src/lib/generated', { recursive: true })
 
@@ -91,6 +56,7 @@ const resources = [
   'spook.1',
   'commands.md',
   'homebrew.md',
+  'migration.md',
   'ec2-retest.md',
   'ec2-storage.md',
   'openssf.md',
@@ -98,5 +64,13 @@ const resources = [
   'swift-concurrency.md',
 ]
 for (const relative of resources) {
-  await cp(join('../docs', relative), join('static', relative), { recursive: true })
+  const source = join('../docs', relative)
+  const target = join('static', relative)
+  if (relative.endsWith('.md')) {
+    // Downloads live at the site root, one level above their repository location.
+    const text = await readFile(source, 'utf8')
+    await writeFile(target, text.replaceAll('](../', '](' + repository + '/blob/main/'))
+  } else {
+    await cp(source, target, { recursive: true })
+  }
 }

@@ -264,44 +264,30 @@
 .book .listing button:hover {
   color: var(--signal);
 }
-.book .prose-doc :is(aside, dd) {
-  border-left: 2px solid var(--signal);
-  padding-left: 1.15rem;
+.book .prose-doc table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+  font-size: .94rem;
 }
-.book .prose-doc aside {
-  margin-block: 1.75rem;
+.book .prose-doc :is(th, td) {
+  padding: .8rem .65rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
-.book .prose-doc aside p {
-  margin: 0.35rem 0;
+.book .prose-doc :is(th, td):first-child {
+  width: 37%;
+  padding-left: 0;
 }
-.book .prose-doc aside strong {
-  text-transform: capitalize;
-  font-weight: 600;
+.book .prose-doc h2 > span[id] {
+  display: block;
+  scroll-margin-top: 95px;
 }
 .book .prose-doc ol,
 .book .prose-doc ul {
   list-style: revert;
   padding-left: 1.3rem;
-}
-.book .prose-doc dt {
-  font-weight: 560;
-  margin: 1.4rem 0 0.45rem;
-}
-.book .prose-doc .topics {
-  list-style: none;
-  padding: 0;
-}
-.book .topics li {
-  border-bottom: 1px solid var(--border);
-  padding: 0.85rem 0;
-}
-.book .topics p {
-  font-size: 0.91rem;
-  line-height: 1.55;
-  margin: 0.2rem 0;
-}
-.book .topics li > a {
-  font-weight: 530;
 }
 .book summary {
   cursor: pointer;
@@ -417,11 +403,6 @@
   }
 }
 
-.dark .book .figure-light,
-:root:not(.dark) .book .figure-dark {
-  display: none;
-}
-
 .sequence {
   max-width: 660px;
   margin: 1.6rem auto 2rem;
@@ -438,6 +419,12 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .sequence .playing {
+    .layer-copy, .layer-write {
+      animation: settle-layer .65s var(--delay) cubic-bezier(.22,.72,.34,1) backwards;
+    }
+    .layer-write {
+      --offset: -54px;
+    }
     .origin {
       animation: reveal-step 0.25s var(--delay) backwards;
     }
@@ -452,6 +439,12 @@
     }
     .power-off {
       animation: finish-shutdown 0.5s 2.55s backwards;
+    }
+  }
+  @keyframes settle-layer {
+    from {
+      opacity: 0;
+      transform: translateY(var(--offset, 28px));
     }
   }
   @keyframes reveal-step {

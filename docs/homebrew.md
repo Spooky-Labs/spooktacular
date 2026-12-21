@@ -1,4 +1,6 @@
-# Homebrew distribution
+# 📦 Install and upgrade Spooktacular
+
+![](../.github/art/review.svg)
 
 [![Tap checks](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/homebrew-tap/actions/workflows/tap.yml)
 
@@ -16,7 +18,7 @@ man spook
 
 Homebrew uses [sudo for the package and system service](https://docs.brew.sh/Installation#running-without-sudo). On first install the cask runs `spookd` under the installing user’s account. Upgrades keep the original operator and service account. For passwordless setup on AWS-provided macOS images, see [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/).
 
-Creating a VM with `--user-data` or `--offline-keys` can prompt again. This authorizes the signed writer to place root-owned files on the stopped guest disk. Run `spook` as the registered operator. For automation, test noninteractive authorization and disk access before starting a job.
+Creating a VM with `--user-data` or `--offline-keys` can prompt again. This authorizes the signed writer to place root-owned files on the stopped guest disk. Run `spook` as the registered operator. For automation, test noninteractive authorization and disk access before starting a job. The guest password you set at first boot is separate. In the [development workflow](migration.md), `environment run` also stages files using this writer.
 
 ### Shell completion
 
@@ -75,6 +77,22 @@ man spook
 
 To run the service under a separate existing local account, append that account name to the first configuration command. The service runs without a graphical login. The CLI and daemon still verify each other's signatures.
 
+## Standalone ZIP
+
+Download the ZIP and its matching `.zip.sha256` file from [Releases](https://github.com/Spooky-Labs/spooktacular/releases/latest) into an empty directory. In that directory, verify and extract the archive.
+
+```sh
+shasum -a 256 -c Spooktacular-*.zip.sha256 && ditto -x -k Spooktacular-*.zip .
+```
+
+After verification succeeds, run the installer. The ZIP installer supports first installations only.
+
+```sh
+cd Spooktacular
+sudo ./install.sh "$PWD" "$USER"
+spook doctor
+```
+
 ## Upgrades, removal and VM data
 
 - Check `spook ps -a` and shut down running guests. Resume paused VMs before shutting them down. Wait for image downloads, installations and other operations to finish.
@@ -93,9 +111,9 @@ For package builds, Fastlane imports the two Match identities into a fresh, rand
 
 1. Give the runner read access to Match using `MATCH_GIT_BASIC_AUTHORIZATION` and `MATCH_PASSWORD`. Keep both in the application repository's Actions secrets. Never put Apple credentials or signing assets in the public tap.
 2. Run `SPOOK_PACKAGE=1 bundle exec fastlane mac verify_signing`. Set the repository Actions variable `SPOOK_PACKAGE` to `1` after the installer identity is available in Match. This keeps the existing ZIP-only release path available until then. An enabled package build must pass all checks. It never silently falls back to a ZIP.
-3. Run `bundle exec fastlane mac build` for an unsigned package rehearsal. It tests a temporary service installation with simulated system commands and inspects an expanded package. It never installs a service. For a signed rehearsal set `SPOOK_PACKAGE=1` and run the release and verify lanes with the notarization credentials described in the [README](../README.md). Use the same setting for the stage lane and the hosted workflow.
+3. Run `bundle exec fastlane mac build` for an unsigned package rehearsal. It tests a temporary service installation with simulated system commands and inspects an expanded package. It never installs a service. For a signed rehearsal set `SPOOK_PACKAGE=1` and run the release and verify lanes with a saved `FL_NOTARIZE_KEYCHAIN_PROFILE` or the `APPLE_API_ISSUER_ID`, `APPLE_API_KEY_ID` and `APPLE_API_KEY_P8` secrets. Use the same setting for the stage lane and the hosted workflow.
 4. On a disposable Apple silicon Mac with macOS 27 or later, verify a signed install, shutdown refusal with an active guest, upgrade, reinstall and removal. Check both local and SSH-only operator selection, the manual, signed XPC access and survival of a stopped guest. Treat this as separate from the unsigned build checks.
-5. Publish a new stable version from reviewed main. Each release asset uses a versioned filename and a separate SHA-256 file. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
+5. Publish a new stable version from reviewed main. The installer and ZIP each have a versioned filename and checksum. The three recipe filenames are stable and share `environments.sha256`. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
 
 ## Certificate provisioning
 

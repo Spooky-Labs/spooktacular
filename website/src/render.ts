@@ -9,8 +9,10 @@ export function prerender(page: SitePage) {
 }
 
 import Workflow from './lib/Workflow.svelte'
+import Layers from './lib/Layers.svelte'
 import Sequence from './lib/Sequence.svelte'
 export function sequence(name: string, label: string) {
+  if (name === 'Layers') return render(Layers, { props: { label } }).body
   if (name === 'Control') return render(Workflow, { props: { name } }).body
   return render(Sequence, { props: { name, label } }).body
 }

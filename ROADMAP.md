@@ -1,10 +1,10 @@
 # Spooktacular roadmap
 
-The first target is a headless Apple silicon Mac running macOS 27 with two independent macOS builders. Keep the CLI usable over SSH, with a single per-host service and local XPC. Checkboxes track source changes. A checked item still needs release and host validation.
+We want one headless Apple Silicon Mac to run two independent builders. If a job fails, you should be able to diagnose it, replace the affected guest and keep the other job running. Checkboxes track source changes. See [Releases](https://github.com/Spooky-Labs/spooktacular/releases) for shipped behavior and [the migration guide](docs/migration.md) for upcoming CLI changes.
 
 ## Priorities through December 2027
 
-Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. A hosted fleet control plane, remote daemon listener and automatic execution of community recipes are outside this plan. Revisit priorities with maintainers before changing those trust boundaries.
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review recipes. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities
 
@@ -27,7 +27,7 @@ flowchart TD
     release --> ci
 ```
 
-**Goal.** An operator can start a build, diagnose a failed install and retry safely over SSH. A second guest should keep working throughout. The diagrams show what to validate next. Checked items below identify the commands already implemented.
+**Goal.** An operator can start a build, diagnose a failed install and retry safely from a host terminal. A second guest should keep working throughout. The diagrams show what to validate next. Checked items below identify the commands already implemented.
 
 ### 1. Make installation failures recoverable on every Mac
 
@@ -67,7 +67,7 @@ flowchart TD
     ping --> pass
 ```
 
-- [ ] Start with the [AWS deployment guide](Documentation/SpookCore.docc/AWS.md) and the [no-grant experiment](docs/ec2-storage.md#test-without-changing-privacy-settings). Compare the default library, one extra library disk and a disk per VM using the same signed build. Record mount identities, OS build, responsible code and outcomes. Keep SIP enabled and privacy policy unchanged.
+- [ ] Start with the [AWS deployment guide](Documentation/AWS.md) and the [no-grant experiment](docs/ec2-storage.md#test-without-changing-privacy-settings). Compare the default library, one extra library disk and a disk per VM using the same signed build. Record mount identities, OS build, responsible code and outcomes. Keep SIP enabled and privacy policy unchanged.
 - [ ] If a separate mount fails, document the exact blocked operation. Only evaluate managed or interactive grants in a separate, explicitly approved test. Keep the root EBS path available. Do not delay installation fixes while waiting for a fleet policy decision.
 - [ ] Before recommending separate EBS disks, pass cold restart, missing and wrong-volume refusal, move, detach, reattach and snapshot recovery. Restore A while B answers every probe. Recheck on an M4 or M4 Pro before making claims about those hosts.
 
@@ -79,7 +79,7 @@ flowchart TD
     accDescr: Prepare a guest on disk. Check the script result or verify a trusted SSH login, then check workload connectivity and isolation before comparing builds.
     disk(["Prepare disk"]):::start --> boot("Boot guest")
     boot -->|Script| setup("Check exit code")
-    boot -->|Public key| auth("Verify SSH login")
+    boot -->|Public key| auth("Your SSH client")
     setup & auth --> web("Test required endpoints")
     web --> secure{"Isolated?"}
     secure -->|No| stop("Hold jobs"):::hold
@@ -90,26 +90,24 @@ flowchart TD
     bare & one & two --> report(["Compare runs"]):::goal
 ```
 
-- [ ] Distinguish booted, SSH greeting, authenticated command, setup completion and workload HTTPS in machine-readable output. Keep the existing `--wait` behavior. A CI run must be able to identify a bad key, a failed script or a blocked endpoint without parsing human text.
+- [ ] Document workload-specific completion signals for first-boot jobs and runner registration.
 - [ ] Verify access boundaries between the host, guests and EC2 metadata before running untrusted jobs. Test one clean runner and one independent long-lived guest across a host reboot.
-- [ ] Compare the same real build on the bare host, one guest and two simultaneous guests. Record cold and warm runs, time to readiness, wall time, failures and EBS configuration. Pilot on two hosts before expanding to ten. Defer a fleet server and automatic startup until storage and reboot behavior are repeatable.
+- [ ] Compare the same real build on the bare host, one guest and two simultaneous guests. Record cold and warm runs, time to readiness, wall time, failures and EBS configuration. Pilot on two hosts before expanding to ten. Evaluate automatic startup after storage and reboot behavior are repeatable.
 
 ## CLI and automation · in source
 
-- [x] Add a keyboard dashboard, watch mode, uptime, optional guest metrics, service events and per-machine history.
+- [x] Add a keyboard dashboard, watch mode, uptime, service events and per-machine logs.
 - [x] Support interactive creation, reusable profiles, configuration overrides, previews and noninteractive output.
-- [x] Add timed remote commands, batch execution, file transfers, cached-image cleanup and APFS accounting.
+- [x] Add cached-image cleanup and APFS accounting.
 - [x] Generate the command reference and completions from the parser and check the manual against the built binary.
 
 ## Concurrent guest operations
 
-Follow the [Swift concurrency plan](docs/swift-concurrency.md) for Apple guidance, the migration sequence and acceptance checks.
+See [Swift concurrency](docs/swift-concurrency.md) for service boundaries and cancellation tests.
 
 - [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
-- [x] Suspend asynchronous commands during XPC requests and collect guest statistics with a bounded task group.
-- [ ] Migrate SSH greeting and lifecycle polling to suspending waits.
-- [x] Verify an unattended SSH login with `spook wait NAME --authenticated`.
-- [ ] Add opt-in parallel batch execution while keeping existing scripts sequential.
+- [x] Suspend asynchronous commands during XPC requests and read allocations from inventory.
+- [ ] Migrate lifecycle polling to suspending waits.
 - [x] Report host MTU as context and check guest HTTPS against each recipe’s download endpoint.
 
 ## Unattended macOS provisioning
@@ -118,10 +116,7 @@ Follow the [Swift concurrency plan](docs/swift-concurrency.md) for Apple guidanc
 - [x] Authorize public keys directly on the stopped disk with `--offline-keys`. Keep the private key on the host.
 
 - [x] Set username, full name, Remote Login and automatic login on first boot. Accept the initial password through standard input without saving it in machine records.
-- [x] Accept multiple SSH public keys and support a retry after a slow first boot.
-- [x] Provide a standalone `spook wait NAME` and configurable `--timeout` in seconds.
-- [x] Support additional standard accounts after the initial administrator. Keep each password out of command arguments, logs, profiles and templates.
-- [ ] Distinguish SSH port readiness, authenticated guest readiness and completion of optional setup steps. Report each state as JSON.
+- [x] Accept multiple public keys for offline installation.
 
 Apple evaluates [guest provisioning](https://developer.apple.com/documentation/virtualization/vzmacguestprovisioningoptions) only at first boot after restoration. An existing guest needs an authenticated in-guest operation for account changes.
 
@@ -138,13 +133,14 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 ## Shared folders and guest startup
 
-- [ ] Add explicit read-only [VirtioFS shares](https://developer.apple.com/documentation/virtualization/vzvirtiofilesystemdeviceconfiguration) and opt-in writable artifact directories. Restrict host access to paths approved by the operator and service account. Check automount under /Volumes.
-- [x] Add `--setup FILE` for one-time setup over authenticated SSH. Capture exit status and logs, support explicit retry, and keep the VM available for diagnosis on failure.
+- [x] Attach a read-only [VirtioFS share](https://developer.apple.com/documentation/virtualization/vzvirtiofilesystemdeviceconfiguration) for one boot with `spook run NAME --share PATH`.
+- [ ] Evaluate opt-in writable artifact directories. Restrict host access to paths approved by the operator and service account. Check automount under /Volumes.
+- [x] Stage macOS recipes during creation. Run their steps as the initial guest user at first boot.
 - [ ] Add a separate recurring boot job. Install a reviewed copy of the script and a [LaunchDaemon](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) inside the guest. Use an unprivileged account by default. Wait for required mounts and network access. A LaunchAgent requires a login session. Mounting a share alone never executes a script.
 
 ## Remote access and networking
 
-- [ ] Generate `spook ssh-config NAME` with ProxyJump through the EC2 Mac. Test host key pinning, SCP and host replacement.
+- [x] Expose the reserved IP with `spook ip NAME`. Leave SSH connections, trust and forwarding to the operator.
 - [ ] Prototype opt-in `--publish 2221:22/tcp` and `spook network ports NAME` with [vmnet forwarding](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_add_port_forwarding_rule%28_%3A_%3A_%3A_%3A_%3A_%3A%29). Support TCP and UDP, reject duplicate ports and persist rules for network recreation. The API accepts an internal IPv4 or IPv6 address and two ports. It has no external bind address. Test loopback, LAN, VPC, VPN, security groups and host firewall behavior before promising private exposure.
 - [ ] Keep per-guest NAT by default. Explore named shared networks and host-only networks. Verify access to the host, peers and external destinations on each topology.
 - [ ] Check [EC2 metadata settings](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html) with no credential retrieval. Verify guest access is blocked before using untrusted runners. Separate subnets alone provide no such guarantee.
@@ -158,15 +154,15 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 - [x] Check local virtualization, signing, service access and storage with `spook doctor`.
 - [ ] Extend diagnostics to check host subnet conflicts and EC2 metadata exposure.
-- [x] Show host capacity, load and per-VM allocations with `spook stats`. Use `--guest` for measured counters via trusted SSH.
+- [x] Show host capacity, load and per-VM allocations with `spook stats`.
 - [ ] Validate resource headroom with two busy builders on M4 and M4 Pro hosts.
 - [x] Select a dedicated APFS folder using `spook config set storage.path /Volumes/VMs/Library` and check the volume identity.
 - [ ] Verify mount and encryption behavior on EBS before recommending an EC2 storage layout.
 - [ ] `--autostart` restores selected machines on host restart after storage is mounted. Skip disposable and unprovisioned guests. Respect the two-Mac limit and use bounded retries.
 - [ ] `spook system df` distinguishes logical size, allocated blocks and shared APFS extents. `spook system prune` previews candidates and requires confirmation. Protect active machines, templates and snapshots.
-- [ ] Run the readiness, storage, reboot, network, remote SSH and guest bootstrap checks on an approved [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html). Record AMI, instance type, EBS settings and timings. No EC2 allocation is part of local testing.
+- [ ] Run the first-boot, storage, reboot, network and operator-managed guest access checks on an approved [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html). Record AMI, instance type, EBS settings and timings. No EC2 allocation is part of local testing.
 
 ## Distribution
 
 - [x] Use Fastlane for builds, Developer ID Match synchronization, notarization, artifact verification and draft staging. Keep signing credentials out of pull-request builds.
-- [ ] Populate the private encrypted Match store, rehearse with GitHub Actions, and verify a clean installation before the next release.
+- [ ] Rehearse recovery of signing access and verify a clean installation of each release candidate on a disposable host.

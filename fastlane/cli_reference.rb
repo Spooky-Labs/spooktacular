@@ -13,7 +13,7 @@ run_cli = lambda do |*args|
 end
 tree = JSON.parse(run_cli.call("--experimental-dump-help")).fetch("command")
 reference = +"# Spook command reference\n\n"
-reference << "Generated from the development CLI. See [the manual](spook.1) for examples and safety notes.\n\n"
+reference << "Generated from the CLI. See [the manual](spook.1) for examples and safety notes.\n\n"
 reference << "## Global options\n\n```text\n"
 reference << run_cli.call("--help").split("OPTIONS:\n", 2).last.split("\n\n").first
 reference << "\n```\n"

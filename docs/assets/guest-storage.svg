@@ -99,7 +99,10 @@
   100% { stroke-dashoffset: -1; }
 }}
 @media (prefers-reduced-motion: no-preference){}
-@media (prefers-reduced-motion: no-preference){@keyframes reveal-step {
+@media (prefers-reduced-motion: no-preference){@keyframes settle-layer {
+  0% { opacity: 0; transform: translateY(var(--offset, 28px)); }
+}
+@keyframes reveal-step {
   0% { opacity: 0; }
 }
 @keyframes name-step {

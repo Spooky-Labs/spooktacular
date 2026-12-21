@@ -5,7 +5,7 @@
   const questions = [
     [
       'What runs on the host?',
-      'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. A signed writer uses sudo only for offline file placement. OpenSSH handles remote sessions.',
+      'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. A signed writer uses sudo only for offline file placement. You manage remote sessions with your own client.',
       'Host architecture',
       'architecture/',
     ],

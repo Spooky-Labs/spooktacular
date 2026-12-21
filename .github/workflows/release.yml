@@ -66,14 +66,15 @@ jobs:
         env:
           SPOOK_TEST_SEED: ${{ github.run_id }}
         run: swift test --sanitize=address --filter ParserPropertyTests
-      - name: Validate the tagged DocC catalog and Swift documentation coverage
-        run: bundle exec fastlane mac docc
+      - name: Check tagged documentation links and diagrams
+        run: bundle exec ruby .github/scripts/check-docs.rb
       - id: verify
         env:
           GH_TOKEN: ${{ github.token }}
         run: bundle exec fastlane mac publish_staged
 
   build:
+    # Preserve the required GitHub status context until the main ruleset is renamed.
     name: Swift tests, DocC and build
     needs: staged
     if: always() && !cancelled() && !inputs.verify_signing && (needs.staged.result == 'skipped' || (needs.staged.result == 'success' && needs.staged.outputs.published == 'false'))
@@ -102,9 +103,10 @@ jobs:
         if: github.ref_type != 'tag'
         shell: bash
         run: ruby .github/scripts/coverage.rb "$(swift test --show-codecov-path)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Check documentation and build the DocC archive
-        if: github.ref_type != 'tag'
-        run: bundle exec fastlane mac docc
+      # docs.yml covers pushes and pull requests. Tagged checks run before publication above.
+      - name: Check documentation links and diagrams
+        if: github.event_name == 'workflow_dispatch' && github.ref_type != 'tag'
+        run: bundle exec ruby .github/scripts/check-docs.rb
       - if: github.ref_type != 'tag' && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main')
         run: bundle exec fastlane mac build
       - if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')

@@ -1,15 +1,18 @@
-name: Bug report
+name: 🐛 Bug report
 description: Report unexpected behavior in the CLI, daemon or installer.
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "For vulnerabilities, [report privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new). Redact credentials, personal details and private addresses."
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/bug.svg)
+
+        Tell us the last step that worked and the first one that failed. [Report security issues privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new). Replace secrets, hostnames, identifiers and private paths with examples.
   - type: input
     id: version
     attributes:
       label: Spooktacular version or commit
-      description: Run `spook --version` if installed.
+      description: Include `spook --version` and how you installed it. For a source build include the commit and any local changes.
     validations:
       required: true
   - type: input
@@ -23,13 +26,13 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: Include the commands and flags you used with safe example values.
+      description: Start with a fresh VM, template or existing disk. Mark commands as host or guest and mention if the host session ended.
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
       label: Expected and actual results
-      description: Include relevant redacted errors and note whether the guest was still running.
+      description: Include the exit status, a short redacted error and the VM state in `spook ps -a` if available. For setup failures, distinguish VM startup from the guest script result.
     validations:
       required: true

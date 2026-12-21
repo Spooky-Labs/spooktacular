@@ -69,7 +69,7 @@ export const links = [
     icon: GraduationCap,
   },
   {
-    title: 'Swift API',
+    title: 'Implementation',
     url: docs + 'documentation/spookcore/cli/',
     note: 'Explore the CLI implementation',
     icon: Braces,

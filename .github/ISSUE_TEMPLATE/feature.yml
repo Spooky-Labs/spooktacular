@@ -1,18 +1,24 @@
-name: Feature request
+name: 💡 Feature request
 description: Suggest a command or improvement to a VM workflow.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/feature.svg)
+
+        Start with the task you want to finish. Check the [roadmap](https://github.com/Spooky-Labs/spooktacular/blob/main/ROADMAP.md) for related work.
   - type: textarea
     id: goal
     attributes:
       label: What are you trying to do?
-      description: Describe the host, guest and current workaround.
+      description: Where does the work happen on the host or in the guest? Which manual step costs you time or risks losing data?
     validations:
       required: true
   - type: textarea
     id: example
     attributes:
       label: What would a successful interaction look like?
-      description: Show an example command and expected output using fictitious values.
+      description: A command, a short story or a before-and-after example is enough. Include any behavior you need to preserve.
     validations:
       required: true

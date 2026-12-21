@@ -1,4 +1,17 @@
-# Contributing to Spooktacular
+# 🤝 Contributing to Spooktacular
+
+![](.github/art/contribute.svg)
+
+Pick one behavior you can demonstrate. A useful first change might turn a vague installer error into a clear next step, fix a command that fails when copied or add a test that proves a failed operation preserves a guest.
+
+| What you’re changing | Where to start | How to check it |
+| --- | --- | --- |
+| 📖 A guide or recipe | [Documentation](Documentation/README.md) · [Recipe examples](Environments/README.md) | [Run the portable checks](#check-documentation-and-recipes-on-linux-or-macos) |
+| ⌨️ CLI behavior | [Command tree](Sources/CLI/Arguments.swift) · [Arguments](https://github.com/Spooky-Labs/spooktacular/tree/main/Sources/CLI/Arguments) · [CLI tests](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests/CLI) | Check the help output and add a case with a simulated transport. |
+| 🖥️ VM lifecycle | [Manager](Sources/Daemon/Manager.swift) · [Boot and shutdown](Sources/Daemon/Manager+Lifecycle.swift) · [XPC and concurrency](docs/swift-concurrency.md) | Exercise the success path and a refusal. Verify the VM state afterward. |
+| 🎨 Website or GitHub artwork | [Website guide](website/README.md) | Check both themes, reduced motion and the static frame. |
+
+The [migration guide](docs/migration.md) explains which guest operations now belong to the operator’s tools. Keep release examples usable with the signed build and identify branch-only behavior.
 
 Use [issues](https://github.com/Spooky-Labs/spooktacular/issues) for reproducible bugs and proposals. For a vulnerability, follow the [security policy](SECURITY.md).
 
@@ -16,9 +29,9 @@ The build checks both products without distribution credentials. Running a VM al
 
 ## Submit a change
 
-Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Add automated tests for new functionality and regression tests for bug fixes. Exercise success and failure paths. Run `swift test` from the repository root. Identify any live VM checks separately.
+Keep the pull request focused on a single behavior. Describe the command you tried, the expected result and the check you ran. Add automated tests for new functionality and regression tests for bug fixes. Exercise success and failure paths. For Swift changes, run `swift test` from the repository root. Identify any live VM checks separately.
 
-Update CLI help and README examples when a command changes. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
+When a command changes, update CLI help, `docs/spook.1` and README examples. [Regenerate the reference](Documentation/README.md#edit-a-guide) with the rebuilt CLI. Use fictitious hostnames and addresses in examples. Exclude credentials, provisioning profiles, guest images and personal logs. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Decisions and responsibilities
 
@@ -34,11 +47,15 @@ Follow the [Swift API Design Guidelines](https://www.swift.org/documentation/api
 
 SwiftPM treats compiler warnings as errors in SpookCore and SpookTests. Resolve new warnings before merging or explain the exception in the pull request and track follow-up work. Review CodeQL and test failures. Report potential vulnerabilities privately, including issues found during static analysis and sanitizer runs. Follow the [disclosure timeline](SECURITY.md#coordinated-vulnerability-disclosure) for confirmed issues. See the [OpenSSF evidence guide](docs/openssf.md) for the checks and their limits.
 
-Use `swift test --filter ReadinessTests` to run one suite. In Xcode, filter by the Swift Testing tags `guestSSH`, `storage` or `concurrency` to follow a behavior across suites. CLI tests start with `testCLI()` and supply the transports or guest operations they expect. Keep each case independent so it can run in parallel.
+Use `swift test --filter EnvironmentTests` to run one suite. In Xcode, filter by the Swift Testing tags `storage` or `concurrency` to follow a behavior across suites. CLI tests start with `testCLI()` and supply the transports they expect. Keep each case independent so it can run in parallel.
 
 The daemon tests use an anonymous XPC listener and simulated guest runtimes. The [two-volume APFS test](docs/ec2-storage.md#reproduce-the-local-storage-tests) requires separate disposable disk images and skips by default.
 
-The default Swift suite exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
+For a [parameterized test](https://developer.apple.com/documentation/testing/parameterizedtesting), give each case a meaningful input name so a failure identifies the behavior. Use paired inputs for a scenario and its expected outcome. Use two argument collections when every combination matters, as in the `ps` and `stats` protocol checks. When a refusal protects a VM, assert the specific error and inspect the VM or files afterward.
+
+The first-boot recipe tests pass synthetic commands through the CLI’s one-shot writer and execute the staged Bash wrapper in a temporary directory. They simulate account lookup and the user switch. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](docs/ec2-retest.md).
+
+The parser property test exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
 
 ```sh
 SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
@@ -46,19 +63,15 @@ SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
 
 ## Documentation and website
 
-Follow the [website guide](website/README.md) to build the Svelte site, DocC pages, first-boot diagrams and interactive VM layout. Check keyboard navigation, both color schemes, reduced motion and narrow screens. A verified release triggers a site rebuild. Keep the installer version, package and checksum sourced from the same GitHub release.
+Follow the [website guide](website/README.md) to build the Svelte site, Markdown guides, first-boot diagrams and interactive VM layout. Check keyboard navigation, both color schemes, reduced motion and narrow screens. A verified release triggers a site rebuild. Keep the installer version, package and checksum sourced from the same GitHub release.
 
-```sh
-ruby .github/scripts/check-docs.rb
-node --check website/scripts/prepare.mjs
-node --check website/scripts/integrate.mjs
-```
+Run `bash .github/scripts/check-contributor.sh` to check local links, forms, command coverage, artwork and recipe schemas together. GitHub form illustrations are short, decorative animations. Keep all instructions in selectable text and test with motion disabled.
 
 ## Prepare release notes
 
 Edit `fastlane/notes.md` in the version PR. Lead with what users can do, then keep the five sections in the existing order. Give each test a starting state, action and expected outcome in the three-column Markdown table. Include a failure case and recovery advice. Keep optional experiments below the table. Link detailed procedures to the release tag, list known limitations and keep private results out of public notes.
 
-Run `bundle exec fastlane mac release_notes` to preview the GitHub Actions and local release descriptions in `build/release-notes/`. Pass `since:v0.5.4` with the preceding tag to review commit subjects. Only the reviewed notes go into the release. GitHub may append its generated changelog. The website uses the published table for its checklist and keeps the full Markdown available. Preserve the verification and installation headings so local builds can omit the CI attestation section.
+Run `bundle exec fastlane mac release_notes` to preview the GitHub Actions and local release descriptions in `build/release-notes/`. Pass `since:TAG` with the preceding release tag in place of `TAG` to review commit subjects. Only the reviewed notes go into the release. GitHub may append its generated changelog. The website uses the published table for its checklist and keeps the full Markdown available. Preserve the verification and installation headings so local builds can omit the CI attestation section.
 
 ## Check documentation and recipes on Linux or macOS
 
@@ -69,4 +82,4 @@ bundle install
 bash .github/scripts/check-contributor.sh
 ```
 
-Run `ruby .github/scripts/agent-index.rb` when changing the CLI version or documentation index. Keep recipe cases in `Environments/tests/validation.json` aligned with the Swift decoder. Full Swift tests and DocC use the macOS SDK.
+Run `ruby .github/scripts/agent-index.rb` when changing the CLI version or documentation index. Keep recipe cases in `Environments/tests/validation.json` aligned with the Swift decoder. Swift tests require macOS. The handbook builds on Linux or macOS with Node.js.

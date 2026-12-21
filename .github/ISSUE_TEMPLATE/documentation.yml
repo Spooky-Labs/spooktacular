@@ -1,0 +1,29 @@
+name: 📖 Documentation correction
+description: Point us to a missing step, outdated command or broken link.
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/documentation.svg)
+
+        A link and the first step that went wrong help us fix both the GitHub guide and the website. Remove personal details and secrets.
+  - type: input
+    id: page
+    attributes:
+      label: Which page or command?
+      description: Paste a link or help command. Include the release tag or branch if known.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Where did you get stuck?
+      description: Quote the line and tell us what you expected and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: What worked for you? (optional)
+      description: A corrected step or an example with safe values is welcome.

@@ -1,7 +1,10 @@
 body:
   - type: markdown
     attributes:
-      value: "Check the [troubleshooting guide](https://github.com/Spooky-Labs/spooktacular/blob/main/SUPPORT.md) first. Keep secrets and private addresses out of public questions."
+      value: |
+        ![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/question.svg)
+
+        💬 Which step are you on? Try the [host checks](https://github.com/Spooky-Labs/spooktacular/blob/main/SUPPORT.md#first-checks) and share only the relevant lines. Remove keys, tokens and machine identifiers.
   - type: textarea
     id: question
     attributes:
@@ -13,4 +16,4 @@ body:
     id: context
     attributes:
       label: Versions and hardware
-      placeholder: spook 0.1.0, M4, macOS 27 host and guest
+      placeholder: Release tag or commit, Mac chip, host and guest OS

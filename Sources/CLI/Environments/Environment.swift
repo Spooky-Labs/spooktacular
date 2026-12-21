@@ -112,65 +112,65 @@ struct Environment: Codable {
         try bytes().write(to: URL(fileURLWithPath: destination), options: .withoutOverwriting)
         try cli.result("Wrote \(name) to \(destination).")
     }
+
+    /// Check the effective login even when the recipe has not been fetched.
+    static func validateUser(_ user: String) throws {
+        guard validIdentifier(user), user != "root" else { throw Failure("Choose a non-root guest login name.", code: 2) }
+    }
+
+    /// Preserve the guest user's HOME and privileges. Recipe text is never evaluated by the root shell.
+    func firstBootScript(user: String) throws -> Data {
+        guard os == .macos else {
+            throw Failure("First-boot recipes require macOS. Use environment build for Linux and deploy with your own tools.", code: 2)
+        }
+        try Self.validateUser(user)
+        let steps = (install + check).map { "(\nset -eu\n" + $0 + "\n)\n" }.joined()
+        let end = "SPOOK_RECIPE_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let wrapper = """
+        set -eu
+        test "$(/usr/bin/id -u \(user))" -ne 0
+        exec /usr/bin/sudo -n -H -u \(user) -- /bin/bash -se <<'\(end)'
+        cd "$HOME"
+        \(steps)\(end)
+
+        """
+        let bytes = Data(wrapper.utf8)
+        guard GuestScript.isValid(bytes) else { throw Failure("The first-boot recipe exceeds 1 MiB.") }
+        return bytes
+    }
 }
 
 extension CLI {
-    /// Streams the recipe over a trusted SSH connection. No recipe code executes on the host.
-    func applyEnvironment(_ recipe: Environment, to name: String, pinned: String? = nil) throws {
-        guard validIdentifier(name) else { throw Failure("Invalid machine name.") }
-        if dryRun { return try result("Would apply \(recipe.name) to \(name).") }
-        let status = try inspect(name)
-        guard status.machine.guest == recipe.os, status.state == "running" else {
-            throw Failure("Start a matching \(recipe.os.rawValue) guest before applying this environment.")
-        }
-        let script = (recipe.install + recipe.check).map { "(\nset -eu\n" + $0 + "\n)\n" }.joined()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try Data(script.utf8).write(to: url, options: .withoutOverwriting)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        try checkSSHGuest(status.machine)
-        if let pinned { try GuestShell.system.runSetup(file, on: status.machine, pinned: pinned) }
-        else { try setupScript(file, status.machine) }
-        try result("Installed and checked \(recipe.name) on \(name).")
-    }
-
-    /// Creates a new machine, waits for SSH and applies an authenticated or locally trusted recipe.
+    /// Stage the verified recipe on the stopped disk. Boot success does not confirm recipe completion.
     func launchEnvironment(_ options: Spook.EnvRun) throws {
         let remote = options.environment.hasPrefix("oci://")
         guard validIdentifier(options.name), remote || options.identity == nil else { throw Failure("Check the VM name and publisher.") }
-        let recipe: Environment
+        let recipe: Environment?
         if remote {
             let registry = try Registry(String(options.environment.dropFirst(6)), identity: options.identity)
-            if dryRun { return try result("Would verify \(options.environment), create \(options.name) and run guest setup.") }
-            recipe = try registry.pull()
-        } else { recipe = try Environment.load(options.environment) }
+            recipe = dryRun ? nil : try registry.pull()
+        } else {
+            recipe = try Environment.load(options.environment)
+        }
         var createOptions = try Spook.Create.parse([options.name])
-        createOptions.os = recipe.os.rawValue
-        createOptions.user = options.user
-        createOptions.cpus = options.cpus
-        createOptions.memory = options.memory
-        createOptions.disk = options.disk
-        createOptions.ephemeral = options.ephemeral
-        createOptions.image = options.image
-        createOptions.ipsw = options.ipsw
-        let pinned = try options.hostKey.map(publicKey)
-        if recipe.os == .macos {
-            guard pinned == nil, let key = options.sshKey, !noInput || options.passwordStdin else {
-                throw Failure("Supply --ssh-key and, for unattended first boot, --password-stdin.")
-            }
-            createOptions.keys = [key]
-        } else if options.sshKey != nil || options.passwordStdin || pinned == nil {
-            throw Failure("Use --host-key with the Linux guest host public key and preconfigure login on the disk.")
+        createOptions.creation = options.creation
+        guard dryRun || !noInput || options.boot.passwordStdin else {
+            throw Failure("Supply --password-stdin for unattended first boot.", code: 2)
         }
         var child = self
         child.asJSON = false
         child.quiet = asJSON || quiet
         child.output = { _ in }
-        try child.create(createOptions)
-        if dryRun { return try result("Would create \(options.name) and apply \(recipe.name).") }
-        try child.startMachine(options.name, wait: true, setupPath: nil, seconds: 1800,
-                               piped: options.passwordStdin, volumes: options.volume, share: options.share)
-        try applyEnvironment(recipe, to: options.name, pinned: pinned)
+        try child.create(createOptions) { user in
+            if let recipe { return try recipe.firstBootScript(user: user) }
+            try Environment.validateUser(user)
+            return nil
+        }
+        guard let recipe else {
+            return try result("Would verify \(options.environment), create \(options.name) and stage a first-boot recipe (requires sudo).")
+        }
+        if dryRun { return try result("Would create \(options.name) and stage \(recipe.name) for first boot (requires sudo).") }
+        try child.startMachine(options.name, piped: options.boot.passwordStdin, volumes: options.boot.volume, share: options.boot.share)
+        try result("Started \(options.name). The guest runs \(recipe.name) at first boot. Check its exit code inside the guest.")
     }
 }

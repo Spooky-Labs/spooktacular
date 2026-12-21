@@ -89,8 +89,6 @@ platform :mac do
                build_settings: { CODE_SIGNING_ALLOWED: "NO", MARKETING_VERSION: version,
                                  CURRENT_PROJECT_VERSION: ENV.fetch("GITHUB_RUN_NUMBER", "1") })
     app = "#{archive}/Products/Applications/Spooktacular.app"
-    purpose = get_info_plist_value(path: "#{app}/Contents/Info.plist", key: "NSLocalNetworkUsageDescription")
-    UI.user_error!("Missing Local Network purpose in archived app") if purpose.to_s.strip.empty?
     cli = "#{app}/Contents/Helpers/spook"
     FileUtils.mkdir_p(File.dirname(cli))
     FileUtils.cp("#{work}/out/Release/spook", cli)
@@ -144,11 +142,6 @@ platform :mac do
   desc "Run Swift Testing suites for the CLI and the daemon XPC interface"
   lane :test do
     spm(command: "test", package_path: ROOT.shellescape, enable_code_coverage: true)
-  end
-
-  desc "Check Swift documentation coverage and build the DocC archive and static site"
-  lane :docc do
-    sh("ruby", "#{ROOT}/fastlane/documentation.rb")
   end
 
   desc "Compile the CLI, archive the daemon and check the command interface"

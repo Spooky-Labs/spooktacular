@@ -1,14 +1,16 @@
-## What changes for users?
+![](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/main/.github/art/review.svg)
+
+## 🔍 What changes for users?
 
 <!-- Describe the use case, link any related issue and include example commands if helpful. -->
 
-## How did you verify it?
+## 🧪 How did you verify it?
 
-<!-- List checks and results. Distinguish simulated tests from live guest checks. -->
+<!-- Give one scenario that failed before the change. List automated checks, any signed-host or real-guest checks and what remains untested. Keep private results out. -->
 
-## Compatibility
+## 🔌 Compatibility
 
-<!-- Note any changes to CLI output, XPC, stored VMs, networking or installation. -->
+<!-- Note any changes to CLI output, XPC, stored VMs, first boot or installation. Include migration steps and any rollback risks. -->
 
 - [ ] I added or updated automated tests for changed behavior and reviewed new warnings.
 - [ ] For a bug fix, I linked a regression test or explained the missing coverage.

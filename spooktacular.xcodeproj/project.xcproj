@@ -25,12 +25,6 @@
       },
     }, {
       "kind": "remote",
-      "repository": "https://github.com/swiftlang/swift-subprocess.git",
-      "version": {
-        "up-to-next-major-version": "1.0.3",
-      },
-    }, {
-      "kind": "remote",
       "repository": "https://github.com/apple/swift-configuration.git",
       "version": {
         "up-to-next-major-version": "1.6.0",
@@ -40,12 +34,6 @@
       "repository": "https://github.com/apple/swift-log.git",
       "version": {
         "up-to-next-major-version": "1.7.0",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/apple/swift-system.git",
-      "version": {
-        "up-to-next-major-version": "1.9.1",
       },
     },
   ],
@@ -86,10 +74,6 @@
           "package": "swift-log",
           "product-name": "Logging",
           "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-system",
-          "product-name": "SystemPackage",
-          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -105,10 +89,9 @@
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.developer-tools",
         "INFOPLIST_KEY_LSBackgroundOnly": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
-        "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Spooktacular checks when the SSH server on your virtual Mac or Linux guest is ready.",
         "INFOPLIST_KEY_NSRemovableVolumesUsageDescription": "Spooktacular reads and writes virtual machines and snapshots on storage volumes you select.",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.5.7",
+        "MARKETING_VERSION": "0.6.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",
@@ -135,18 +118,6 @@
         }, {
           "package": "swift-configuration",
           "product-name": "Configuration",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-log",
-          "product-name": "Logging",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-subprocess",
-          "product-name": "Subprocess",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-system",
-          "product-name": "SystemPackage",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

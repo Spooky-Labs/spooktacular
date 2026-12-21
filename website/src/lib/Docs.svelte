@@ -29,6 +29,7 @@
   import Footer from './Footer.svelte'
   type Page = {
     route: string
+    source: string
     canonical: string
     pageTitle: string
     title: string
@@ -51,6 +52,8 @@
         { name: 'Installation', icon: Download, path: guide + 'installation', art: 'install' },
         { name: 'First virtual Mac', icon: Play, path: guide + 'gettingstarted', art: 'first' },
         { name: 'Preflight tutorial', icon: GraduationCap, path: tutorial, art: 'preflight' },
+        { name: 'Import Linux', icon: HardDrive, path: guide + 'linux', art: '' },
+        { name: 'Migration', icon: ArrowRight, path: guide + 'migration', art: '' },
       ],
     },
     {
@@ -68,6 +71,13 @@
           art: 'disks',
         },
         { name: 'Environments', icon: Box, path: guide + 'environments', art: '' },
+      ],
+    },
+    {
+      title: 'Testing',
+      items: [
+        { name: 'EC2 Mac checklist', icon: Cloud, path: guide + 'ec2-retest', art: '' },
+        { name: 'EBS recovery', icon: HardDrive, path: guide + 'ec2-storage', art: '' },
         { name: 'Server testing (preview)', icon: Network, path: guide + 'servertesting', art: '' },
       ],
     },
@@ -76,7 +86,8 @@
       items: [
         { name: 'Commands', icon: Terminal, path: guide + 'commands', art: '' },
         { name: 'Architecture', icon: Network, path: guide + 'architecture', art: '' },
-        { name: 'Swift API', icon: Braces, path: root, art: '' },
+        { name: 'Concurrency', icon: Network, path: guide + 'swift-concurrency', art: '' },
+        { name: 'Implementation', icon: Braces, path: root, art: '' },
       ],
     },
   ]
@@ -162,20 +173,27 @@
       <section class="start">
         <h2>Start your first VM</h2>
         <p>
+          Check <code>spook --version</code> against the
+          <a href={repository + '/releases/latest'}>latest release notes</a>. If your automation
+          uses <code>spook wait</code> or <code>spook exec</code>,
+          <a href={url(guide + 'migration')}>review the migration steps</a> before upgrading.
+        </p>
+        <p>
           On an Apple Silicon Mac running macOS 27 or later, open Terminal or SSH into the host.
           Choose an unused VM name. <code>spook create</code> downloads a compatible restore image
-          from Apple if needed. For unattended setup, <a href={url(guide + 'guestaccess')}>choose a
-            script or public key</a> before creating the VM.
+          from Apple if needed. For unattended setup,
+          <a href={url(guide + 'guestaccess')}>choose a script or public key</a> before creating the VM.
         </p>
         <div class="listing" data-language="shell">
           <pre><code
-              >{'brew install --cask spooky-labs/tap/spooktacular\nspook doctor\nspook create dev\nspook run dev --wait'}</code
+              >{'brew install --cask spooky-labs/tap/spooktacular\nspook doctor\nspook create dev\nspook run dev\nspook ip dev'}</code
             ></pre>
         </div>
         <p>
-          Homebrew may ask for your Mac login password. Choose a separate guest password at first boot.
-          The wait ends when SSH responds. Run <code>spook ps</code> in another host shell to check
-          the VM. You can close the original terminal.
+          Homebrew may ask for your Mac login password. Choose a separate guest password at first
+          boot. Check the reserved address before using your own SSH client. Run <code>
+            spook ps
+          </code> in another host shell to check the VM. You can close the original terminal.
         </p>
         <a href={url(guide + 'gettingstarted')}>Connect to the guest <ArrowRight size={16} /></a>
       </section>
@@ -195,7 +213,7 @@
       </div>
       <div class="chapter-head" class:illustrated={current?.art}>
         <div>
-          <h1>{api && doc.route === root ? 'Swift API' : doc.title}</h1>
+          <h1>{doc.title}</h1>
           {#if doc.lead}<p class="lead">{@html doc.lead}</p>{/if}
         </div>
         {#if current?.art}<Study name={current.art} title={current.name} />{/if}
@@ -223,12 +241,7 @@
       <nav aria-label="On this page">
         {#if doc.toc.length}<h2>On this page</h2>
           {@render contents()}{/if}
-        <a
-          class="source"
-          href={repository + '/tree/main/' + (api ? 'Sources' : 'Documentation/SpookCore.docc')}
-        >
-          View source ↗
-        </a>
+        <a class="source" href={repository + '/blob/main/' + doc.source}> View source ↗ </a>
       </nav>
     </aside>
   {/if}

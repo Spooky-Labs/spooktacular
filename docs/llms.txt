@@ -1,23 +1,32 @@
 # Spooktacular
 
-> Run macOS VMs on Apple Silicon. These references describe spook v0.5.7 on macOS 27 or later.
+> Run macOS VMs on Apple Silicon. The tagged references below describe spook v0.6.0 on macOS 27 or later. Check the installed version before choosing a workflow.
 
-Use at most two active macOS guests. Use --user-data for a trusted first-boot script or --offline-keys with --ssh-key for a public key on a fresh macOS disk. Verify SSH access before remote commands.
+Use at most two active macOS guests. Use --user-data for a trusted first-boot script or --offline-keys with --ssh-key for a public key on a fresh macOS disk. Use your own client and verify the guest fingerprint for remote access.
 Recipes execute shell code in the guest. Review inherited steps and protect credentials.
 Request a graceful shutdown before removal. Forced stops can lose data.
 Get permission before deleting machines, volumes, snapshots or templates.
 
-## Documentation
+## Tagged documentation
 
+- [Install and upgrade](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/docs/homebrew.md)
+- [Command reference](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/docs/commands.md)
+- [Provisioning and recipe examples](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/Environments/README.md)
+- [Troubleshooting](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/SUPPORT.md)
+- [Independent APFS and EBS storage](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/docs/ec2-storage.md)
+- [EC2 Mac checks](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/docs/ec2-retest.md)
+- [Reporting vulnerabilities privately](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.6.0/SECURITY.md)
+
+## Current guides
+
+The development branch may include unreleased behavior. Check the release tag for compatibility.
+
+- [Latest stable downloads](https://github.com/Spooky-Labs/spooktacular/releases/latest)
+- [Guest accounts and access](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/)
+- [Guest access migration](https://spooktacular.io/docs/documentation/spooktacular/migration/)
 - [Host control and guest provisioning](https://spooktacular.io/docs/documentation/spooktacular/architecture/)
-- [Install and upgrade](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/docs/homebrew.md)
-- [Command reference](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/docs/commands.md)
-- [Guest accounts, SSH and authentication](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/Documentation/SpookCore.docc/GuestAccess.md)
-- [Provisioning and recipe examples](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/Environments/README.md)
-- [Troubleshooting](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/SUPPORT.md)
-- [Independent APFS and EBS storage](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/docs/ec2-storage.md)
-- [EC2 Mac checks](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/docs/ec2-retest.md)
-- [Reporting vulnerabilities privately](https://raw.githubusercontent.com/Spooky-Labs/spooktacular/v0.5.7/SECURITY.md)
 - [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/)
+- [EC2 Mac test checklist](https://spooktacular.io/docs/documentation/spooktacular/ec2-retest/)
+- [Test EBS recovery](https://spooktacular.io/docs/documentation/spooktacular/ec2-storage/)
 - [Benchmark on AWS](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/)
 - [Environment schema v1](https://spooktacular.io/schemas/environment-v1.schema.json)

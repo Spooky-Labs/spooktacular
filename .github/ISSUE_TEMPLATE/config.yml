@@ -1,11 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a vulnerability privately
+  - name: 🔒 Report a vulnerability privately
     url: https://github.com/Spooky-Labs/spooktacular/security/advisories/new
     about: Send sensitive details directly to maintainers.
-  - name: Ask a question
+  - name: 💬 Ask a question
     url: https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a
     about: Get help with installation, VM workflows or networking.
-  - name: Troubleshoot a VM
+  - name: 🩺 Troubleshoot a VM
     url: https://github.com/Spooky-Labs/spooktacular/blob/main/SUPPORT.md
-    about: Check the service, SSH readiness and shutdown behavior.
+    about: Check the service, VM state and shutdown behavior.

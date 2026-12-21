@@ -60,7 +60,7 @@
         card.id === 'api' &&
         path !== 'docs/documentation/spookcore/'
       )
-        trail.push(['Swift API', origin + 'docs/documentation/spookcore/'])
+        trail.push(['Implementation', origin + 'docs/documentation/spookcore/'])
       trail.push([name, url])
       graph.push({
         '@type': 'BreadcrumbList',
@@ -72,7 +72,7 @@
         })),
       })
     }
-    // DocC names and abstracts may contain markup. Keep it inside JSON.
+    // Page titles and descriptions may contain markup. Keep it inside JSON.
     return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll(
       '<',
       '\\u003c',

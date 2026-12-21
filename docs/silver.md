@@ -1,4 +1,6 @@
-# OpenSSF Silver review
+# 🔎 OpenSSF Silver review
+
+![](../.github/art/review.svg)
 
 Spooktacular earned [Passing](https://www.bestpractices.dev/en/projects/18280). This is a working review of all 55 [Silver criteria](https://www.bestpractices.dev/en/criteria/1). Each row groups related checks. Evidence links help a maintainer verify an answer. An open item needs further work or a documented reason for an allowed exception.
 
@@ -41,7 +43,7 @@ Spooktacular earned [Passing](https://www.bestpractices.dev/en/projects/18280). 
 | Criteria | Evidence and next check |
 | --- | --- |
 | `implement_secure_design`, `input_validation`, `assurance_case`, `hardening` | Check the [trust boundaries](../SECURITY.md#trust-boundaries), [parser tests](../Tests/CLI/ParserPropertyTests.swift) and [live retests](ec2-retest.md). Verify effective hardening on distributed binaries and review residual risks. |
-| `crypto_weaknesses`, `crypto_algorithm_agility`, `crypto_credential_agility` | Review [OpenSSH](../Sources/CLI/Guest/SSH.swift), [credential handling](../Sources/CLI/Guest/Credentials.swift) and [signed pulls](../Sources/CLI/Environments/Registry.swift). Exercise rotation and document algorithm constraints. |
+| `crypto_weaknesses`, `crypto_algorithm_agility`, `crypto_credential_agility` | Review [credential handling](../Sources/CLI/Guest/Credentials.swift) and [signed pulls](../Sources/CLI/Environments/Registry.swift). Exercise rotation and document algorithm constraints. |
 | `crypto_used_network`, `crypto_tls12`, `crypto_certificate_verification`, `crypto_verification_private` | Check each outbound client, including external tools and redirects. Verify failure on untrusted certificates before credentials are sent using synthetic local fixtures. |
 | `signed_releases`, `version_tags_signed` | [Verify downloads](../SECURITY.md#verify-a-download) against Apple signatures and CI provenance. Separately confirm cryptographically signed Git tags. Tag protection alone cannot establish this. |
 | `static_analysis_common_vulnerabilities`, `dynamic_analysis_unsafe` | [CodeQL](../.github/workflows/codeql.yml) scans Actions, Ruby and JavaScript daily and on changes. [Sanitizer tests](../.github/workflows/parser-tests.yml) exercise Swift parser paths. Review [analysis limits](openssf.md) and remaining Swift coverage before certification. |

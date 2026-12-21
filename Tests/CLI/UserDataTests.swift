@@ -2,23 +2,10 @@ import Foundation
 import Testing
 @testable import SpookCore
 
-@Suite("First-boot guest scripts")
+@Suite("First-boot scripts and offline keys")
 struct UserDataTests {
-    private func withRoot(_ test: (URL, Int32, dev_t) throws -> Void) throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try fm.createDirectory(at: root.appendingPathComponent("Library/LaunchDaemons"), withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        let fd = open(root.path, O_RDONLY | O_DIRECTORY)
-        try #require(fd >= 0)
-        defer { close(fd) }
-        var info = stat()
-        try #require(fstat(fd, &info) == 0)
-        try test(root, fd, info.st_dev)
-    }
-
     @Test func invalidInput() throws {
-        try withRoot { root, _, _ in
+        try withGuestRoot { root, _, _ in
             let path = root.appendingPathComponent("setup script")
             for bytes in [Data(), Data([0]), Data([0xff]), Data(repeating: 65, count: GuestScript.limit + 1)] {
                 try bytes.write(to: path)
@@ -38,7 +25,7 @@ struct UserDataTests {
 
     @Test(arguments: [0, 42])
     func guestJob(status: Int32) throws {
-        try withRoot { root, fd, device in
+        try withGuestRoot { root, fd, device in
             let script = root.appendingPathComponent("Library/\(GuestScript.script)")
             let job = root.appendingPathComponent("Library/LaunchDaemons/\(GuestScript.job)")
             let bytes = Data("echo started >> ./runs\nexit \(status)\n".utf8)
@@ -78,13 +65,20 @@ struct UserDataTests {
         }
     }
 
+    @Test(arguments: ["", "-----BEGIN OPENSSH PRIVATE KEY-----", "ssh-rsa !", "ssh-ed25519 aa\nother key"])
+    func rejectNonPublicKeys(_ contents: String) throws {
+        let file = try temporaryFile(contents)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(throws: Failure.self) { try SpookCore.publicKey(file.path) }
+    }
+
     private var publicKey: String {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }
 
     @Test(arguments: [false, true])
     func offlineKeysAlongsideOptionalScript(_ includeScript: Bool) throws {
-        try withRoot { root, fd, device in
+        try withGuestRoot { root, fd, device in
             let ssh = root.appendingPathComponent("private/etc/ssh")
             let config = ssh.appendingPathComponent("sshd_config.d/50-spooktacular.conf")
             let keys = ssh.appendingPathComponent("spooktacular/authorized_keys/builder")
@@ -110,7 +104,7 @@ struct UserDataTests {
 
     @Test(arguments: ["symlink", "existing", "writable", "invalidUser", "injectedLine"])
     func offlineKeysFailClosed(_ scenario: String) throws {
-        try withRoot { root, fd, device in
+        try withGuestRoot { root, fd, device in
             let ssh = root.appendingPathComponent("private/etc/ssh")
             let configs = ssh.appendingPathComponent("sshd_config.d")
             let config = configs.appendingPathComponent("50-spooktacular.conf")
@@ -135,7 +129,7 @@ struct UserDataTests {
     }
 
     @Test func refusesRedirection() throws {
-        try withRoot { root, fd, device in
+        try withGuestRoot { root, fd, device in
             let victim = root.appendingPathComponent("original")
             let script = root.appendingPathComponent("Library/\(GuestScript.script)")
             try Data("original".utf8).write(to: victim)

@@ -132,7 +132,7 @@ test('Features links to the VM layout and provides operational details', async (
   await expect(page.locator('h1')).toContainText('Documentation')
 })
 
-test('Mobile navigation reaches the DocC tutorial', async ({ page }) => {
+test('Mobile navigation reaches the preflight tutorial', async ({ page }) => {
   await page.route(api, (route) => route.abort())
   await page.goto('./')
   for (const width of [320, 390, 768, 1024, 1440]) {

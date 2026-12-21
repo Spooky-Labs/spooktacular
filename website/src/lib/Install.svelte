@@ -7,7 +7,7 @@
   import { brew } from './setup'
   let { release }: { release: Release } = $props()
   const checks = ['spook service status', 'spook doctor']
-  const guest = ['spook create dev', 'spook run dev --wait', 'spook ssh dev']
+  const guest = ['spook create dev', 'spook run dev', 'spook ip dev']
 </script>
 
 <section
@@ -86,8 +86,7 @@
       </p>
       <Commands lines={guest} />
       <p class="text-sm leading-relaxed text-muted-foreground">
-        Verify the SSH fingerprint on first login. Type <code>exit</code> to disconnect and leave the
-        VM running.
+        Use the reserved address with your own SSH client once Remote Login is ready. Verify the guest fingerprint on first login.
       </p>
     </div>
   </div>

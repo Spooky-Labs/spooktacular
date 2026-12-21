@@ -22,7 +22,7 @@ private struct Corpus {
 struct ParserPropertyTests {
     static let seed = ProcessInfo.processInfo.environment["SPOOK_TEST_SEED"].flatMap(UInt64.init) ?? 444
 
-    @Test(arguments: (0..<32).map { seed &+ UInt64($0) })
+    @Test(.serialized, arguments: (0..<32).map { seed &+ UInt64($0) })
     func roundTripsAndRejections(seed: UInt64) throws {
         var inputs = Corpus(state: seed)
         for _ in 0..<8 {
@@ -30,7 +30,7 @@ struct ParserPropertyTests {
             let name = "v" + inputs.text("abcdefghijklmnopqrstuvwxyz0123456789_-", length: length)
             let cpus = 1 + inputs.next(64)
             let parsed = try Spook.Create.parse([name, "--cpus", String(cpus)])
-            #expect(parsed.name == name && parsed.cpus == cpus)
+            #expect(parsed.name == name && parsed.creation.cpus == cpus)
             #expect(throws: (any Error).self) {
                 try Spook.Create.parse([name, "--cpus", "\(cpus)x"])
             }
