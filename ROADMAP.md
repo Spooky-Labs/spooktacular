@@ -4,7 +4,7 @@ We want one headless Apple Silicon Mac to run two independent builders. If a job
 
 ## Priorities through December 2027
 
-Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review recipes. Revisit priorities with maintainers before changing those trust boundaries.
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](docs/silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities
 
@@ -108,7 +108,7 @@ See [Swift concurrency](docs/swift-concurrency.md) for service boundaries and ca
 - [x] Move the CLI, daemon and SwiftPM tests to Swift 6 with a checked XPC handoff.
 - [x] Suspend asynchronous commands during XPC requests and read allocations from inventory.
 - [ ] Migrate lifecycle polling to suspending waits.
-- [x] Report host MTU as context and check guest HTTPS against each recipe’s download endpoint.
+- [x] Report host MTU as context and test outbound HTTPS inside the guest.
 
 ## Unattended macOS provisioning
 
@@ -135,7 +135,7 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 - [x] Attach a read-only [VirtioFS share](https://developer.apple.com/documentation/virtualization/vzvirtiofilesystemdeviceconfiguration) for one boot with `spook run NAME --share PATH`.
 - [ ] Evaluate opt-in writable artifact directories. Restrict host access to paths approved by the operator and service account. Check automount under /Volumes.
-- [x] Stage macOS recipes during creation. Run their steps as the initial guest user at first boot.
+- [x] Provide Bash examples that install runners as the initial guest user at first boot.
 - [ ] Add a separate recurring boot job. Install a reviewed copy of the script and a [LaunchDaemon](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) inside the guest. Use an unprivileged account by default. Wait for required mounts and network access. A LaunchAgent requires a login session. Mounting a share alone never executes a script.
 
 ## Remote access and networking

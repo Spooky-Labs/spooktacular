@@ -77,11 +77,6 @@ struct CLI {
         guard let action = try parse(arguments) else { return }
         let cli = self
         switch action {
-        case let a as Spook.EnvBuild: try Environment.load(a.file).write(a.output, cli: self)
-        case let a as Spook.EnvInspect: try json(Environment.load(a.file))
-        case let a as Spook.EnvRun: try launchEnvironment(a)
-        case let a as Spook.EnvPush: try publishEnvironment(a)
-        case let a as Spook.EnvPull: try downloadEnvironment(a)
         case is Spook.Info: try hostInfo()
         case let a as Spook.Doctor:
             try reportChecks(hostChecks(storage: a.storage))
@@ -93,7 +88,7 @@ struct CLI {
         case is Spook.Pull: try install(Request(command: .image))
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
-            try startMachine(a.name, piped: a.boot.passwordStdin, volumes: a.boot.volume, share: a.boot.share)
+            try startMachine(a.name, piped: a.passwordStdin, volumes: a.volume, share: a.share)
         case let a as Spook.Restart:
             try startMachine(a.name, restart: true, force: a.force)
         case let a as Spook.Stop: try controlMachine(.stop, a.name, force: a.force)

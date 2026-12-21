@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.6.0"
+let spookVersion = "0.7.0"
 
 /// Version 2 removes online key delivery and guest probes. Reject older requests before changing a VM.
 let spookProtocolVersion = 2

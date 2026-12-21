@@ -44,14 +44,14 @@ Open a linked file on GitHub and copy its URL when the form requests evidence. U
 
 - `build`, `build_common_tools`, `test`, `test_invocation`, `test_continuous_integration`. The [local build instructions](../CONTRIBUTING.md) use Xcode, SwiftPM and [Fastlane](../fastlane/Fastfile). The [CI workflow](../.github/workflows/release.yml) runs Swift Testing on macOS.
 - `build_floss_tools`. The full build requires Apple’s proprietary SDK and Xcode. Explain this dependency when recording the exception to the recommendation.
-- `test_policy`, `tests_documented_added`, `tests_are_added`. See the [test policy](../CONTRIBUTING.md), [pull request checklist](../.github/PULL_REQUEST_TEMPLATE.md), [CLI tests](../Tests/CLI/CLITests.swift), [daemon tests](../Tests/Daemon/DaemonTests.swift) and [recipe validation change](https://github.com/Spooky-Labs/spooktacular/pull/64).
+- `test_policy`, `tests_documented_added`, `tests_are_added`. See the [test policy](../CONTRIBUTING.md), [pull request checklist](../.github/PULL_REQUEST_TEMPLATE.md), [CLI tests](../Tests/CLI/CLITests.swift), [daemon tests](../Tests/Daemon/DaemonTests.swift) and [first-boot checks](../Tests/CLI/UserDataTests.swift).
 - `test_most`, `warnings`, `warnings_fixed`, `warnings_strict`. The [Swift package](../Package.swift) treats warnings as errors in the core and test targets. Check coverage and compiler diagnostics for the assessed commit. The [contribution guide](../CONTRIBUTING.md) requires warning review. Test counts alone cannot establish branch coverage.
 
 ### Security
 
-- `crypto_published`, `crypto_call`. The [registry client](../Sources/CLI/Environments/Registry.swift) uses CryptoKit SHA-256 and Cosign. [Public-key validation](../Sources/CLI/Guest/Credentials.swift) uses local `ssh-keygen`. Operators manage remote sessions independently.
+- `crypto_published`, `crypto_call`. The [runner examples](../examples/README.md) check SHA-256 with `shasum`. [Public-key validation](../Sources/CLI/Guest/Credentials.swift) uses local `ssh-keygen`. Operators manage remote sessions independently.
 - `crypto_password_storage`, `crypto_random`. Review [credential handling](../Sources/CLI/Guest/Credentials.swift), [guest setup](../Sources/Daemon/Virtualization/GuestSession.swift) and [stored VM fields](../Sources/Shared/Machine.swift). Guest accounts belong to the guest OS. The seeded generator in the parser tests only produces synthetic inputs.
-- `delivery_mitm`, `delivery_unsigned`. [Installation](homebrew.md) uses HTTPS, checksums and Developer ID verification. [Build provenance](../SECURITY.md#verify-a-download) binds CI artifacts to a workflow and tag. [OCI verification](../Environments/README.md#signed-oci-artifacts) checks signed manifest digests.
+- `delivery_mitm`, `delivery_unsigned`. [Installation](homebrew.md) uses HTTPS, checksums and Developer ID verification. [Build provenance](../SECURITY.md#verify-a-download) binds CI artifacts to a workflow and tag.
 
 ### Analysis
 

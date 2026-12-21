@@ -9,7 +9,7 @@ Choose a task below or [search the handbook](https://spooktacular.io/docs/). The
 | 🖥️ Run macOS on Apple Silicon | [Install](Installation.md) → [Create and boot](GettingStarted.md) → [Preflight tutorial](Tutorial.md) |
 | 🐧 Run Linux | [Import an installed ARM64 EFI disk](Linux.md) |
 | 🔑 Prepare a new guest | [First-boot scripts and public keys](GuestAccess.md) · [Migrate existing automation](../docs/migration.md) |
-| 🧰 Install runner software | [Environments](Environments.md) · [Recipe sources](../Environments/README.md) |
+| 🧰 Install runner software | [First-boot setup](Environments.md) · [Bash examples](../examples/README.md) |
 | 💾 Protect a VM | [Shutdown and restart](Lifecycle.md) · [Snapshots and templates](Storage.md) · [Dedicated disks](IndependentStorage.md) |
 | ☁️ Operate EC2 Mac | [Deploy](AWS.md) · [Test recovery](../docs/ec2-storage.md) · [Benchmark](Benchmarking.md) · [Check a release](../docs/ec2-retest.md) |
 | 🧪 Test the separate server preview | [Server integration checks](ServerTesting.md) |

@@ -7,7 +7,6 @@ Start with [the root command](../Sources/CLI/Arguments.swift) to find a subcomma
 - [Guest arguments](../Sources/CLI/Arguments/GuestArguments.swift) cover VM creation and lifecycle.
 - [Library arguments](../Sources/CLI/Arguments/LibraryArguments.swift) describe images, snapshots and templates.
 - [Storage arguments](../Sources/CLI/Arguments/StorageArguments.swift) cover disk placement and volumes.
-- [Environment arguments](../Sources/CLI/Arguments/EnvironmentArguments.swift) define recipe operations.
 - [Host](../Sources/CLI/Arguments/HostArguments.swift) and [monitoring](../Sources/CLI/Arguments/MonitoringArguments.swift) options describe operator checks and inventory.
 
 ## Change a command

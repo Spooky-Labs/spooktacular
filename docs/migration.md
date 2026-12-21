@@ -1,10 +1,19 @@
 # 🔌 Move guest access into your own tools
 
-This guide covers **v0.6.0**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
+This guide covers **v0.7.0**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
 
 `spook` controls guest machines through a local service. Your CI system decides when the workload is ready. You can now prepare a fresh macOS guest with Remote Login disabled, or bring your own SSH client and credentials.
 
 ![Stage a script or public key before starting macOS.](assets/first-boot.svg)
+
+## Replace environment recipes in 0.7
+
+The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0 guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.6.0/Environments/README.md) documents the old format. Existing VMs retain installed software.
+
+1. Review inherited steps, install commands and checks in order. Convert them to one Bash script with explicit failure handling. A JSON file is not a Bash script.
+2. **User data starts as guest root.** Recipes ran as the initial user. Follow the [runner examples](../examples/README.md) to switch to `SPOOK_GUEST_USER` and its home before executing user commands.
+3. Replace `spook environment run` with `spook create build --user-data ./setup.sh` followed by `spook run build`. Move `--password-stdin` and boot attachments to `run`.
+4. Version scripts in your project and verify their origin before staging. Manage OCI publication and signature checks independently if you still need them. For Linux or existing VMs use your own deployment tools.
 
 ## Before switching
 
@@ -14,12 +23,12 @@ This guide covers **v0.6.0**. For [v0.5.7](https://github.com/Spooky-Labs/spookt
 
 ## Update automation
 
-| Previous operation | In 0.6.0 |
+| Previous operation | In 0.7.0 |
 | --- | --- |
 | `spook ssh`, `spook exec`, `spook cp` | Get the reserved address with `spook ip NAME` and use your own client. |
 | `spook wait`, `run --wait`, `restart --wait`, `--wait-authenticated` | Check VM state with `spook ps -a`. Give CI a deadline for a guest result, verified login or runner registration, depending on what the job needs. |
 | `spook provision`, `account add`, `run --ssh-key` | Stage public keys at creation with `--offline-keys --ssh-key FILE.pub`. Manage later changes inside the guest. |
-| `run --setup` or `environment apply` | Use `create --user-data FILE` for a root script or `environment run` for a first-boot macOS recipe as the initial user. Manage existing guests and Linux with your deployment tools. |
+| `run --setup` or `environment apply` | Use `create --user-data FILE` for a first-boot Bash script and explicitly switch accounts for user-level steps. Manage existing guests and Linux with your deployment tools. |
 | `doctor --guest` or guest metrics in `top` and `stats` | Run diagnostics and collect guest measurements inside the guest. `spook doctor` and `spook stats` report host-side information. |
 | `stop --ssh` or `restart --ssh` | Request native shutdown or restart. If the guest asks for confirmation, complete it inside the guest and check state before retrying. |
 
@@ -27,7 +36,7 @@ This guide covers **v0.6.0**. For [v0.5.7](https://github.com/Spooky-Labs/spookt
 
 **A setup script finished.** Follow the [first-boot example](../README.md#first-boot). Have the script report its outcome to CI. Inside the guest, read `/private/var/db/com.spooktacular.user-data/exit-code` as root. Zero means the wrapper recorded success. A missing file can mean setup is pending or interrupted. Once the guest claims the job, it will not retry it automatically, even after interruption. Diagnose the failure and use a fresh clone for a clean retry.
 
-**A runner can take a job.** Review the [recipe](../Environments/README.md), confirm installation succeeded, register the runner separately and wait for your CI provider to show it online. Keep registration secrets out of templates.
+**A runner can take a job.** Review the [script](../examples/README.md), confirm installation succeeded, register the runner separately and wait for your CI provider to show it online. Keep registration secrets out of templates.
 
 **An operator can sign in.** Use a new name and an existing key pair. The signed writer needs host administrator authorization. Supply the guest password at first boot.
 

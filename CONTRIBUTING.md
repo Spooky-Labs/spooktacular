@@ -6,7 +6,7 @@ Pick one behavior you can demonstrate. A useful first change might turn a vague 
 
 | What you’re changing | Where to start | How to check it |
 | --- | --- | --- |
-| 📖 A guide or recipe | [Documentation](Documentation/README.md) · [Recipe examples](Environments/README.md) | [Run the portable checks](#check-documentation-and-recipes-on-linux-or-macos) |
+| 📖 A guide or example | [Documentation](Documentation/README.md) · [Runner scripts](examples/README.md) | [Run the portable checks](#check-documentation-and-examples-on-linux-or-macos) |
 | ⌨️ CLI behavior | [Command tree](Sources/CLI/Arguments.swift) · [Arguments](https://github.com/Spooky-Labs/spooktacular/tree/main/Sources/CLI/Arguments) · [CLI tests](https://github.com/Spooky-Labs/spooktacular/tree/main/Tests/CLI) | Check the help output and add a case with a simulated transport. |
 | 🖥️ VM lifecycle | [Manager](Sources/Daemon/Manager.swift) · [Boot and shutdown](Sources/Daemon/Manager+Lifecycle.swift) · [XPC and concurrency](docs/swift-concurrency.md) | Exercise the success path and a refusal. Verify the VM state afterward. |
 | 🎨 Website or GitHub artwork | [Website guide](website/README.md) | Check both themes, reduced motion and the static frame. |
@@ -53,9 +53,9 @@ The daemon tests use an anonymous XPC listener and simulated guest runtimes. The
 
 For a [parameterized test](https://developer.apple.com/documentation/testing/parameterizedtesting), give each case a meaningful input name so a failure identifies the behavior. Use paired inputs for a scenario and its expected outcome. Use two argument collections when every combination matters, as in the `ps` and `stats` protocol checks. When a refusal protects a VM, assert the specific error and inspect the VM or files afterward.
 
-The first-boot recipe tests pass synthetic commands through the CLI’s one-shot writer and execute the staged Bash wrapper in a temporary directory. They simulate account lookup and the user switch. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](docs/ec2-retest.md).
+The first-boot tests run the staged job in a temporary directory. `ruby .github/scripts/check-examples.rb` exercises both runner scripts with a simulated user switch and local download fixtures. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](docs/ec2-retest.md).
 
-The parser property test exercises 256 generated examples across CLI arguments, recipes, OCI manifests, XPC requests and machine records. These tests run in memory without starting guests or executing recipe steps. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
+The parser property test exercises 256 generated examples across CLI arguments, user-data payloads, XPC requests and machine records. These tests run in memory without starting guests or running guest scripts. The weekly and release-tag jobs run them under AddressSanitizer with a new seed. To reproduce a failing batch, substitute the GitHub Actions run ID or the seed printed by Swift Testing.
 
 ```sh
 SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
@@ -65,7 +65,11 @@ SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
 
 Follow the [website guide](website/README.md) to build the Svelte site, Markdown guides, first-boot diagrams and interactive VM layout. Check keyboard navigation, both color schemes, reduced motion and narrow screens. A verified release triggers a site rebuild. Keep the installer version, package and checksum sourced from the same GitHub release.
 
-Run `bash .github/scripts/check-contributor.sh` to check local links, forms, command coverage, artwork and recipe schemas together. GitHub form illustrations are short, decorative animations. Keep all instructions in selectable text and test with motion disabled.
+Run `bash .github/scripts/check-contributor.sh` to check local links, forms, command coverage, artwork and runner examples together. GitHub form illustrations are short, decorative animations. Keep all instructions in selectable text and test with motion disabled.
+
+## Run Fastlane
+
+From the repository root, use `bundle exec fastlane lanes` to list the available lanes. Run `bundle exec fastlane mac build` for an unsigned rehearsal. It checks the installer and verifies CLI help, the manual and completions in a temporary directory. See the [maintainer checklist](docs/homebrew.md#maintainer-checklist) for signing and publication.
 
 ## Prepare release notes
 
@@ -73,7 +77,7 @@ Edit `fastlane/notes.md` in the version PR. Lead with what users can do, then ke
 
 Run `bundle exec fastlane mac release_notes` to preview the GitHub Actions and local release descriptions in `build/release-notes/`. Pass `since:TAG` with the preceding release tag in place of `TAG` to review commit subjects. Only the reviewed notes go into the release. GitHub may append its generated changelog. The website uses the published table for its checklist and keeps the full Markdown available. Preserve the verification and installation headings so local builds can omit the CI attestation section.
 
-## Check documentation and recipes on Linux or macOS
+## Check documentation and examples on Linux or macOS
 
 Use Ruby 3.3, Bundler and Node.js. Run from the repository root.
 
@@ -82,4 +86,4 @@ bundle install
 bash .github/scripts/check-contributor.sh
 ```
 
-Run `ruby .github/scripts/agent-index.rb` when changing the CLI version or documentation index. Keep recipe cases in `Environments/tests/validation.json` aligned with the Swift decoder. Swift tests require macOS. The handbook builds on Linux or macOS with Node.js.
+Run `ruby .github/scripts/agent-index.rb` when changing the CLI version or documentation index. Swift tests require macOS. The handbook builds on Linux or macOS with Node.js.

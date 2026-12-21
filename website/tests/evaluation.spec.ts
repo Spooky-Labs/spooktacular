@@ -122,7 +122,7 @@ test('failed clipboard keeps the command accessible until switching tabs', async
   await expect(install.getByRole('alert')).toHaveCount(0)
 })
 
-test('the docs menu, environment schema and llms.txt serve their static content', async ({
+test('the docs menu, runner guide and llms.txt serve their static content', async ({
   page,
   request,
 }) => {
@@ -143,8 +143,10 @@ test('the docs menu, environment schema and llms.txt serve their static content'
     expect(html, href).toContain('<article')
     expect(html, href).not.toContain('id="app-mount"')
   }
-  const schema = await request.get('schemas/environment-v1.schema.json')
-  expect(await schema.json()).toHaveProperty('$schema')
+  const guide = await request.get('docs/documentation/spooktacular/environments/')
+  const html = await guide.text()
+  expect(html).toContain('SPOOK_GUEST_USER')
+  for (const name of ['github', 'gitlab']) expect(html).toContain('examples/' + name + '-runner.sh')
   expect(await (await request.get('llms.txt')).text()).toContain('Spooktacular')
 })
 

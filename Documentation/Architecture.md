@@ -45,7 +45,7 @@ Use `spook ps` and `spook inspect dev` to check VM state. `spook stats` reads al
 
 For remote access, use `spook ip dev` and your own SSH client. For automation, have the workload report completion to your CI system. A successful start only confirms the VM started. See [Connect from CI or an EC2 Mac](GuestAccess.md) and [Stop and restart a guest safely](Lifecycle.md).
 
-When you run a macOS recipe, the same offline writer stages a first-boot script. The guest job drops privileges before running the recipe as the initial guest user. A plain `--user-data` script runs as guest root.
+The guest starts `--user-data` as root with `SPOOK_GUEST_USER` set to the initial login name. The [runner examples](Environments.md) switch to that account before installing tools. A custom script controls its own privileges.
 
 ## 6. Verify a change
 

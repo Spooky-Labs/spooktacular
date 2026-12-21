@@ -1,4 +1,4 @@
-import { origin } from '../src/lib/social.mjs'
+import { origin } from '../src/lib/link-previews.mjs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { prerender, pages, renderDoc, sequence } from '../.ssr/render.js'
 import { handbook } from './handbook.mjs'

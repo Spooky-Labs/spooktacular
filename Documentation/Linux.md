@@ -33,4 +33,4 @@ The address is a reservation. If SSH is enabled in the image, verify the server 
 
 For a later boot, [stop the guest](Lifecycle.md) and verify its state first. If the operator and service use the same account, `spook run ci-linux --share /absolute/path/to/installers` exposes a read-only VirtioFS share with the tag `spook`. Use a dedicated operator-owned directory outside the VM library. The guest must support VirtioFS. Supply the flag again on subsequent starts that need the share.
 
-For durable guest writes, use an [independent data volume](Environments.md#keep-data-across-vm-resets). Back it up separately from the boot disk.
+For durable guest writes, use an [independent data volume](Storage.md#keep-data-separate). Back it up separately from the boot disk.

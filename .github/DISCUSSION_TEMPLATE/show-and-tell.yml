@@ -13,7 +13,7 @@ body:
     validations:
       required: true
   - type: textarea
-    id: recipe
+    id: steps
     attributes:
       label: How can someone try it?
-      description: Share a release tag or commit, prerequisites, a short recipe, how to verify the result and what to clean up.
+      description: Share a release tag or commit, prerequisites, setup steps, how to verify the result and what to clean up.

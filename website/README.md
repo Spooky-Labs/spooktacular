@@ -2,7 +2,7 @@
 
 ![The site’s two wireframe Macs share a physical Apple Silicon host.](../docs/assets/banner.svg)
 
-The homepage, Features, Downloads, Roadmap, Changelog and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders Markdown guides and tutorials to HTML at build time. The static build includes the recipe schema, public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
+The homepage, Features, Downloads, Roadmap, Changelog and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders Markdown guides and tutorials to HTML at build time. The static build includes public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
 
 ## Project updates
 
@@ -45,9 +45,9 @@ Use a relative image path in repository Markdown. Issue and discussion forms use
 
 ## Link previews and indexing
 
-The page metadata, sitemap and crawler directives use `https://spooktacular.io/` as the public origin. The tutorial chapter alias points to its course. Each guide has its own title and canonical URL.
+The page metadata, sitemap and crawler directives use `https://spooktacular.io/` as the public origin. The tutorial chapter alias points to its course. Each guide has its own title and canonical URL. The preview cards appear when someone shares a link in a chat or feed. They require no social account.
 
-After changing the artwork or preview headlines in `src/lib/social.mjs`, run `npm run build`, `npx playwright install chromium`, `npm run previews` and `npm run build` again. Commit the new PNGs in `static/og/`. The generator uses local fonts and diagrams and runs offline. The published HTML contains the metadata before any scripts run.
+After changing the artwork or preview headlines in `src/lib/link-previews.mjs`, run `npm run build`, `npx playwright install chromium`, `npm run previews` and `npm run build` again. Commit the new PNGs in `static/og/`. The generator uses local fonts and diagrams and runs offline. The published HTML contains the metadata before any scripts run.
 
 ## Verify
 

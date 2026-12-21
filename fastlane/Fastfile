@@ -101,7 +101,6 @@ platform :mac do
     UI.user_error!("CLI version mismatch") unless sh(cli, "--version").start_with?("spook #{version} ")
     UI.user_error!("Missing CLI help") unless sh(cli, "--help").include?("spook create")
     sh("ruby", "#{ROOT}/fastlane/cli_reference.rb", cli)
-    sh("ruby", "#{ROOT}/fastlane/check_environments.rb", cli)
     archive
   end
 

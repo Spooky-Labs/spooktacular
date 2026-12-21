@@ -18,7 +18,7 @@ man spook
 
 Homebrew uses [sudo for the package and system service](https://docs.brew.sh/Installation#running-without-sudo). On first install the cask runs `spookd` under the installing user’s account. Upgrades keep the original operator and service account. For passwordless setup on AWS-provided macOS images, see [Deploy on AWS EC2 Mac](https://spooktacular.io/docs/documentation/spooktacular/aws/).
 
-Creating a VM with `--user-data` or `--offline-keys` can prompt again. This authorizes the signed writer to place root-owned files on the stopped guest disk. Run `spook` as the registered operator. For automation, test noninteractive authorization and disk access before starting a job. The guest password you set at first boot is separate. In the [development workflow](migration.md), `environment run` also stages files using this writer.
+Creating a VM with `--user-data` or `--offline-keys` can prompt again. This authorizes the signed writer to place root-owned files on the stopped guest disk. Run `spook` as the registered operator. For automation, test noninteractive authorization and disk access before starting a job. The guest password you set at first boot is separate.
 
 ### Shell completion
 
@@ -113,7 +113,7 @@ For package builds, Fastlane imports the two Match identities into a fresh, rand
 2. Run `SPOOK_PACKAGE=1 bundle exec fastlane mac verify_signing`. Set the repository Actions variable `SPOOK_PACKAGE` to `1` after the installer identity is available in Match. This keeps the existing ZIP-only release path available until then. An enabled package build must pass all checks. It never silently falls back to a ZIP.
 3. Run `bundle exec fastlane mac build` for an unsigned package rehearsal. It tests a temporary service installation with simulated system commands and inspects an expanded package. It never installs a service. For a signed rehearsal set `SPOOK_PACKAGE=1` and run the release and verify lanes with a saved `FL_NOTARIZE_KEYCHAIN_PROFILE` or the `APPLE_API_ISSUER_ID`, `APPLE_API_KEY_ID` and `APPLE_API_KEY_P8` secrets. Use the same setting for the stage lane and the hosted workflow.
 4. On a disposable Apple silicon Mac with macOS 27 or later, verify a signed install, shutdown refusal with an active guest, upgrade, reinstall and removal. Check both local and SSH-only operator selection, the manual, signed XPC access and survival of a stopped guest. Treat this as separate from the unsigned build checks.
-5. Publish a new stable version from reviewed main. The installer and ZIP each have a versioned filename and checksum. The three recipe filenames are stable and share `environments.sha256`. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
+5. Publish a new stable version from reviewed main. The installer and ZIP each have a versioned filename and checksum. CI publishes a provenance bundle for the ZIP and package. Runner scripts live in the tagged source under `examples/`. A staged release pins the hashes of both products in its annotated tag. Existing release assets must stay immutable.
 
 ## Certificate provisioning
 

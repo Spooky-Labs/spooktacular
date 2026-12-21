@@ -5,7 +5,7 @@ site = "https://#{File.read("docs/CNAME").strip}"
 entries = {
   "Install and upgrade" => "docs/homebrew.md",
   "Command reference" => "docs/commands.md",
-  "Provisioning and recipe examples" => "Environments/README.md",
+  "Runner setup scripts" => "examples/README.md",
   "Troubleshooting" => "SUPPORT.md",
   "Independent APFS and EBS storage" => "docs/ec2-storage.md",
   "EC2 Mac checks" => "docs/ec2-retest.md",
@@ -17,7 +17,7 @@ text = <<~TEXT
   > Run macOS VMs on Apple Silicon. The tagged references below describe spook v#{version} on macOS 27 or later. Check the installed version before choosing a workflow.
 
   Use at most two active macOS guests. Use --user-data for a trusted first-boot script or --offline-keys with --ssh-key for a public key on a fresh macOS disk. Use your own client and verify the guest fingerprint for remote access.
-  Recipes execute shell code in the guest. Review inherited steps and protect credentials.
+  User data runs as root in the guest. Review scripts and keep credentials separate.
   Request a graceful shutdown before removal. Forced stops can lose data.
   Get permission before deleting machines, volumes, snapshots or templates.
 
@@ -38,9 +38,6 @@ text << "- [Deploy on AWS EC2 Mac](#{site}/docs/documentation/spooktacular/aws/)
 text << "- [EC2 Mac test checklist](#{site}/docs/documentation/spooktacular/ec2-retest/)\n"
 text << "- [Test EBS recovery](#{site}/docs/documentation/spooktacular/ec2-storage/)\n"
 text << "- [Benchmark on AWS](#{site}/docs/documentation/spooktacular/benchmarking/)\n"
-schema = "schemas/environment-v1.schema.json"
-abort "Missing recipe schema" unless File.file?("docs/#{schema}")
-text << "- [Environment schema v1](#{site}/#{schema})\n"
 path = "docs/llms.txt"
 if ARGV.include?("--check")
   abort "Run ruby #{$PROGRAM_NAME} and commit #{path}" unless File.read(path) == text

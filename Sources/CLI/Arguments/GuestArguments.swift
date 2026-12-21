@@ -1,38 +1,6 @@
 import ArgumentParser
 
 extension Spook {
-    /// Guest resources, login and retention shared by create and environment run.
-    struct CreationOptions: ParsableArguments {
-        /// Local macOS restore image.
-        @Option(help: "Local macOS restore image.", completion: .file(extensions: ["ipsw"])) var ipsw: String?
-        /// Virtual CPU count.
-        @Option(help: "Virtual CPU count.") var cpus: Int?
-        /// Memory in GiB, e.g. 8G.
-        @Option(help: "Memory in GiB, e.g. 8G.") var memory: String?
-        /// Virtual disk size, e.g. 64G.
-        @Option(help: "Virtual disk size, e.g. 64G.") var disk: String?
-        /// Guest login name.
-        @Option(help: "Guest login name.") var user: String?
-        /// Public key file for --offline-keys. Repeat for multiple keys.
-        @Option(name: .customLong("ssh-key"), help: "Public key file for --offline-keys. Repeat for multiple keys.", completion: .file()) var keys: [String] = []
-        /// Place public keys directly on the unbooted guest disk.
-        @Flag(help: "Install --ssh-key files before boot on fresh macOS (requires host sudo).") var offlineKeys = false
-        /// Disable guest SSH.
-        @Flag(help: "Disable guest SSH.") var noRemoteLogin = false
-        /// Delete the guest after shutdown.
-        @Flag(help: "Delete the guest after shutdown.") var ephemeral = false
-    }
-
-    /// Disk attachments, shared directory and first-boot input.
-    struct BootOptions: ParsableArguments {
-        /// Persistent data volumes attached for this boot.
-        @Option(help: "Attach a named data disk for this boot. Repeatable.") var volume: [String] = []
-        /// Read-only installation directory.
-        @Option(help: "Share a host directory read-only for this boot.", completion: .directory) var share: String?
-        /// Read passwords from a pipe.
-        @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
-    }
-
     /// Create a macOS VM or import an installed Linux disk.
     struct Create: ParsableCommand {
         /// Parser settings and help for the `create` command.
@@ -58,8 +26,24 @@ extension Spook {
         @Option(help: "First administrator's display name.") var fullName: String?
         /// Enable graphical automatic login.
         @Flag(help: "Enable graphical automatic login.") var autoLogin = false
-        /// Guest resources, login and retention shared by create and environment run.
-        @OptionGroup var creation: CreationOptions
+        /// Local macOS restore image.
+        @Option(help: "Local macOS restore image.", completion: .file(extensions: ["ipsw"])) var ipsw: String?
+        /// Virtual CPU count.
+        @Option(help: "Virtual CPU count.") var cpus: Int?
+        /// Memory in GiB, e.g. 8G.
+        @Option(help: "Memory in GiB, e.g. 8G.") var memory: String?
+        /// Virtual disk size, e.g. 64G.
+        @Option(help: "Virtual disk size, e.g. 64G.") var disk: String?
+        /// Guest login name.
+        @Option(help: "Guest login name.") var user: String?
+        /// Public key file for --offline-keys. Repeat for multiple keys.
+        @Option(name: .customLong("ssh-key"), help: "Public key file for --offline-keys. Repeat for multiple keys.", completion: .file()) var keys: [String] = []
+        /// Place public keys directly on the unbooted guest disk.
+        @Flag(help: "Install --ssh-key files before boot on fresh macOS (requires host sudo).") var offlineKeys = false
+        /// Disable guest SSH.
+        @Flag(help: "Disable guest SSH.") var noRemoteLogin = false
+        /// Delete the guest after shutdown.
+        @Flag(help: "Delete the guest after shutdown.") var ephemeral = false
     }
 
     /// Start a stopped machine.
@@ -69,8 +53,12 @@ extension Spook {
             commandName: "run", abstract: "Start a stopped machine.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
-        /// Disk attachments, shared directory and first-boot input.
-        @OptionGroup var boot: BootOptions
+        /// Persistent data volumes attached for this boot.
+        @Option(help: "Attach a named data disk for this boot. Repeatable.") var volume: [String] = []
+        /// Read-only installation directory.
+        @Option(help: "Share a host directory read-only for this boot.", completion: .directory) var share: String?
+        /// Read passwords from a pipe.
+        @Flag(help: "Read passwords from a pipe.") var passwordStdin = false
     }
 
     /// Shut down and boot again.

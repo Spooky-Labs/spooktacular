@@ -396,7 +396,7 @@ struct CLITests {
 
     @Test("Retired guest operations fail during parsing", arguments: [
         "ssh dev", "exec dev -- true", "cp dev:/tmp/test .", "wait dev", "provision dev",
-        "account add dev --user bob", "environment apply dev recipe.json", "run dev --wait",
+        "account add dev --user bob", "environment run setup.json --name dev", "run oci://example.org/runner:1 --name dev", "run dev --wait",
         "run dev --wait-authenticated", "run dev --setup setup.sh", "run dev --ssh-key file",
         "run dev --timeout 10", "stop dev --ssh", "restart dev --ssh", "doctor --guest dev",
         "stats --guest", "top --guest"

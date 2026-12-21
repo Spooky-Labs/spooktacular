@@ -1,7 +1,7 @@
 // Run after the SSR build. No network requests or browser runtime on the site.
 import { readFile, mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { cards } from '../src/lib/social.mjs'
+import { cards } from '../src/lib/link-previews.mjs'
 import { scene } from '../.ssr/render.js'
 
 const data = async (file) => (await readFile(file)).toString('base64')

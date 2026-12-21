@@ -12,7 +12,7 @@ const diagrams = [
   ['first-boot', 'guestaccess', '[data-scene="stage"]'],
   ['banner', '', 'svg.map'],
   ['run', 'architecture', '[data-scene="Control"]'],
-  ['recipe', 'environments', '[data-scene="recipe"]'],
+  ['runner', 'environments', '[data-scene="runner"]'],
   ['guest-storage', 'independentstorage', '[data-scene="disks"]'],
   ['template', '', '[data-scene="branch"]'],
   ['snapshot', 'storage', '[data-scene="stack"]'],

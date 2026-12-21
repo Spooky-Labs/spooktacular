@@ -553,16 +553,16 @@
     .level {
       animation: fill-guest 1.52s 2.25s ease-in-out backwards;
     }
-    &[data-scene='recipe'] .level {
+    &[data-scene='runner'] .level {
       animation: install-runner 2.47s 2s ease-in-out backwards;
     }
-    .bundle {
-      animation: resolve-recipe 0.42s 0.88s ease-out backwards;
+    .staged-script {
+      animation: stage-script 0.42s 0.88s ease-out backwards;
     }
     .online {
       animation: appear-state 0.26s 3.75s backwards;
     }
-    &[data-scene='recipe'] .online {
+    &[data-scene='runner'] .online {
       animation-delay: 4.43s;
     }
     .returned {
@@ -604,7 +604,7 @@
       transform: translateY(0);
     }
   }
-  @keyframes resolve-recipe {
+  @keyframes stage-script {
     from {
       opacity: 0;
       transform: translateY(-10px);

@@ -44,14 +44,13 @@ const release = await github('/releases/latest')
 const stars = Number.isSafeInteger(repo?.stargazers_count) ? repo.stargazers_count : null
 const snapshot = installer(release)
 await writeFile('src/lib/generated/repository.json', JSON.stringify({ stars, snapshot }) + '\n')
-// Preserve the public schema, manual, agent index, release assets and guidance at their
+// Preserve the public manual, agent index, release assets and guidance at their
 // existing paths. Output stays outside the Swift source and Pages source directories.
 await rm('static/assets', { recursive: true, force: true })
 const resources = [
   'assets',
   'CNAME',
   'llms.txt',
-  'schemas',
   'ThirdPartyNotices.txt',
   'spook.1',
   'commands.md',

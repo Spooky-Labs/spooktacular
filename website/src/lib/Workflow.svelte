@@ -2,7 +2,7 @@
   import { RotateCcw } from '@lucide/svelte'
   import { mini, definitions } from './Machines.svelte'
 
-  let { name }: { name: 'Control' | 'recipe' } = $props()
+  let { name }: { name: 'Control' | 'runner' } = $props()
   const run = $derived(name === 'Control')
   const prefix = $derived('workflow-' + name + '-')
   const steps = $derived(
@@ -13,9 +13,9 @@
           'The prompt returns. The VM keeps running.',
         ]
       : [
-          'The host combines both recipes into runner.json.',
-          'The host stages the recipe. The guest runs it at first boot.',
-          'The guest unpacks the runner and checks its version.',
+          'The host stages your Bash script on the stopped guest disk.',
+          'On first boot the script switches to the initial guest user.',
+          'The user downloads, verifies and installs the runner.',
         ],
   )
 </script>
@@ -54,7 +54,7 @@
       role="img"
       aria-label={run
         ? 'spook run dev sends an XPC request to spookd on the Mac. The dev wireframe fills as the VM starts. The shell prompt returns while dev keeps running.'
-        : 'The host builds runner.json from two recipes. The guest runs the staged recipe at first boot to install the GitHub Actions runner in the build VM. Registration is a separate step.'}
+        : 'The host stages github-runner.sh. On first boot the guest installs the runner under the initial user account. Register it separately.'}
       fill="none"
       stroke-linejoin="round"
       stroke-linecap="round"
@@ -113,10 +113,9 @@
         <g transform="translate(140 143) scale(.77)">{@render mini(false, true, prefix)}</g>
         <text class="center" x="140" y="274">spookd · host</text>
       {:else}
-        {@render file(14, 23, 'macos-arm64.json')}
-        {@render file(14, 67, 'github-runner.json')}
-        {@render route('M243 36H278V80M266 80H278V109L204 146', 0.1, 0.84)}
-        <g class="bundle">
+        {@render file(17, 41, 'github-runner.sh')}
+        {@render route('M238 54H269V104L202 146', 0.1, 0.84)}
+        <g class="staged-script">
           <rect
             x="21"
             y="146"
@@ -127,10 +126,10 @@
             stroke="var(--signal)"
             stroke-width="1.5"
           />
-          <text x="39" y="180"><tspan class="accent">{'{}'}</tspan> runner.json</text>
+          <text x="117" y="180" class="center accent">--user-data</text>
         </g>
         {@render route('M214 173h105l55-27', 1.23, 0.87)}
-        <text x="289" y="156" class="center">Disk</text>
+        <text x="289" y="156" class="center">Boot</text>
         <text x="119" y="274" class="center">Host</text>
         <text x="501" y="31" class="center">VM · build</text>
       {/if}

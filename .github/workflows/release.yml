@@ -118,25 +118,12 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          bundle exec fastlane mac release
-          cd build/release
-          ditto -x -k Spooktacular-*-macos-arm64.zip "$RUNNER_TEMP/spook-recipes"
-          ruby ../../fastlane/check_environments.rb "$RUNNER_TEMP/spook-recipes/Spooktacular/spook" --export .
-          bundle exec ruby ../../.github/scripts/check-recipes.rb github-runner.json gitlab-runner.json openclaw.json
-          shasum -a 256 github-runner.json gitlab-runner.json openclaw.json > environments.sha256
+        run: bundle exec fastlane mac release
       - if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distribution
-          path: |
-            build/release/Spooktacular-*-macos-arm64.zip*
-            build/release/Spooktacular-*-macos-arm64.pkg*
-            build/release/github-runner.json
-            build/release/gitlab-runner.json
-            build/release/openclaw.json
-            build/release/environments.sha256
+          path: ${{ steps.release.outputs.assets }}
           if-no-files-found: error
           retention-days: 3
 
@@ -156,7 +143,6 @@ jobs:
       - name: Check final release bytes before attestation
         run: |
           set -euo pipefail
-          sha256sum -c environments.sha256
           sha256sum -c Spooktacular-*.zip.sha256
           if [[ $SPOOK_PACKAGE == 1 ]]; then sha256sum -c Spooktacular-*.pkg.sha256; fi
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -165,9 +151,6 @@ jobs:
           subject-path: |
             Spooktacular-*.zip
             Spooktacular-*.pkg
-            github-runner.json
-            gitlab-runner.json
-            openclaw.json
       - name: Keep the signed bundle with the distribution
         env:
           PROOF: ${{ steps.provenance.outputs.bundle-path }}
@@ -204,8 +187,7 @@ jobs:
         run: |
           set -euo pipefail
           base="Spooktacular-${GITHUB_REF_NAME#v}-macos-arm64"
-          files=("$base.zip" "$base.zip.sha256" github-runner.json gitlab-runner.json openclaw.json environments.sha256)
-          sha256sum --check environments.sha256
+          files=("$base.zip" "$base.zip.sha256")
           sha256sum --check "$base.zip.sha256"
           if [[ $SPOOK_PACKAGE == 1 ]]; then
             sha256sum --check "$base.pkg.sha256"
@@ -290,40 +272,3 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.tap.outputs.token }}
         run: gh workflow run tap.yml --repo Spooky-Labs/homebrew-tap --ref main
-
-  environments:
-    if: always() && !cancelled() && needs.attest.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
-    needs: attest
-    runs-on: xcode-27
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: distribution
-      - name: Install OCI tools
-        run: brew install oras cosign
-      - name: Sign and verify guest environments by manifest digest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DOCKER_CONFIG: ${{ runner.temp }}/spook-auth
-        run: |
-          set -euo pipefail
-          version=${GITHUB_REF_NAME#v}
-          zip="Spooktacular-$version-macos-arm64.zip"
-          shasum -a 256 -c "$zip.sha256"
-          shasum -a 256 -c environments.sha256
-          ditto -x -k "$zip" .
-          mkdir -m 700 "$DOCKER_CONFIG"
-          trap 'rm -f "$DOCKER_CONFIG/config.json"' EXIT
-          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin --registry-config "$DOCKER_CONFIG/config.json"
-          unset GH_TOKEN
-          for name in github-runner gitlab-runner openclaw; do
-            ref="ghcr.io/spooky-labs/spooktacular:$name-$version"
-            ./Spooktacular/spook environment push "$name.json" "$ref"
-            ./Spooktacular/spook environment pull "$ref" --output "verified-$name.json"
-            cmp "$name.json" "verified-$name.json"
-          done

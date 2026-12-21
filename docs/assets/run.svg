@@ -118,10 +118,10 @@
 @media (prefers-reduced-motion: no-preference){.workflow .playing {
   &amp; .transfer-line { animation: trace var(--duration) var(--start) ease-in-out backwards; }
   &amp; .level { animation: 1.52s ease-in-out 2.25s 1 normal backwards running fill-guest; }
-  &amp;[data-scene="recipe"] .level { animation: 2.47s ease-in-out 2s 1 normal backwards running install-runner; }
-  &amp; .bundle { animation: 0.42s ease-out 0.88s 1 normal backwards running resolve-recipe; }
+  &amp;[data-scene="runner"] .level { animation: 2.47s ease-in-out 2s 1 normal backwards running install-runner; }
+  &amp; .staged-script { animation: 0.42s ease-out 0.88s 1 normal backwards running stage-script; }
   &amp; .online { animation: 0.26s ease 3.75s 1 normal backwards running appear-state; }
-  &amp;[data-scene="recipe"] .online { animation-delay: 4.43s; }
+  &amp;[data-scene="runner"] .online { animation-delay: 4.43s; }
   &amp; .returned { animation: 0.2s ease 4.12s 1 normal backwards running appear-state; }
   &amp; li::after { animation: trace-phase 1.53s var(--start) linear backwards; }
 }
@@ -137,7 +137,7 @@
   70%, 78% { transform: translateY(22px); }
   100% { transform: translateY(0px); }
 }
-@keyframes resolve-recipe {
+@keyframes stage-script {
   0% { opacity: 0; transform: translateY(-10px); }
 }
 @keyframes appear-state {
