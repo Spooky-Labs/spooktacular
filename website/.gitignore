@@ -5,6 +5,8 @@ build/
 .DS_Store
 src/lib/generated/
 static/*
+!static/CNAME
+!static/llms.txt
 !static/ghost.png
 !static/og/
 .ssr/

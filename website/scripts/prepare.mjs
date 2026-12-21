@@ -3,7 +3,8 @@ import { diagram } from '../src/lib/diagram.mjs'
 import { published, releases } from '../src/lib/project.mjs'
 import { api, installer, repository } from '../src/lib/release.mjs'
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
+import downloads from './downloads.json' with { type: 'json' }
 
 const base = process.env.BASE_PATH ?? ''
 if (base && !/^([/][\w-]+)+$/.test(base))
@@ -44,32 +45,25 @@ const release = await github('/releases/latest')
 const stars = Number.isSafeInteger(repo?.stargazers_count) ? repo.stargazers_count : null
 const snapshot = installer(release)
 await writeFile('src/lib/generated/repository.json', JSON.stringify({ stars, snapshot }) + '\n')
-// Preserve the public manual, agent index, release assets and guidance at their
-// existing paths. Output stays outside the Swift source and Pages source directories.
+// Keep the public download URLs independent of the source tree.
 await rm('static/assets', { recursive: true, force: true })
-const resources = [
-  'assets',
-  'CNAME',
-  'llms.txt',
-  'ThirdPartyNotices.txt',
-  'spook.1',
-  'commands.md',
-  'homebrew.md',
-  'migration.md',
-  'ec2-retest.md',
-  'ec2-storage.md',
-  'openssf.md',
-  'silver.md',
-  'swift-concurrency.md',
-]
-for (const relative of resources) {
-  const source = join('../docs', relative)
-  const target = join('static', relative)
-  if (relative.endsWith('.md')) {
-    // Downloads live at the site root, one level above their repository location.
-    const text = await readFile(source, 'utf8')
-    await writeFile(target, text.replaceAll('](../', '](' + repository + '/blob/main/'))
-  } else {
-    await cp(source, target, { recursive: true })
+await cp('../Documentation/Assets', 'static/assets', { recursive: true })
+const publicNames = new Map(Object.entries(downloads).map(([name, path]) => [path, name]))
+for (const [source, name] of publicNames) {
+  const target = join('static', name)
+  if (!name.endsWith('.md')) {
+    await cp('../' + source, target)
+    continue
   }
+  // The downloaded Markdown is at the site root. Keep other downloads relative
+  // and point repository-only files back to their actual location on GitHub.
+  const text = await readFile('../' + source, 'utf8')
+  const markdown = text.replace(/\]\(([^)#\s:]+)(#[^)\s]*)?\)/g, (_, href, hash = '') => {
+    const file = posix.join(posix.dirname(source), href)
+    const url = file.startsWith('Documentation/Assets/')
+      ? 'assets/' + posix.basename(file)
+      : publicNames.get(file) ?? repository + '/blob/main/' + file
+    return '](' + url + hash + ')'
+  })
+  await writeFile(target, markdown)
 }

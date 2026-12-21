@@ -2,7 +2,7 @@
 
 Connect one Mac to a local instance of Spooktacular Server, check its inventory, then revoke and restore the connection. You can run the first test without installing Spooktacular or starting a VM.
 
-**Preview access.** These commands use the private Spooktacular Server repository. The standalone host CLI in this checkout does not include `spook connect` or the test scripts. If you only have the released CLI, use the [EC2 Mac release checklist](../docs/ec2-retest.md).
+**Preview access.** These commands use the private Spooktacular Server repository. The standalone host CLI in this checkout does not include `spook connect` or the test scripts. If you only have the released CLI, use the [EC2 Mac release checklist](EC2Retest.md).
 
 ## Run the local suite
 
@@ -39,7 +39,7 @@ The server receives inventory, pauses new assignments and resumes them, then sta
 
 ## Read inventory from an installed Mac
 
-This optional check uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](Installation.md) before continuing.
+This optional check uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
 
 ```shell
 /usr/local/bin/spook service status
@@ -71,11 +71,11 @@ This runs the same inventory check through `spook connect`. The script supplies 
 
 ## Plan a live pilot
 
-Record the installed CLI and daemon versions, companion commit and server commit separately. Run the [single-host checks](../docs/ec2-retest.md) first. A simulated start says nothing about guest provisioning or runner registration on the target Mac.
+Record the installed CLI and daemon versions, companion commit and server commit separately. Run the [single-host checks](EC2Retest.md) first. A simulated start says nothing about guest provisioning or runner registration on the target Mac.
 
 Use the enrollment and profile examples in the server README. The Virtual Kubelet provider has its own private checkout at `Spooky-Labs/spooktacular-kubelet`. Start with one isolated Mac, a private network, a dedicated test database and a single available guest slot. Keep the certificate authority key offline. Verify the host certificate fingerprint before enrolling it. Use separate trials for each integration.
 
-- **EC2 Mac.** Follow [Deploy on AWS EC2 Mac](AWS.md) and start with the default library on the root volume. Record the initial inventory. Create a disposable clone from an unbooted template, confirm its UUID differs from the source, then discard only the clone. Verify the template and other guests remain intact.
+- **EC2 Mac.** Follow [Deploy on AWS EC2 Mac](../Guides/AWS.md) and start with the default library on the root volume. Record the initial inventory. Create a disposable clone from an unbooted template, confirm its UUID differs from the source, then discard only the clone. Verify the template and other guests remain intact.
 - **GitHub Actions.** Restrict the runner group to a trusted private test repository. Keep the GitHub App key on the server. Dispatch one manual workflow with `permissions: {}`, the test scale set name as `runs-on`, and a single `sw_vers` step. Confirm one just-in-time registration, one completed job and removal of the runner and disposable VM.
 - **Virtual Kubelet.** Use a dedicated test cluster. Submit one Pod matching the approved VM profile. Verify that its reservation matches the guest UUID before deleting the Pod. Confirm the guest disappears from inventory. The image selects a profile. Spooktacular Server does not pull or run a container image on the Mac.
 

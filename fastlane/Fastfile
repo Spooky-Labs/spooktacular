@@ -60,7 +60,7 @@ end
 
 platform :mac do
   private_lane :compile_products do |options|
-    sh("mandoc", "-T", "lint", "-W", "warning", "#{ROOT}/docs/spook.1")
+    sh("mandoc", "-T", "lint", "-W", "warning", "#{ROOT}/Installer/Resources/spook.1")
     sh("ruby", "#{ROOT}/fastlane/check_service.rb")
     work = options.fetch(:work)
     version = options.fetch(:version)
@@ -82,7 +82,7 @@ platform :mac do
     FileUtils.mkdir_p(File.dirname(cli))
     FileUtils.cp("#{work}/out/Release/spook", cli)
     FileUtils.mkdir_p("#{app}/Contents/Resources")
-    FileUtils.cp("#{ROOT}/docs/ThirdPartyNotices.txt", "#{app}/Contents/Resources/")
+    FileUtils.cp("#{ROOT}/Installer/Resources/ThirdPartyNotices.txt", "#{app}/Contents/Resources/")
     # Seal the shell script as a resource before signing the enclosing app.
     FileUtils.install("#{src}/Installer/Scripts/service-control", "#{app}/Contents/Resources/service-control", mode: 0o644)
     sh("codesign", "-f", "-s", "-", "--options", "runtime", "--identifier", "com.spooktacular.app.cli", cli)

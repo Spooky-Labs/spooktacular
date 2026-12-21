@@ -7,6 +7,11 @@ const root = 'documentation/spookcore'
 const guides = 'documentation/spooktacular/'
 const course = 'tutorials/spooktacular'
 const special = {
+  Overview: guides + 'architecture',
+  RunnerSetup: guides + 'environments',
+  EC2Retest: guides + 'ec2-retest',
+  EC2Storage: guides + 'ec2-storage',
+  SwiftConcurrency: guides + 'swift-concurrency',
   Tutorial: course,
   FirstSession: course + '/firstsession',
   SpookCore: root,
@@ -45,7 +50,12 @@ function article(source, markdown, routes, base, sequence) {
     if (/^(?:\.\.|\/)/.test(target) || href.includes(':'))
       throw Error(source + ': invalid link ' + href)
     const path = routes.get(target)
-    if (target.startsWith('Documentation/') && !path) throw Error('Missing guide ' + target)
+    if (
+      target.startsWith('Documentation/') &&
+      !path &&
+      target !== 'Documentation/Reference/Homebrew.md'
+    )
+      throw Error('Missing guide ' + target)
     const url = path ? base + path + '/' : repository + '/blob/main/' + target
     return url + (hash ? '#' + hash : '')
   }
@@ -84,7 +94,7 @@ function article(source, markdown, routes, base, sequence) {
     escape(text) +
     '</code></pre></div>\n'
   renderer.image = ({ href, text }) => {
-    if (!/^(?:\.\.\/docs\/)?assets\/[\w-]+\.svg$/.test(href))
+    if (!/^Documentation\/Assets\/[\w-]+\.svg$/.test(posix.join(posix.dirname(source), href)))
       throw Error(source + ': unexpected image ' + href)
     const file = posix.basename(href)
     return Object.hasOwn(diagrams, file)
@@ -129,21 +139,26 @@ function article(source, markdown, routes, base, sequence) {
 
 export async function handbook(base, sequence) {
   const routes = new Map()
-  for (const file of (await readdir('../Documentation')).sort()) {
-    if (!file.endsWith('.md') || file === 'README.md') continue
-    const stem = file.slice(0, -3)
-    routes.set('Documentation/' + file, special[stem] ?? guides + stem.toLowerCase())
+  for (const folder of ['Guides', 'Reference', 'Architecture', 'Testing']) {
+    const dir = 'Documentation/' + folder
+    for (const file of (await readdir('../' + dir)).sort()) {
+      if (!file.endsWith('.md') || file === 'Homebrew.md' || file === 'GeneratedCommands.md')
+        continue
+      const stem = file.slice(0, -3)
+      const route = special[stem] ?? guides + stem.toLowerCase()
+      if ([...routes.values()].includes(route)) throw Error('Duplicate handbook route ' + route)
+      routes.set(dir + '/' + file, route)
+    }
   }
-  for (const name of ['migration', 'ec2-retest', 'ec2-storage', 'swift-concurrency'])
-    routes.set('docs/' + name + '.md', guides + name)
-  routes.set('docs/commands.md', guides + 'commands')
+  const help = 'Documentation/Reference/GeneratedCommands.md'
+  routes.set(help, guides + 'commands')
   const pages = []
   const index = []
   for (const source of routes.keys()) {
-    if (source === 'docs/commands.md') continue
+    if (source === help) continue
     let markdown = await readFile('../' + source, 'utf8')
-    if (source === 'Documentation/Commands.md') {
-      const reference = await readFile('../docs/commands.md', 'utf8')
+    if (source === 'Documentation/Reference/Commands.md') {
+      const reference = await readFile('../' + help, 'utf8')
       const start = reference.indexOf('## Global options')
       if (start < 0) throw Error('Missing generated command reference')
       markdown += '\n' + reference.slice(start)

@@ -12,7 +12,7 @@ The service checks the VM destination and, for automatic restore image retrieval
 
 Run `spook stop dev`. The service checks whether the VM can receive a request and calls `GuestRuntime.requestStop()`. The framework can accept the request while macOS is still running. The CLI polls for up to 120 seconds. If the wait expires, the guest can still shut down later. Recheck state before issuing another command.
 
-![A submitted request may lead to a guest confirmation prompt. The daemon records stopped only after the guest callback. A timeout leaves the VM alone.](../docs/assets/shutdown.svg)
+![A submitted request may lead to a guest confirmation prompt. The daemon records stopped only after the guest callback. A timeout leaves the VM alone.](../Assets/shutdown.svg)
 
 A running guest can wait at a confirmation dialog, even at the login window. If the CLI times out, check the guest and inspect the host's event journal.
 

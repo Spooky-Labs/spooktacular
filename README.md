@@ -1,4 +1,4 @@
-![Spooktacular — macOS VMs on Apple Silicon. spookylabs$ spook run dev starts a VM on the Mac mini host.](docs/assets/banner.svg)
+![Spooktacular — macOS VMs on Apple Silicon. spookylabs$ spook run dev starts a VM on the Mac mini host.](Documentation/Assets/banner.svg)
 
 # Spooktacular 👻
 
@@ -11,7 +11,7 @@
 
 [Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Commands](#commands) · [Documentation](Documentation/README.md)
 
-**Upgrading to 0.7?** [Migrate runner jobs](docs/migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). First-boot setup now uses Bash scripts. You choose how to connect, transfer files and check when a job is ready.
+**Upgrading from an older release?** [Check installer and runner changes](Documentation/Guides/Migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). First-boot setup now uses Bash scripts. You choose how to connect, transfer files and check when a job is ready.
 
 <a id="install"></a>
 
@@ -29,7 +29,7 @@ spook doctor
 
 Look for `spookd` online and passing virtualization and networking checks. Resolve failures before creating a guest. If you already use the standalone ZIP, keep that installation in place. The package cannot take it over.
 
-[Verify a download](SECURITY.md#verify-a-download) · [Install the signed package](docs/homebrew.md#install-the-package-directly) · [Retry an interrupted install](docs/homebrew.md#retry-an-interrupted-installation) · [Upgrade or uninstall](docs/homebrew.md#upgrades-removal-and-vm-data)
+[Verify a download](SECURITY.md#verify-a-download) · [Install the signed package](Documentation/Reference/Homebrew.md#install-the-package-directly) · [Retry an interrupted install](Documentation/Reference/Homebrew.md#retry-an-interrupted-installation) · [Upgrade or uninstall](Documentation/Reference/Homebrew.md#upgrades-removal-and-vm-data)
 
 <a id="quick-start"></a>
 
@@ -61,7 +61,7 @@ spook ps -a
 
 Capture the base **before its first boot**. Each clone gets its own writable disk overlay, machine identity and network reservation. A template made after login can copy credentials and SSH host keys.
 
-![An unbooted Mac template branches into two independent builders.](docs/assets/template.svg)
+![An unbooted Mac template branches into two independent builders.](Documentation/Assets/template.svg)
 
 ```sh
 spook create base
@@ -72,13 +72,13 @@ spook run job
 
 Collect the build output before you run `spook stop job`. Shutdown deletes the ephemeral VM. The `clean` template is ready for another job. For a long-lived guest, leave off `--ephemeral`.
 
-[Keep data across rebuilds](Documentation/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Storage.md) · [Import an ARM64 Linux disk](Documentation/Linux.md)
+[Keep data across rebuilds](Documentation/Guides/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Guides/Storage.md) · [Import an ARM64 Linux disk](Documentation/Guides/Linux.md)
 
 <a id="first-boot"></a>
 
 ## 🧰 Prepare a guest before it boots
 
-![The host stages a Bash script or a public key on the stopped guest disk.](docs/assets/first-boot.svg)
+![The host stages a Bash script or a public key on the stopped guest disk.](Documentation/Assets/first-boot.svg)
 
 For a fresh macOS restore or an unbooted clone, save this example as `setup.sh` on the host. It records the guest OS version in the guest root account’s home directory.
 
@@ -101,13 +101,13 @@ sudo cat /private/var/root/build-os.txt
 
 Look for exit code `0` and the guest’s macOS version. For unattended work, have the script report its own result. Add `--no-remote-login` at creation if you don’t need a shell.
 
-Stop `worker` before moving on if you need the slot for another guest. For key-based access, use `spook create keyed --offline-keys --ssh-key ~/.ssh/id_ed25519.pub`. Keep the private key on the host. [Set up access, verify identity and revoke a key](Documentation/GuestAccess.md).
+Stop `worker` before moving on if you need the slot for another guest. For key-based access, use `spook create keyed --offline-keys --ssh-key ~/.ssh/id_ed25519.pub`. Keep the private key on the host. [Set up access, verify identity and revoke a key](Documentation/Guides/GuestAccess.md).
 
 <a id="environments"></a>
 
 ## 🧩 Prepare a runner
 
-![The host stages github-runner.sh on disk. The guest installs the runner as the initial user at first boot.](docs/assets/runner.svg)
+![The host stages github-runner.sh on disk. The guest installs the runner as the initial user at first boot.](Documentation/Assets/runner.svg)
 
 Choose a [GitHub Actions or GitLab script](examples/README.md). Review its download URL and checksum, then run these commands from the repository root.
 
@@ -116,7 +116,7 @@ spook create build --user builder --user-data ./examples/github-runner.sh
 spook run build
 ```
 
-User data starts as guest root. Both scripts switch to the initial guest user before downloading software. [Check the installation](Documentation/Environments.md#verify-before-registering), then register the runner separately. Keep registration tokens out of scripts and templates.
+User data starts as guest root. Both scripts switch to the initial guest user before downloading software. [Check the installation](Documentation/Guides/RunnerSetup.md#verify-before-registering), then register the runner separately. Keep registration tokens out of scripts and templates.
 
 <a id="storage"></a>
 
@@ -124,29 +124,29 @@ User data starts as guest root. Both scripts switch to the initial guest user be
 
 Start with the default library on root EBS. If you need to restore one VM while another keeps working, consider a separate APFS volume per VM.
 
-![Two guests use separate boot disks so one can stay online during recovery of the other.](docs/assets/guest-storage.svg)
+![Two guests use separate boot disks so one can stay online during recovery of the other.](Documentation/Assets/guest-storage.svg)
 
 Check each prepared mount with `spook doctor --storage /Volumes/SpookA`, substituting its actual mount point. This checks service read access. Verify writes and recovery with disposable data. If the service cannot access the volume, keep the library on root EBS.
 
-[Deploy on AWS](Documentation/AWS.md) · [Test separate EBS disks](docs/ec2-storage.md) · [Benchmark your setup](Documentation/Benchmarking.md) · [Test a candidate build](docs/ec2-retest.md)
+[Deploy on AWS](Documentation/Guides/AWS.md) · [Test separate EBS disks](Documentation/Testing/EC2Storage.md) · [Benchmark your setup](Documentation/Testing/Benchmarking.md) · [Test a candidate build](Documentation/Testing/EC2Retest.md)
 
 <a id="architecture"></a>
 
 ## 🧭 How it works
 
-![A local XPC request starts a guest through spookd. The terminal is free while the VM runs.](docs/assets/run.svg)
+![A local XPC request starts a guest through spookd. The terminal is free while the VM runs.](Documentation/Assets/run.svg)
 
 - **On the host**, `spook` and the non-root `spookd` service verify each other’s signatures over local XPC. The service checks the operator’s user ID and manages guests through Apple’s Virtualization framework.
 - **On the guest**, macOS runs any staged setup. You choose the client for commands, file transfers and readiness checks. Neither host process opens a guest SSH session.
 - **Per Mac**, two macOS guests can be active. Paused guests and in-progress macOS installations count toward the limit. ARM64 Linux guests share the remaining resources. Each guest gets a DHCP reservation on a separate NAT subnet. Check routing and firewall rules before running untrusted workloads.
 
-[Explore the interactive layout](https://spooktacular.io/#layout) · [Follow a command through the code](Documentation/Architecture.md) · [Review the trust boundaries](SECURITY.md#trust-boundaries)
+[Explore the interactive layout](https://spooktacular.io/#layout) · [Follow a command through the code](Documentation/Architecture/Overview.md) · [Review the trust boundaries](SECURITY.md#trust-boundaries)
 
 <a id="commands"></a>
 
 ## ⌨️ Operate a running host
 
-Run `spook top` for the dashboard or `spook ps -a --json` for a script. Press Return in the dashboard to show the selected guest’s address. [Replay the dashboard](docs/assets/top.cast) with `asciinema play top.cast`.
+Run `spook top` for the dashboard or `spook ps -a --json` for a script. Press Return in the dashboard to show the selected guest’s address. [Replay the dashboard](Documentation/Assets/top.cast) with `asciinema play top.cast`.
 
 | Question | Host command |
 | --- | --- |
@@ -162,18 +162,18 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 
 | Task | Commands |
 | --- | --- |
-| Host readiness | [`info`](docs/commands.md#spook-info) · [`doctor`](docs/commands.md#spook-doctor) · [`service status`](docs/commands.md#spook-service-status) |
-| Defaults and profiles | [`config list`](docs/commands.md#spook-config-list) · [`config set`](docs/commands.md#spook-config-set) · [`config unset`](docs/commands.md#spook-config-unset) |
-| Installation | [`install cancel`](docs/commands.md#spook-install-cancel) |
-| Restore images | [`image pull`](docs/commands.md#spook-image-pull) · [`image list`](docs/commands.md#spook-image-list) · [`image rm`](docs/commands.md#spook-image-rm) |
-| VM lifecycle | [`create`](docs/commands.md#spook-create) · [`run`](docs/commands.md#spook-run) · [`pause`](docs/commands.md#spook-pause) · [`resume`](docs/commands.md#spook-resume) · [`restart`](docs/commands.md#spook-restart) · [`stop`](docs/commands.md#spook-stop) · [`rm`](docs/commands.md#spook-rm) |
-| Inventory and networking | [`ps`](docs/commands.md#spook-ps) · [`inspect`](docs/commands.md#spook-inspect) · [`ip`](docs/commands.md#spook-ip) · [`network list`](docs/commands.md#spook-network-list) |
-| Observability | [`top`](docs/commands.md#spook-top) · [`stats`](docs/commands.md#spook-stats) · [`logs`](docs/commands.md#spook-logs) · [`events`](docs/commands.md#spook-events) |
-| Reusable guests | [`template create`](docs/commands.md#spook-template-create) · [`template list`](docs/commands.md#spook-template-list) · [`template rm`](docs/commands.md#spook-template-rm) |
-| Rollback | [`snapshot create`](docs/commands.md#spook-snapshot-create) · [`snapshot list`](docs/commands.md#spook-snapshot-list) · [`snapshot restore`](docs/commands.md#spook-snapshot-restore) · [`snapshot rm`](docs/commands.md#spook-snapshot-rm) |
-| VM placement | [`storage move`](docs/commands.md#spook-storage-move) · [`storage detach`](docs/commands.md#spook-storage-detach) · [`storage attach`](docs/commands.md#spook-storage-attach) |
-| Disks and data volumes | [`disk inspect`](docs/commands.md#spook-disk-inspect) · [`volume create`](docs/commands.md#spook-volume-create) · [`volume list`](docs/commands.md#spook-volume-list) · [`volume rm`](docs/commands.md#spook-volume-rm) |
-| Space and cleanup | [`system df`](docs/commands.md#spook-system-df) · [`system prune`](docs/commands.md#spook-system-prune) |
+| Host readiness | [`info`](Documentation/Reference/GeneratedCommands.md#spook-info) · [`doctor`](Documentation/Reference/GeneratedCommands.md#spook-doctor) · [`service status`](Documentation/Reference/GeneratedCommands.md#spook-service-status) |
+| Defaults and profiles | [`config list`](Documentation/Reference/GeneratedCommands.md#spook-config-list) · [`config set`](Documentation/Reference/GeneratedCommands.md#spook-config-set) · [`config unset`](Documentation/Reference/GeneratedCommands.md#spook-config-unset) |
+| Installation | [`install cancel`](Documentation/Reference/GeneratedCommands.md#spook-install-cancel) |
+| Restore images | [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image list`](Documentation/Reference/GeneratedCommands.md#spook-image-list) · [`image rm`](Documentation/Reference/GeneratedCommands.md#spook-image-rm) |
+| VM lifecycle | [`create`](Documentation/Reference/GeneratedCommands.md#spook-create) · [`run`](Documentation/Reference/GeneratedCommands.md#spook-run) · [`pause`](Documentation/Reference/GeneratedCommands.md#spook-pause) · [`resume`](Documentation/Reference/GeneratedCommands.md#spook-resume) · [`restart`](Documentation/Reference/GeneratedCommands.md#spook-restart) · [`stop`](Documentation/Reference/GeneratedCommands.md#spook-stop) · [`rm`](Documentation/Reference/GeneratedCommands.md#spook-rm) |
+| Inventory and networking | [`ps`](Documentation/Reference/GeneratedCommands.md#spook-ps) · [`inspect`](Documentation/Reference/GeneratedCommands.md#spook-inspect) · [`ip`](Documentation/Reference/GeneratedCommands.md#spook-ip) · [`network list`](Documentation/Reference/GeneratedCommands.md#spook-network-list) |
+| Observability | [`top`](Documentation/Reference/GeneratedCommands.md#spook-top) · [`stats`](Documentation/Reference/GeneratedCommands.md#spook-stats) · [`logs`](Documentation/Reference/GeneratedCommands.md#spook-logs) · [`events`](Documentation/Reference/GeneratedCommands.md#spook-events) |
+| Reusable guests | [`template create`](Documentation/Reference/GeneratedCommands.md#spook-template-create) · [`template list`](Documentation/Reference/GeneratedCommands.md#spook-template-list) · [`template rm`](Documentation/Reference/GeneratedCommands.md#spook-template-rm) |
+| Rollback | [`snapshot create`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-create) · [`snapshot list`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-list) · [`snapshot restore`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-restore) · [`snapshot rm`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-rm) |
+| VM placement | [`storage move`](Documentation/Reference/GeneratedCommands.md#spook-storage-move) · [`storage detach`](Documentation/Reference/GeneratedCommands.md#spook-storage-detach) · [`storage attach`](Documentation/Reference/GeneratedCommands.md#spook-storage-attach) |
+| Disks and data volumes | [`disk inspect`](Documentation/Reference/GeneratedCommands.md#spook-disk-inspect) · [`volume create`](Documentation/Reference/GeneratedCommands.md#spook-volume-create) · [`volume list`](Documentation/Reference/GeneratedCommands.md#spook-volume-list) · [`volume rm`](Documentation/Reference/GeneratedCommands.md#spook-volume-rm) |
+| Space and cleanup | [`system df`](Documentation/Reference/GeneratedCommands.md#spook-system-df) · [`system prune`](Documentation/Reference/GeneratedCommands.md#spook-system-prune) |
 
 `spook system prune` previews unused restore images. Add `--yes` to remove them. `spook rm` deletes a stopped guest and its snapshots. To unregister a guest on a dedicated volume and keep its files, use `spook storage detach`.
 
@@ -204,11 +204,11 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 
 [Browse the changelog](https://spooktacular.io/changelog/) or read the [release history on GitHub](https://github.com/Spooky-Labs/spooktacular/releases).
 
-[Get the latest stable release](https://github.com/Spooky-Labs/spooktacular/releases/latest) for the signed macOS package, matching checksum and release-specific test plan. [Check first-boot scripts and offline keys on EC2 Mac](docs/ec2-retest.md#verify-offline-public-keys).
+[Get the latest stable release](https://github.com/Spooky-Labs/spooktacular/releases/latest) for the signed macOS package, matching checksum and release-specific test plan. [Check first-boot scripts and offline keys on EC2 Mac](Documentation/Testing/EC2Retest.md#verify-offline-public-keys).
 
 ## 📄 License
 
-[MIT License](LICENSE) © 2026 [Spooky Labs Inc.](https://spookylabs.ai/) · [Contributors](https://github.com/Spooky-Labs/spooktacular/graphs/contributors) · [Third-party notices](docs/ThirdPartyNotices.txt) · [Cite this project](CITATION.cff) · [Press kit](https://spooktacular.io/press/)
+[MIT License](LICENSE) © 2026 [Spooky Labs Inc.](https://spookylabs.ai/) · [Contributors](https://github.com/Spooky-Labs/spooktacular/graphs/contributors) · [Third-party notices](Installer/Resources/ThirdPartyNotices.txt) · [Cite this project](CITATION.cff) · [Press kit](https://spooktacular.io/press/)
 
 ---
 
