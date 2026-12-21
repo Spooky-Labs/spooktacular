@@ -80,7 +80,7 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
       .filter((name) => name.endsWith('.md'))
       .map((name) => 'Documentation/' + name),
     'fastlane/notes.md',
-    'Environments/README.md',
+    'examples/README.md',
     'website/README.md',
   ]
   for (const file of guides) {

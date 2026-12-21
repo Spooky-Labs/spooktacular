@@ -24,7 +24,7 @@ extension GuestScript {
         trap finish EXIT
         for ((i=0; i<180; i++)); do
             if /usr/bin/id -u "$1" >/dev/null 2>&1 && test -d "/Users/$1"; then
-                /bin/bash /Library/\(script)
+                SPOOK_GUEST_USER="$1" /bin/bash /Library/\(script)
                 exit 0
             fi
             /bin/sleep 1

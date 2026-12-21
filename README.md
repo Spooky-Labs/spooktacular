@@ -11,7 +11,7 @@
 
 [Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Commands](#commands) · [Documentation](Documentation/README.md)
 
-**Upgrading to 0.6?** [Check your automation](docs/migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). Spooktacular now handles VM lifecycle and first-boot setup. You choose how to connect, transfer files and check when a job is ready.
+**Upgrading to 0.7?** [Migrate runner jobs](docs/migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). First-boot setup now uses Bash scripts. You choose how to connect, transfer files and check when a job is ready.
 
 <a id="install"></a>
 
@@ -72,7 +72,7 @@ spook run job
 
 Collect the build output before you run `spook stop job`. Shutdown deletes the ephemeral VM. The `clean` template is ready for another job. For a long-lived guest, leave off `--ephemeral`.
 
-[Keep data across rebuilds](Environments/README.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Storage.md) · [Import an ARM64 Linux disk](Documentation/Linux.md)
+[Keep data across rebuilds](Documentation/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Storage.md) · [Import an ARM64 Linux disk](Documentation/Linux.md)
 
 <a id="first-boot"></a>
 
@@ -107,21 +107,16 @@ Stop `worker` before moving on if you need the slot for another guest. For key-b
 
 ## 🧩 Prepare a runner
 
-![A reviewed recipe is staged on disk and runs as the initial guest user on first boot.](docs/assets/recipe.svg)
+![The host stages github-runner.sh on disk. The guest installs the runner as the initial user at first boot.](docs/assets/runner.svg)
 
-[Choose a GitHub Actions, GitLab or OpenClaw recipe](Environments/README.md). Verify the file against its release, inspect the commands and review inherited steps. Runner registration and build tools such as Xcode are separate.
-
-Run a reviewed macOS recipe on a fresh VM. The initial guest user runs the steps at first boot. Check the guest result before registering the runner.
+Choose a [GitHub Actions or GitLab script](examples/README.md). Review its download URL and checksum, then run these commands from the repository root.
 
 ```sh
-spook environment inspect github-runner.json
+spook create build --user builder --user-data ./examples/github-runner.sh
+spook run build
 ```
 
-After reviewing the output, run the recipe on the host.
-
-```sh
-spook environment run github-runner.json --name build
-```
+User data starts as guest root. Both scripts switch to the initial guest user before downloading software. [Check the installation](Documentation/Environments.md#verify-before-registering), then register the runner separately. Keep registration tokens out of scripts and templates.
 
 <a id="storage"></a>
 
@@ -174,7 +169,6 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 | VM lifecycle | [`create`](docs/commands.md#spook-create) · [`run`](docs/commands.md#spook-run) · [`pause`](docs/commands.md#spook-pause) · [`resume`](docs/commands.md#spook-resume) · [`restart`](docs/commands.md#spook-restart) · [`stop`](docs/commands.md#spook-stop) · [`rm`](docs/commands.md#spook-rm) |
 | Inventory and networking | [`ps`](docs/commands.md#spook-ps) · [`inspect`](docs/commands.md#spook-inspect) · [`ip`](docs/commands.md#spook-ip) · [`network list`](docs/commands.md#spook-network-list) |
 | Observability | [`top`](docs/commands.md#spook-top) · [`stats`](docs/commands.md#spook-stats) · [`logs`](docs/commands.md#spook-logs) · [`events`](docs/commands.md#spook-events) |
-| Environment recipes | [`environment inspect`](docs/commands.md#spook-environment-inspect) · [`environment build`](docs/commands.md#spook-environment-build) · [`environment run`](docs/commands.md#spook-environment-run) · [`environment push`](docs/commands.md#spook-environment-push) · [`environment pull`](docs/commands.md#spook-environment-pull) |
 | Reusable guests | [`template create`](docs/commands.md#spook-template-create) · [`template list`](docs/commands.md#spook-template-list) · [`template rm`](docs/commands.md#spook-template-rm) |
 | Rollback | [`snapshot create`](docs/commands.md#spook-snapshot-create) · [`snapshot list`](docs/commands.md#spook-snapshot-list) · [`snapshot restore`](docs/commands.md#spook-snapshot-restore) · [`snapshot rm`](docs/commands.md#spook-snapshot-rm) |
 | VM placement | [`storage move`](docs/commands.md#spook-storage-move) · [`storage detach`](docs/commands.md#spook-storage-detach) · [`storage attach`](docs/commands.md#spook-storage-attach) |

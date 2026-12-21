@@ -1,4 +1,4 @@
-.Dd December 19, 2026
+.Dd December 21, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -86,7 +86,7 @@ Provide first-boot credentials through
 .Fl -password-stdin .
 .It Fl -dry-run
 Preview changes for create, restart, stop, rm, image, template,
-snapshot, system, config, environment, volume and storage operations.
+snapshot, system, config, volume and storage operations.
 A preview can check files or query the service.
 It does not guarantee a successful install or reserve resources.
 .It Fl -generate-completion-script Ar shell
@@ -143,7 +143,7 @@ Supply
 to delete only the listed older restore images.
 VMs, templates and snapshots are preserved.
 .El
-.Ss Data disks and environments
+.Ss Storage and data disks
 .Bl -tag -width Ds
 .It Cm storage attach Ar name Fl -storage Ar mount
 Register an existing persistent VM from a trusted mounted APFS volume.
@@ -179,52 +179,6 @@ Report the capacity, allocation and current holder of each data disk.
 .It Cm volume rm Ar name Fl -yes
 Permanently remove a detached volume.
 VM deletion and snapshot restore leave independent volumes alone.
-.It Cm environment build Ar file Fl -output Ar destination
-Resolve local JSON inheritance and write a self-contained recipe to a new file.
-Use schema 1, name, os (macos or linux), and nonempty install and check arrays of shell fragments.
-An optional from field names a parent file relative to the recipe.
-Use at most eight files and 1 MiB of resolved JSON.
-.It Cm environment inspect Ar file
-Show the resolved steps as JSON without executing them.
-For invalid recipes, diagnostics identify the field or step when possible.
-Array indices start at zero, so
-.Li install[1]
-means the second installation command.
-Keep editor schema settings outside the recipe.
-.It Cm environment run Ar environment Fl -name Ar name Op Ar options
-Create and boot a fresh macOS guest with a local recipe or a verified oci:// reference.
-With
-.Fl -dry-run ,
-the CLI checks local creation options and reads local recipes.
-For OCI references it checks the reference and publisher settings without downloading or verifying the remote recipe.
-The signed disk writer requires host sudo.
-The guest runs installation steps followed by checks as the initial user.
-The command returns on VM startup, before the recipe result is available.
-Check the guest exit-code file documented under
-.Fl -user-data .
-Use
-.Fl -password-stdin
-for unattended first boot.
-Use
-.Fl -no-remote-login
-to disable Remote Login or
-.Fl -offline-keys
-with
-.Fl -ssh-key
-to stage public keys.
-Use your own deployment tools for Linux and existing guests.
-.It Cm environment pull Ar reference Fl -output Ar destination Op Fl -identity Ar workflow
-Verify a signed OCI recipe with Cosign and fetch its JSON layer with ORAS.
-Use a tag or SHA-256 manifest digest.
-The default identity is the Spooky Labs release workflow for this CLI version.
-Use an exact GitHub Actions workflow URL with its ref to trust another signer.
-Inspect the resulting file before applying it.
-Local files are trusted inputs.
-.It Cm environment push Ar file Ar reference
-Publish resolved JSON to a registry tag with ORAS and sign its manifest
-digest with Cosign.
-A failed signature can leave an unsigned tag.
-Use a GitHub Actions workflow with OIDC for compatible keyless signing.
 .El
 .Ss Creating a VM
 .Bl -tag -width Ds
@@ -316,6 +270,9 @@ With
 .Fl -no-input ,
 sudo must already be available without prompting.
 The script runs as root inside the guest after its account and home appear.
+.Ev SPOOK_GUEST_USER
+holds the initial guest login name.
+Switch to that user before installing user tools.
 It works with
 .Fl -no-remote-login .
 It does not wait for a desktop or network connectivity.
@@ -363,8 +320,6 @@ The operator and daemon must use the same account.
 The macOS guest automounts the share.
 Linux uses the tag spook.
 Attachments are not saved across restarts.
-For a signed recipe, run with an oci:// reference as the first argument
-and the same options as environment run.
 By default the command returns after startup, before SSH may be ready.
 A new macOS guest prompts for a password and confirmation.
 Use

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { repository } from './release.mjs'
-  import { origin, preview } from './social.mjs'
+  import { origin, preview } from './link-previews.mjs'
   let { path, title, description }: { path: string; title: string; description: string } = $props()
 
   const url = $derived(origin + path)

@@ -46,3 +46,17 @@ Choose a mounted APFS volume with a separate storage directory as described in [
 `GuestStorage` associates a registered guest with an expected mount point and filesystem UUID. If the mount is missing, `spook ps -a` reports the stopped guest as unavailable and reserves its network. Restore the original mount to resume. To move a stopped guest to a different host, run `spook storage detach dev --yes`, unmount and transfer its volume, then run `spook storage attach dev --storage /Volumes/Dev` on the destination. Only attach trusted volumes. Verify the host supports the original hardware model.
 
 `spook rm dev --yes` deletes the VM and its local snapshots. Use storage detach to preserve them.
+
+## Keep data separate
+
+Start with a stopped, persistent VM named `dev` and an unused volume name. Check `spook ps -a` first.
+
+```sh
+spook volume create workspace --size 16G
+spook run dev --volume workspace --share "$HOME/Installers"
+spook volume list
+```
+
+Use an existing dedicated directory containing only files the guest can read. Service and operator must match. macOS mounts the read-only VirtioFS share automatically. Linux uses the tag `spook`. Compare the guest inventory before and after attachment. Format only the verified new, blank disk. Size alone cannot identify it. Supply attachment flags again on each boot. A data disk can have one active holder. It survives VM deletion and snapshot restore. Back it up separately. Delete only with `spook volume rm workspace --yes` after detaching.
+
+For a stopped VM, `spook disk inspect dev --json` reports capacity, host allocation, and ASIF layer identities. Templates branch from a read-only parent with an independent writable overlay. Existing RAW images remain supported and have no base UUID. APFS can share allocated blocks between clones.

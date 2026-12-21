@@ -297,7 +297,7 @@ test('each architecture sequence uses the same M4 enclosure as the interactive h
   }
   for (const [guide, name] of [
     ['architecture', 'Control'],
-    ['environments', 'recipe'],
+    ['environments', 'runner'],
   ]) {
     await page.goto('docs/documentation/spooktacular/' + guide + '/')
     const scene = page.locator('[data-scene="' + name + '"]')
@@ -308,7 +308,7 @@ test('each architecture sequence uses the same M4 enclosure as the interactive h
     await expect(scene.locator('.online')).toHaveText(
       name === 'Control' ? 'dev · running' : 'Runner installed',
     )
-    await expect(scene).toContainText(name === 'Control' ? 'spook run dev' : 'runner.json')
+    await expect(scene).toContainText(name === 'Control' ? 'spook run dev' : 'github-runner.sh')
     await scene.scrollIntoViewIfNeeded()
     await expect(scene).not.toHaveClass(/waiting/)
     await expect(scene.locator('.level').last()).toHaveCSS(

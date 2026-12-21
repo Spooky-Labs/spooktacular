@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.6.0** and its [guest access changes](migration.md). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.7.0** and its [guest access changes](migration.md). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](assets/first-boot.svg)
 
@@ -12,7 +12,7 @@ Run on an idle Apple Silicon host with macOS 27 or later. Use a trusted network,
 
 ## Verify the download
 
-For a GitHub Actions release, follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Check the installer, ZIP and all three recipe files against the same bundle. Verify that a modified copy of a recipe and a mismatched source tag both fail. Keep the originals unchanged.
+For a GitHub Actions release, follow the [signed-out verification instructions](../SECURITY.md#verify-a-download) with a fresh GitHub CLI configuration and no tokens. Check the installer and ZIP against the same bundle. Verify that a modified copy of the ZIP and a mismatched source tag both fail. Keep the originals unchanged.
 
 ## Install and check
 
@@ -50,7 +50,7 @@ Inside a running guest, test a destination the workload needs. Substitute the gu
 curl -q -fsSIL --proto '=https' --max-time 25 -o /dev/null -w '%{http_code}\n' https://github.com/
 ```
 
-A successful HEAD request confirms that endpoint answered at the time of the test. If it fails, check the actual recipe URL and whether the server or proxy accepts HEAD. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
+A successful HEAD request confirms that endpoint answered at the time of the test. If it fails, check the actual download URL and whether the server or proxy accepts HEAD. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
 
 Keep the existing host settings for the first check. If downloads fail, confirm guest DNS, outbound TCP 443, NAT routing, TLS trust and [path MTU discovery](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network_mtu.html). Ask the host operator to review any interface changes with a recovery path available. A remote network change can interrupt SSH. Spooktacular never changes the host MTU.
 
@@ -143,23 +143,17 @@ Only use a prepared template that is safe to duplicate in isolation. A booted im
 
 On a disposable host with two running guests, compare `spook ps -a --json` and `spook stats --json`. Confirm guest names, states, configured resources and uptime with Remote Login disabled. In `spook top`, press Return to display the selected address. Compare with `spook ip NAME`. Interrupt `spook stats --watch --interval 1` and confirm that both guests keep running.
 
-## Recipes and error handling
+## Runner scripts and error handling
 
-Download both macOS runner recipes and their checksum file from the same verified release. Review the commands and use one disposable guest at a time. Replace the filename and use a new VM name for the second test.
-
-```sh
-grep '  github-runner\.json$' environments.sha256 | shasum -a 256 -c - &&
-  grep '  gitlab-runner\.json$' environments.sha256 | shasum -a 256 -c - &&
-  spook environment inspect github-runner.json &&
-  spook environment inspect gitlab-runner.json
-```
-
-Stop on any mismatch or inspection failure. After reviewing both recipes, run the first one.
+Review the [runner examples](../examples/README.md) in the matching source checkout. Test one disposable guest at a time. Use the `guest_secret` function described above. To inspect the result via SSH, use a disposable account and verify host trust first.
 
 ```sh
-guest_secret | spook environment run github-runner.json --name qa-runner --password-stdin --no-remote-login --no-input
+spook create qa-runner --user builder --user-data ./examples/github-runner.sh
+guest_secret | spook run qa-runner --password-stdin --no-input
 ```
 
-Check the result independently inside the guest or on the stopped Data volume. Expect exit code zero and files owned by the initial guest user under that user’s home. No runner should register itself. Repeat with a local recipe whose first step exits 42 and a later step that writes a marker. Check that the status is 42 and the marker is absent. A start message alone cannot verify the outcome.
+Inside the guest, expect exit code zero in `/private/var/db/com.spooktacular.user-data/exit-code` and a working `~/actions-runner/bin/Runner.Listener --version` as `builder`. Check ownership. No runner should register itself. Repeat with `gitlab-runner.sh` on another fresh guest and check `~/bin/gitlab-runner --version`.
+
+On a disposable copy of the script, change one checksum digit. A fresh guest should report a failure and leave the runner uninstalled. Restart the guest and check that the job does not run again.
 
 Remove only resources created for the test. Inventory guests, templates, snapshots, mounted disks and billable AWS resources before cleanup. Keep rollback copies until recovery is verified.

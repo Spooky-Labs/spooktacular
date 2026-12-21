@@ -8,8 +8,8 @@ commit=${2:-$(gh api "repos/$repo/commits/$tag" --jq .sha)}
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || exit 1
 base="Spooktacular-${tag#v}-macos-arm64"
 proof="Spooktacular-${tag#v}.sigstore.json"
-artifacts=("$base.zip" github-runner.json gitlab-runner.json openclaw.json)
-checksums=("$base.zip.sha256" environments.sha256)
+artifacts=("$base.zip")
+checksums=("$base.zip.sha256")
 names=$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')
 if [[ ${SPOOK_PACKAGE:-0} == 1 ]] || grep -Fxq "$base.pkg" <<<"$names"; then
   artifacts+=("$base.pkg")
@@ -26,9 +26,6 @@ for file in "${artifacts[@]}"; do
     --source-ref "refs/tags/$tag" --source-digest "$commit"
 done
 # Compare only the expected names. Never let a downloaded manifest select local files.
-shasum -a 256 github-runner.json gitlab-runner.json openclaw.json | cmp - environments.sha256
 for checksum in "${checksums[@]}"; do
-  if [[ $checksum != environments.sha256 ]]; then
-    shasum -a 256 "${checksum%.sha256}" | cmp - "$checksum"
-  fi
+  shasum -a 256 "${checksum%.sha256}" | cmp - "$checksum"
 done

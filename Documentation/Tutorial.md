@@ -10,4 +10,4 @@ Use a terminal on the physical Mac, signed in as the registered operator. Have a
 
 [Check a virtual Mac before a build](FirstSession.md). You’ll check the service, inspect a VM and interpret a reserved address. No guest password or network connection to the guest is required.
 
-After the exercise, choose how to [prepare a fresh guest](GuestAccess.md) or [run a recipe](Environments.md).
+After the exercise, choose how to [prepare a fresh guest](GuestAccess.md) or [install a runner](Environments.md).

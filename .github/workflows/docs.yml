@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   check:
+    # Retain the required status name until the branch ruleset changes.
     name: Documentation and recipe checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -21,5 +22,5 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
-      - name: Check links, scripts, media, agent index and recipe schemas
+      - name: Check links, scripts, media, agent index and runner examples
         run: bash .github/scripts/check-contributor.sh

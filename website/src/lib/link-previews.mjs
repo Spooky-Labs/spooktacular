@@ -18,7 +18,7 @@ export const cards = {
   benchmarking: ['Benchmark on\nAWS EC2 Mac', 'benchmark'],
   servertesting: ['Spooktacular\nServer preview', 'network'],
   architecture: ['Inside a VM’s\nfirst boot', 'stage'],
-  environments: ['Build a guest\nenvironment', 'branch'],
+  environments: ['Install a runner\nat first boot', 'stage'],
   guestaccess: ['Install keys\nbefore boot', 'stage'],
   independentstorage: ['One disk\nper guest', 'disks'],
   lifecycle: ['Shutdown\nand restart', 'host'],

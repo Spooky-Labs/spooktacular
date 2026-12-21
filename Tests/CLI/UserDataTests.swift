@@ -28,7 +28,7 @@ struct UserDataTests {
         try withGuestRoot { root, fd, device in
             let script = root.appendingPathComponent("Library/\(GuestScript.script)")
             let job = root.appendingPathComponent("Library/LaunchDaemons/\(GuestScript.job)")
-            let bytes = Data("echo started >> ./runs\nexit \(status)\n".utf8)
+            let bytes = Data("echo \"$SPOOK_GUEST_USER\" >> ./runs\nexit \(status)\n".utf8)
             try GuestScript.writeGuestFiles(root: fd, device: device, owner: geteuid(), group: getegid(),
                                       user: "builder", scriptBytes: bytes)
             #expect(try Data(contentsOf: script) == bytes)
@@ -59,7 +59,7 @@ struct UserDataTests {
                 #expect(p.terminationStatus == expected)
                 #expect(!FileManager.default.fileExists(atPath: script.path))
                 #expect(!FileManager.default.fileExists(atPath: job.path))
-                #expect(try String(contentsOf: root.appendingPathComponent("runs"), encoding: .utf8) == "started\n")
+                #expect(try String(contentsOf: root.appendingPathComponent("runs"), encoding: .utf8) == NSUserName() + "\n")
                 #expect(try String(contentsOf: root.appendingPathComponent("claim/exit-code"), encoding: .utf8) == "\(status)\n")
             }
         }

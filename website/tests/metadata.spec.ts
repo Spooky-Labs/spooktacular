@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync, globSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
-import { origin } from '../src/lib/social.mjs'
+import { origin } from '../src/lib/link-previews.mjs'
 
 test('static metadata, previews and sitemap agree without JavaScript', () => {
   const xml = readFileSync('build/sitemap.xml', 'utf8')

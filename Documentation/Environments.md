@@ -1,54 +1,40 @@
-# Build and run a guest environment
+# Install a runner at first boot
 
-Install GitHub Actions Runner in a macOS VM named `build`. The host prepares the recipe. The guest downloads and installs the software. Register the runner separately.
+Use one Bash script to install GitHub Actions Runner or GitLab Runner in a fresh macOS guest. Spooktacular stages the script while the guest disk is offline. The guest downloads the runner after boot. You register it with your CI provider separately.
 
-For a fresh macOS install, the host stages the recipe on disk with sudo. The guest runs the steps as the initial guest user. For a trusted script that requires guest root, use `create --user-data` instead. See [Connect from CI or an EC2 Mac](GuestAccess.md).
+## Choose a script
 
-Only apply recipes you trust. Installers can modify the guest and read its credentials. Restrict self-hosted runners to trusted workloads.
+Use the [GitHub script](../examples/github-runner.sh) or [GitLab script](../examples/gitlab-runner.sh) from the same source tag as your CLI. Review the entire script, including the download URL and SHA-256 digest. These examples require Spooktacular 0.7 or later and a fresh Apple Silicon macOS guest with outbound HTTPS.
 
-## Build the recipe on the host
+## Prepare the guest
 
-For a downloaded release recipe, verify its checksum, skip the build step and substitute its filename for `runner.json` in the remaining commands. For a source checkout, start at the repository root and combine the macOS base recipe with the GitHub runner steps. `runner.json` contains the instructions. You can inspect it before any command runs in the guest.
-
-```sh
-spook environment build Environments/github-runner.json --output runner.json
-spook environment inspect runner.json
-```
-
-## Install on a fresh VM
-
-Choose an unused name. Approve the host writer and set the guest administrator password at first boot. To stage an optional public key, add `--offline-keys --ssh-key ~/.ssh/id_ed25519.pub`. For a self-contained job, add `--no-remote-login` instead.
+Run these commands from the repository root as the host operator. For GitLab, substitute `./examples/gitlab-runner.sh`. If you have an unbooted template, add `--from clean` to the create command, replacing `clean` with your template name.
 
 ```sh
-spook environment run runner.json --name build
+spook create build --user builder --user-data ./examples/github-runner.sh
+spook run build
 ```
 
-## Verify the installation
+Authorize the signed writer on the host when prompted. Set a guest password on first boot. Remote Login is enabled by default. See [guest access](GuestAccess.md) to install a public key at creation or run with Remote Login disabled.
 
-Startup returns before the install and checks finish. Inside the guest, read `sudo cat /private/var/db/com.spooktacular.user-data/exit-code`. Zero means all steps completed successfully. A missing result can mean the job is still running or was interrupted.
+The guest runs user data once as root. Spooktacular sets `SPOOK_GUEST_USER` to the initial guest login. Both samples reject root as the target and switch to that user **before** downloading, verifying or installing the runner. Put your own user-level steps inside the quoted `INSTALL` block. Keep passwords, tokens and registration state out of the VM template.
 
-Use your own deployment tools for existing VMs and Linux. You can still build, inspect, sign and verify their recipes.
+## Verify before registering
 
-The bundled recipes check each download endpoint with HTTPS HEAD. They allow four attempts for transient failures with delays of 1, 2 and 4 seconds. A certificate error or a forbidden request stops the preflight. The retry loop runs before installation. Review the guest state before repeating an interrupted install.
+VM startup and runner installation finish at different times. Inside the guest, check the result as an administrator.
 
-## Connect the runner to GitHub
+```sh
+sudo cat /private/var/db/com.spooktacular.user-data/exit-code
+```
 
-For the complete workflow and recipe sources, see the [environment examples](../Environments/README.md).
+A zero means the runner passed its version check. A missing result means setup may still be running or was interrupted. If setup failed, check DNS, outbound HTTPS and the pinned checksum. Correct the script or network and create a fresh VM. Restarting a claimed job does not retry it.
 
-The guest checks HTTPS, verifies the archive’s SHA-256 checksum and checks the installed runner version. A successful check leaves the VM running. It does not install Xcode, register a runner or start a job.
+As the initial guest user, run `~/actions-runner/bin/Runner.Listener --version` for GitHub or `~/bin/gitlab-runner --version` for GitLab. Follow the [provider registration instructions](../examples/README.md) and confirm the runner is online before assigning jobs. Install Xcode separately if your workload requires it.
 
-If you disabled Remote Login, arrange runner registration in your guest automation. Otherwise, verify the host key and connect with your own client, for example `ssh "developer@$(spook ip build)"`. Substitute your chosen guest username. In the guest, change to `~/actions-runner`. Follow [GitHub’s registration and startup instructions](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) from the configuration step. Check that the runner is online in GitHub before dispatching a trusted workflow. Keep registration tokens out of recipes and templates.
+## Migrate an existing job
 
-For a single job, review [GitHub’s just-in-time runners](https://docs.github.com/en/actions/reference/security/secure-use#using-just-in-time-runners). VM cleanup and runner deregistration are separate operations.
+If you used `spook environment run`, split creation and startup as shown above. Put your install steps and checks in the script. See [the migration guide](../docs/migration.md) for moving off JSON and signed registry references.
 
 ## Keep data across VM resets
 
-For a persistent `build` VM, finish any jobs, record the guest’s `diskutil list` output, shut it down as described in [Stop and restart a guest safely](Lifecycle.md) and check for `stopped` with `spook ps -a`. Stopping an ephemeral guest deletes it. Run these commands on the host with an unused volume name.
-
-```sh
-spook volume create workspace --size 16G
-spook run build --volume workspace
-spook volume list
-```
-
-In the guest, identify the new disk by comparing `diskutil list` before and after attachment. Format only a verified blank disk, once. Include `--volume workspace` on each `spook run` that needs it. VM snapshots never capture an independent data volume. Make separate backups before changing guest software.
+Attach an [independent data disk](Storage.md#keep-data-separate) when a workspace must survive VM removal or snapshot restore. Keep credentials out of shared caches.

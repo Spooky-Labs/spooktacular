@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Testing
 @testable import SpookCore
@@ -30,37 +29,19 @@ struct ParserPropertyTests {
             let name = "v" + inputs.text("abcdefghijklmnopqrstuvwxyz0123456789_-", length: length)
             let cpus = 1 + inputs.next(64)
             let parsed = try Spook.Create.parse([name, "--cpus", String(cpus)])
-            #expect(parsed.name == name && parsed.creation.cpus == cpus)
+            #expect(parsed.name == name && parsed.cpus == cpus)
             #expect(throws: (any Error).self) {
                 try Spook.Create.parse([name, "--cpus", "\(cpus)x"])
             }
 
             let step = inputs.text("abc '\"\\\n\t🚀界", length: length)
-            var recipe = Environment(schema: 1, name: name, os: .macos, install: ["echo " + step], check: ["true"])
-            let bytes = try recipe.bytes()
-            let decoded = try Environment.decode(bytes)
-            #expect(decoded.install == recipe.install && decoded.name == name)
-            recipe.check = [step + "\0"]
-            let invalid = try JSONEncoder().encode(recipe)
-            let invalidStep = try #require(throws: Failure.self) { try Environment.decode(invalid) }
-            #expect(invalidStep.localizedDescription.contains("check[0]"))
-
-            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-            func manifest(size: Int) -> Data {
-                Data("""
-                {"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json",
-                 "artifactType":"\(Registry.type)","layers":[{"mediaType":"\(Registry.type)+json",
-                 "digest":"sha256:\(digest)","size":\(size)}]}
-                """.utf8)
-            }
-            let valid = manifest(size: bytes.count)
-            #expect(try Registry.validate(bytes, manifest: valid).name == name)
-            var changed = bytes
-            changed[inputs.next(bytes.count)] ^= 1
-            let failure = try #require(throws: Failure.self) { try Registry.validate(changed, manifest: valid) }
-            #expect(failure.localizedDescription == "Environment digest mismatch.")
-            let oversized = manifest(size: 1_048_577 + inputs.next(65_536))
-            #expect(throws: Failure.self) { try Registry.layer(oversized) }
+            let script = Data(("echo " + step).utf8)
+            let files = GuestFiles(script: script, keys: [])
+            try files.validate()
+            let payload = try JSONEncoder().encode(files)
+            let decoded = try JSONDecoder().decode(GuestFiles.self, from: payload)
+            #expect(decoded.script == script && decoded.keys.isEmpty)
+            #expect(throws: Failure.self) { try GuestFiles(script: script + Data([0]), keys: []).validate() }
 
             let request = Request(command: .inspect, name: name)
             let wire = try JSONEncoder().encode(request)

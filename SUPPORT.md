@@ -33,10 +33,10 @@ Use `spook inspect dev` and `spook logs dev --since 10m` with the affected guest
 | What you see | What to check |
 | --- | --- |
 | A VM starts but the setup result is missing | Check the guest’s `/private/var/db/com.spooktacular.user-data/exit-code` as root. A script can still be running or have been interrupted. [Check first-boot setup](Documentation/AWS.md). |
-| The runner never comes online | Confirm the [recipe](Environments/README.md) completed in the guest. Registration with your CI provider is a separate step. |
+| The runner never comes online | Confirm the [runner script](examples/README.md) completed in the guest. Registration with your CI provider is a separate step. |
 | An offline public key fails at login | Confirm the guest account, matching private key and trusted host fingerprint. [Check the managed key file](Documentation/GuestAccess.md). |
 | A job fails after logout | Check `spook ps -a` and the guest job result. A forwarded agent may be tied to the original host session. |
-| SSH works but a recipe cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
+| SSH works but a script cannot reach HTTPS | Review the failing endpoint and the [EC2 network checks](docs/ec2-retest.md#ec2-networking). |
 | A third macOS VM won’t start | Paused VMs also occupy a slot. Shut down an unused guest before starting another one. |
 | A prepared clone shares its parent’s host keys | Prefer an unbooted template. Isolate any prepared clone until you rotate inherited credentials and server keys. |
 | A script needs to run before login | Stage it with `create --user-data` on a fresh macOS guest. Use `--no-remote-login` for script-only machines. |
@@ -46,7 +46,7 @@ Use `spook inspect dev` and `spook logs dev --since 10m` with the affected guest
 ## Where to ask
 
 - [Manage guest access](Documentation/GuestAccess.md) with your own client and verify job completion independently.
-- [Share a recipe](https://github.com/Spooky-Labs/spooktacular/discussions/65) with the guest OS, tested version and cleanup instructions. Remove secrets first.
+- [Share a script](https://github.com/Spooky-Labs/spooktacular/discussions) with the guest OS, tested version and cleanup instructions. Remove secrets first.
 - [Ask a question](https://github.com/Spooky-Labs/spooktacular/discussions/categories/q-a) for help with installation, networking and VM workflows.
 - [Report a reproducible bug](https://github.com/Spooky-Labs/spooktacular/issues/new?template=bug.yml) or [suggest a feature](https://github.com/Spooky-Labs/spooktacular/issues/new?template=feature.yml).
 - [Report a documentation problem](https://github.com/Spooky-Labs/spooktacular/issues/new?template=documentation.yml) or [an accessibility barrier](https://github.com/Spooky-Labs/spooktacular/issues/new?template=accessibility.yml).

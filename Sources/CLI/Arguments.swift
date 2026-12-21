@@ -10,7 +10,7 @@ struct Spook: AsyncParsableCommand {
         discussion: "Start with spook create dev, then spook run dev. See man spook for examples.",
         version: "spook \(spookVersion) · Spooky Labs",
         subcommands: [
-            Info.self, Environment.self, Storage.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
+            Info.self, Storage.self, Volume.self, Disk.self, Doctor.self, Service.self, Image.self, Network.self,
             Template.self, Snapshot.self, Config.self, System.self,
             Create.self, Install.self, Run.self, Restart.self,
             Ps.self, Top.self, Stats.self, Inspect.self, Ip.self,
