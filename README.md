@@ -9,7 +9,7 @@
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Commands](#commands) · [Documentation](Documentation/README.md)
+[Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Commands](#commands) · [Documentation](Documentation/README.md) · [DeepWiki](https://deepwiki.com/Spooky-Labs/spooktacular)
 
 **Upgrading from an older release?** [Check installer and runner changes](Documentation/Guides/Migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). First-boot setup now uses Bash scripts. You choose how to connect, transfer files and check when a job is ready.
 
