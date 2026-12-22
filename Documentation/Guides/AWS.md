@@ -50,6 +50,8 @@ test "$(id -u ec2-user)" -ne 0
 
 Root installs the package and configures the service. The last command switches to the operator for the XPC check. Run setup once. On upgrade, stop guests first and let the installer restore the saved accounts.
 
+If user data runs again, keep the same operator. Omitting the service account preserves a dedicated account set at initial installation. In 0.8.1 and later, a conflicting account makes `configure` exit nonzero. Stop the script and check the saved identities before starting guests. If a previous installation failed, [check for mixed versions](Installation.md#repair-a-version-mismatch) first.
+
 The service configuration tool installs a system job in `/Library/LaunchDaemons`. This supports startup before a desktop login. Apple documents a separate [administrator approval step for LaunchDaemons registered with SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice/register%28%29). Spooktacular uses the [package installation method](https://developer.apple.com/forums/thread/771162). The job’s app association identifies Spooktacular in System Settings and grants no disk access.
 
 ## Verify the host

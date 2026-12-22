@@ -28,10 +28,7 @@ text = <<~TEXT
 TEXT
 entries.each do |title, path|
   abort "Missing #{path}" unless File.file?(path)
-  # v0.8.0 predates the source move. Its immutable links still use the old layout.
-  name = downloads.key(path)
-  tagged = version == "0.8.0" && name ? "docs/#{name}" : path
-  text << "- [#{title}](#{base}/#{tagged})\n"
+  text << "- [#{title}](#{base}/#{path})\n"
 end
 text << "\n## Current guides\n\n"
 text << "The development branch may include unreleased behavior. Check the release tag for compatibility.\n\n"

@@ -42,6 +42,8 @@ sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control
 
 By default, the service runs under the operator’s account. To run it under a separate local account, append that existing account’s name to the configuration command during initial setup. Both accounts must be non-root users.
 
+You can repeat setup with the same accounts. Omitting the service account keeps the saved one. Starting in 0.8.1, specifying a different operator or service account stops setup and reports the saved pair. Keep the original accounts and VM library in place. Changing ownership requires a separate migration.
+
 ## Verify the host
 
 After either installation method, run these commands as the registered operator.
@@ -52,7 +54,21 @@ spook service status
 spook doctor
 ```
 
-Compare the client and service versions. If they differ, finish installing the matching package before starting a VM. Look for `spookd` online and confirm that both the Virtualization and vmnet entitlement checks pass. If a check fails, follow the suggested remedy and run `spook doctor` again.
+Compare the client and service versions. Look for `spookd` online and confirm that both the Virtualization and vmnet entitlement checks pass. If a check fails, follow the suggested remedy and run `spook doctor` again.
+
+## Repair a version mismatch
+
+Installers starting with 0.8.1 check the receipt, app version and app build before unloading the service. Older installers lack that protection. Running one over a newer installation can leave an older CLI alongside a newer app, even if Installer reports failure.
+
+Pause automation. Before starting any guests, compare the receipt and installed app with the CLI and service versions above.
+
+```shell
+pkgutil --pkg-info com.spooktacular.app.pkg
+plutil -extract CFBundleShortVersionString raw /Applications/Spooktacular.app/Contents/Info.plist
+plutil -extract CFBundleVersion raw /Applications/Spooktacular.app/Contents/Info.plist
+```
+
+If the host is idle and all guests are stopped, back up the library. Follow the [direct package steps](#download) to reinstall the newest of those releases or a later build. Keep the receipt and saved accounts. Skip first-time configuration. [Verify the host](#verify-the-host) again and compare `spook ps -a` with your original inventory before resuming automation. If you cannot confirm the host is idle, or the repair fails, [request help](../../SUPPORT.md) before making further changes.
 
 ## If Homebrew says it’s already installed
 

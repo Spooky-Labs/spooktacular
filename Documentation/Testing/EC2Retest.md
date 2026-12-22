@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.8.0** and its [installer changes](../Guides/Migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.8.1** and its [installer changes](../Guides/Migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](../Assets/first-boot.svg)
 
@@ -34,7 +34,9 @@ spook template list
 
 Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](../Reference/Homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](../Reference/Homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, the package must refuse installation.
 
-On a fresh host, check [root user data installation](../Guides/AWS.md#install-from-ec2-user-data) before a graphical login. On a separate host, upgrade an idle 0.7.0 package with a dedicated service account. Compare the operator UID, service user and VM inventory before and after the upgrade.
+On a fresh host, check [root user data installation](../Guides/AWS.md#install-from-ec2-user-data) before a graphical login. For each upgrade baseline (0.7.0 and 0.8.0), start on a separate clean host that has never had a newer version. Use the direct package and a dedicated service account. Confirm the receipt, app, CLI and running service [agree on the baseline](../Guides/Installation.md#repair-a-version-mismatch). A failed downgrade invalidates the baseline.
+
+Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.8.1, then run all three commands.
 
 ```sh
 job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
@@ -43,7 +45,9 @@ plutil -extract UserName raw -o - "$job"
 plutil -extract AssociatedBundleIdentifiers.0 raw -o - "$job"
 ```
 
-The first two values must stay unchanged. On 0.8.0 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
+The first two values must stay unchanged. On 0.8.1 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
+
+Reinstall the same package on the idle host and repeat the checks. To test downgrade refusal, use the 0.8.1 installer only when a newer build is installed on a disposable host. Expect failure before service unload. Confirm the receipt, app, CLI, loaded job and VM inventory are unchanged. Skip this case if a newer build is unavailable. Do not use 0.7.0 or 0.8.0 as the incoming installer.
 
 ## Dedicated storage checks
 
@@ -133,6 +137,8 @@ Use two clean, disposable hosts with the same OS build, console login state, net
 ```sh
 sudo /bin/bash /Applications/Spooktacular.app/Contents/Resources/service-control configure "$USER" _vmservice
 ```
+
+Repeat the command with the same accounts. It should succeed. On the dedicated host only, repeat with `"$USER"` as the final argument instead of the dedicated account. Expect a nonzero exit and a message identifying the saved operator UID and service account. Check that the job still uses the dedicated account and the original operator can list the same VMs.
 
 Use the default library and omit directory sharing, which requires matching accounts. Do not migrate existing data or change ownership. Confirm the service starts and the operator can boot a guest. If either fails, record that stage separately. Leave the Ethernet preference unchanged on both hosts.
 

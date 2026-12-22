@@ -59,20 +59,27 @@ case "$1" in
         fi
         ;;
     restore|configure)
-        if [[ ! -f $record ]]; then
-            if [[ $1 == restore ]]; then exit 0; fi
-            # Homebrew runs this script with sudo. Use the
-            # invoking UID even over SSH, with no graphical login required.
+        # An argument-free Homebrew reinstall restores the recorded pair.
+        # Explicit arguments are assertions, never a request to reassign VM data.
+        if [[ $1 == configure && ( $# -gt 1 || ! -f $record ) ]]; then
             if [[ $# -eq 1 && ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then
                 set -- configure "$SUDO_UID"
             fi
             [[ $# -eq 2 || $# -eq 3 ]] || fail "Usage: $0 configure OPERATOR [SERVICE_ACCOUNT]"
-            [[ $2 != -* && $2 != *[!a-zA-Z0-9_.-]* ]] || fail "Invalid operator."
-            owner=$(id -u "$2")
-            [[ ${3:-$2} != -* ]] || fail "Invalid service account."
-            account=$(id -un "${3:-$2}")
-            [[ $owner != 0 && $(id -u "$account") != 0 ]] || fail "Choose non-root accounts."
-            [[ $account =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid service account."
+            [[ $2 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid operator."
+            requested_owner=$(id -u "$2") || fail "Unknown operator."
+            [[ $requested_owner != 0 ]] || fail "Choose a non-root operator."
+            if [[ $# -eq 3 || ! -f $record ]]; then
+                [[ ${3-$2} =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid service account."
+                requested_account=$(id -un "${3-$2}") || fail "Unknown service account."
+                [[ $requested_account =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid service account."
+                [[ $(id -u "$requested_account") != 0 ]] || fail "Choose a non-root service account."
+            fi
+        fi
+        if [[ ! -f $record ]]; then
+            if [[ $1 == restore ]]; then exit 0; fi
+            owner=$requested_owner
+            account=$requested_account
             if [[ -e $storage || -e $job ]] || loaded; then fail "Refusing to adopt existing VM data or a manual installation."; fi
             [[ -d $config ]] || mkdir -m 700 "$config"
             cat > "$record.new" <<PLIST
@@ -96,6 +103,10 @@ PLIST
             mv "$record.new" "$record"
         fi
         read_record
+        if [[ $1 == configure && $# -gt 1 ]]; then
+            [[ $requested_owner == "$owner" && ( $# -eq 2 || $requested_account == "$account" ) ]] ||
+                fail "Already configured for operator UID $owner and service account $account. Use the saved accounts. Changing accounts requires a separate migration."
+        fi
         if [[ -e $job ]]; then
             cmp -s "$record" "$job" || fail "Refusing to replace a different launchd job."
         else
