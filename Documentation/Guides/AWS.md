@@ -56,7 +56,7 @@ The service configuration tool installs a system job in `/Library/LaunchDaemons`
 
 ## Verify the host
 
-Run these commands as the same user, without `sudo`.
+Run these commands as the registered operator, without `sudo`. On a standard [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-to-mac-instance.html) this is usually `ec2-user`. A separate service account owns the VM files if you selected one during configuration.
 
 ```shell
 spook --version
@@ -88,7 +88,7 @@ Follow the [volume preparation checklist](../Testing/EC2Storage.md#prepare-the-m
 
 ## Check storage from the daemon
 
-For a per-VM test, check both mount points, UUIDs, ownership and available space. Each existing `Spooktacular` folder should be empty, owned by the service account and mode `0700`.
+For a per-VM test, check both mount points, UUIDs, ownership and available space. For a new placement, prepare an empty `Spooktacular` folder owned by the service account with mode `0700`. Leave existing guest data in place.
 
 ```shell
 diskutil info /Volumes/SpookA
@@ -113,9 +113,26 @@ spook --dry-run storage move dev --storage /Volumes/SpookB
 
 A move preview requires an existing, readable, empty folder. A create preview only checks client arguments. Neither preview tests writes. Use a disposable install on a verified empty target for the write test. See [One disk per guest](IndependentStorage.md).
 
+## Verify unattended startup
+
+A running LaunchDaemon can answer `spook service status` before macOS mounts an additional EBS volume. Check the host again after a planned reboot, before opening Screen Sharing or mounting anything manually. Use the operator account and replace `SpookA` with your registered mount.
+
+```shell
+stat -f %Su /dev/console
+spook service status
+diskutil info /Volumes/SpookA
+spook doctor --storage /Volumes/SpookA --json
+spook ps -a
+```
+
+1. Record whether a desktop session exists. [Automatic login](https://support.apple.com/en-us/102316) creates a session at startup. Record that case separately from a boot before login.
+2. Check the EBS attachment, exact mount point, APFS UUID and ownership. If a mount is absent, stop. Never create a substitute folder on the root disk. Review the host’s mount policy with its administrator. [Apple’s Disk Arbitration source](https://github.com/apple-oss-distributions/DiskArbitration/blob/main/diskarbitrationd/DASupport.m) shows that `AutomountDisksWithoutUserLogin` can affect external and removable disks across the host. Spooktacular leaves that preference unchanged.
+3. With 0.8.2 or later, read the storage checks in order. The service compares the UUID to any registration at that path and checks folder ownership and mode before listing the directory. On failure, read `remedy` and stop the startup job. Verify an unregistered UUID independently.
+4. After the checks pass, start one disposable guest and confirm its workload and stored data. An SSH session on the host only shows what that session can access. Repeat the check from the actual unattended job before admitting work.
+
 ## Diagnose TCC and Full Disk Access on macOS
 
-Transparency, Consent, and Control (TCC) is a separate check from filesystem ownership. A successful directory listing over SSH proves what the shell can read. The service runs in a different context. [Apple explains](https://developer.apple.com/forums/thread/678819) why a background process can receive a denial without a prompt.
+Transparency, Consent, and Control (TCC) is a separate check from filesystem ownership. The signed app’s [removable volume description](https://developer.apple.com/documentation/bundleresources/information-property-list/nsremovablevolumesusagedescription) explains a potential prompt. It grants no permission. A successful directory listing over SSH proves what the shell can read. The service runs in a different context. [Apple explains](https://developer.apple.com/forums/thread/678819) why a background process can receive a denial without a prompt.
 
 First rule out a missing mount, disabled ownership, a wrong UUID, insufficient space and the wrong service account. To correlate a failed preview with macOS privacy decisions, inspect recent logs locally. Redact paths and identifiers before sharing excerpts.
 

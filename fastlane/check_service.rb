@@ -97,7 +97,8 @@ check_service = lambda do |root, account, uid|
   conflict.call("_vmservice", account)
   raise "Changed active job" unless File.read(job) == original && File.exist?("#{root}/loaded")
   %w[busy unknown unavailable].each do |report|
-    call.call(["detach"], report, false)
+    error = call.call(["detach"], report, false)
+    raise "Missing busy-host guidance" if report == "busy" && !error.include?("spook doctor --upgrade")
     raise "Detached active service" unless File.exist?("#{root}/loaded") && File.read(job) == original
   end
   call.call(["detach"])

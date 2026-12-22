@@ -79,7 +79,7 @@ struct CLI {
         switch action {
         case is Spook.Info: try hostInfo()
         case let a as Spook.Doctor:
-            try reportChecks(hostChecks(storage: a.storage))
+            try reportChecks(hostChecks(storage: a.storage, upgrade: a.upgrade))
         case is Spook.StatusCommand:
             let report = try send(Request(command: .info))
             if asJSON { try json(report) } else { output(colors.serviceStatus(report.message)) }

@@ -22,6 +22,7 @@ spook ps -a
 | --- | --- |
 | Homebrew reports failure but `spook` runs | Check the [Homebrew retry guide](Documentation/Reference/Homebrew.md#retry-an-interrupted-installation) before removing anything. |
 | `spook` is missing | Check that the installer finished and that `/usr/local/bin` is on your PATH. |
+| Installer reports a generic failure | Check `spook ps -a` and, with 0.8.2 or later installed, `spook doctor --upgrade`. [Find the cause in the installer log](Documentation/Guides/Installation.md#upgrade-an-existing-installation) and share only a redacted error. |
 | The installer refuses to replace files | The package can upgrade a package installation. It refuses to take over a legacy ZIP installation. Keep the existing service and VM storage intact. Include the error in a support request. |
 | A guest installation stalls | Check free space on the VM and image volumes. Request cancellation with `spook install cancel NAME`. Wait for cleanup before retrying. |
 | Client and service report incompatible protocols | Install both from the same build. Check `command -v spook` for a stale binary earlier in your PATH. |

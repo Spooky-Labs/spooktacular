@@ -92,6 +92,22 @@ For setup without SSH, see [Connect from CI or an EC2 Mac](GuestAccess.md) befor
 
 Review the [migration guide](Migration.md) before upgrading scripts that use built-in guest commands. Save any files you need from ephemeral VMs. Stopping one deletes it. Resume paused guests, shut down all guests and confirm their state with `spook ps -a`. Wait for downloads, installations and other operations to finish. See [Stop and restart a guest safely](Lifecycle.md) if a guest takes time to shut down.
 
+If the **installed** CLI and service are already 0.8.2 or later, run this read-only check as the original operator.
+
+```shell
+spook doctor --upgrade --json
+```
+
+Look for `Upgrade readiness`. A failed check exits 3. Read the `remedy` for the guest names or pending work. A running VM is healthy during ordinary `spook doctor` checks, but it blocks an upgrade. The preview leaves the service running. Keep new jobs paused until Installer finishes its own check under the maintenance lock.
+
+If Installer only says the installation failed, check `spook service status` and review the entries around the time of the attempt. This command shows recent package messages locally.
+
+```shell
+sudo grep -F 'Spooktacular:' /var/log/install.log | tail -20
+```
+
+Resolve the reported cause before retrying. If versions disagree, [repair the installation](#repair-a-version-mismatch). Keep raw logs private.
+
 For a Homebrew installation, run the upgrade as the original operator.
 
 ```shell

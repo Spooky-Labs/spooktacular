@@ -43,6 +43,8 @@ spook doctor --storage /Volumes/SpookA
 spook doctor --storage /Volumes/SpookB
 ```
 
+On 0.8.2 or later, repeat with `--json`. Compare the volume UUID and service UID to your inventory. A new mount should have no registration at that path. Once a guest is registered, check for a matching UUID. Confirm that a folder with the wrong owner or mode on a disposable fixture fails before enumeration. Avoid changing a guest’s real directory. A denied listing after folder validation should fail the read check. Record any timeout separately.
+
 On an idle host with a stopped, persistent library VM, substitute its name for `dev` and keep the preview flag. Use existing, empty working directories prepared above.
 
 ```sh
@@ -94,7 +96,7 @@ while ssh "developer@$(spook ip qa-b)" 'shasum -a 256 "$HOME/storage-marker"'; d
 
 1. Drain A and run `spook stop qa-a`. Confirm it is stopped in `spook ps -a`. If macOS needs confirmation, shut down inside the guest and verify the state before continuing.
 2. Run `spook snapshot create qa-a checkpoint` and `spook disk inspect qa-a`. Unmount A with `diskutil unmount /Volumes/SpookA`. Stop on a busy-volume error. Keep the registration for this outage test.
-3. Confirm `spook ps -a` shows A as unavailable and B running. `spook run qa-a` must fail without creating any directory. Confirm B's hash stays constant. Repeat with B offline later. A host reboot with one disk absent is a separate test with both VMs stopped.
+3. On 0.8.2 or later, `spook doctor --storage /Volumes/SpookA` must fail at the mount and exit 3. Confirm `spook ps -a` shows A as unavailable and B running. `spook run qa-a` must fail without creating any directory. Confirm B's hash stays constant. Repeat with B offline later. A host reboot with one disk absent is a separate test with both VMs stopped.
 4. With A unmounted, create a [single-volume EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html) using the verified EBS ID. Wait for completion, record its ID and confirm KMS access. Run `spook storage detach qa-a --yes` to remove the local registration. [Detach the original volume in AWS](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-detaching-volume.html) and retain it offline for rollback.
 5. Restore the snapshot to a new volume in the test host's Availability Zone. Attach and mount it. Verify the new EBS ID, mount, ownership and private folder. Keep the original offline. Never run two copies of the same VM identity. If using another Mac, confirm the same service UID, trusted SSH credentials, supported hardware model, available resources and a free matching subnet.
 6. Validate, register and start the recovered guest. Adjust the mount if necessary. Compare the original VM identity, SSH fingerprint and file hash, then confirm that B remained available.
@@ -108,7 +110,7 @@ spook run qa-a
 ssh "developer@$(spook ip qa-a)" 'shasum -a 256 "$HOME/storage-marker"'
 ```
 
-After a clean shutdown and unmount, also test an unrelated mounted APFS volume at the registered path while the expected volume is offline. The UUID mismatch must block startup. Repeat recovery on a compatible replacement host with a fresh registry. Record boot times and throughput with one guest and both guests active.
+After a clean shutdown and unmount, also test an unrelated mounted APFS volume at the registered path while the expected volume is offline. The UUID mismatch must block startup. On 0.8.2 or later the storage check must show the current and expected UUIDs and stop before opening the folder. After restoring the correct disk, [test unattended recovery](EC2Retest.md#check-unattended-recovery). Repeat recovery on a compatible replacement host with a fresh registry. Record boot times and throughput with one guest and both guests active.
 
 When finished, stop both guests cleanly. Reconcile attachments through the infrastructure stack that manages them. Review retained originals, restored volumes and snapshots for charges. Remove only disposable resources after confirming recovery and retention requirements.
 

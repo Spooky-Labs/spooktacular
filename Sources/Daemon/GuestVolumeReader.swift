@@ -47,11 +47,26 @@ struct GuestVolumeReader: Sendable {
     }
 
     /// Probe the prepared directory without creating it or writing a file.
-    func checkAccess(_ path: String, expected: String?) throws {
-        let mount = try resolveMount(path)
-        guard expected == nil || expected == mount.volume else { throw Failure("The registered APFS volume has changed.") }
-        guard try GuestStorage.inspectDirectory(mount, requireEmpty: false) != nil else {
-            throw Failure("Missing Spooktacular directory. Prepare it for the service account with mode 700.")
+    func inspect(_ path: String, expected: String?) -> StorageInspection {
+        var result = StorageInspection(serviceUID: geteuid(), expectedVolume: expected)
+        do {
+            let mount = try resolveMount(path)
+            result.mountedVolume = mount.volume
+            guard expected == nil || expected == mount.volume else {
+                throw Failure("The registered APFS volume has changed. Remount the original volume.")
+            }
+            guard let dir = try GuestStorage.preparedDirectory(mount) else {
+                throw Failure("Missing Spooktacular directory. Prepare it for the service account with mode 700.")
+            }
+            result.directoryVerified = true
+            _ = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            result.readable = true
+        } catch {
+            let reason = StorageIO.diagnostic(error).localizedDescription
+            result.failure = result.mountedVolume == nil
+                ? "Verify that the intended APFS volume is mounted here with ownership enabled. " + reason
+                : reason
         }
+        return result
     }
 }

@@ -18,8 +18,12 @@ struct LibraryLocation: Codable {
               withUnsafeBytes(of: info.f_fstypename, { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }) == "apfs"
         else { throw Failure("Select a mounted APFS directory without symbolic links.") }
         let attrs = try FileManager.default.attributesOfItem(atPath: resolved.path)
-        guard attrs[.ownerAccountID] as? UInt32 == geteuid(), attrs[.posixPermissions] as? Int == 0o700 else {
-            throw Failure("Use a private directory owned by the service account with mode 700.")
+        let owner = attrs[.ownerAccountID] as? UInt32
+        let mode = attrs[.posixPermissions] as? Int
+        guard owner == geteuid(), mode == 0o700 else {
+            let uid = owner.map(String.init) ?? "unknown"
+            let permissions = mode.map { String($0, radix: 8) } ?? "unknown"
+            throw Failure("Found UID \(uid), mode \(permissions). Use the service account (UID \(geteuid())) and mode 700.")
         }
         return LibraryLocation(url: resolved, volume: uuid)
     }

@@ -7,7 +7,7 @@ authors:
     website: https://github.com/Spooky-Labs
 repository-code: https://github.com/Spooky-Labs/spooktacular
 url: https://spooktacular.io/
-version: "0.8.1"
+version: "0.8.2"
 date-released: 2026-12-22
 license: MIT
 abstract: Spooktacular manages macOS and ARM64 Linux virtual machines on Apple Silicon. Its CLI and local service support reusable templates, disposable builders and first-boot setup.

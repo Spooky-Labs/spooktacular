@@ -13,8 +13,11 @@ extension Spook {
         /// Parser settings and help for the `doctor` command.
         static let configuration = CommandConfiguration(
             commandName: "doctor", abstract: "Diagnose the host, service, entitlements and storage.")
+        /// Fail if the service cannot be detached for an upgrade.
+        @Flag(help: "Check for active guests, pending work and installer maintenance without stopping the service.")
+        var upgrade = false
         /// Optionally check whether spookd can read an existing dedicated directory.
-        @Option(help: "Check service read access to an existing Spooktacular folder on this APFS mount.")
+        @Option(help: "Check the APFS mount, volume identity, private folder and service read access.")
         var storage: String?
     }
 

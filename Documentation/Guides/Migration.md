@@ -1,6 +1,6 @@
 # 🔌 Move guest access into your own tools
 
-This guide covers **v0.8.1**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
+This guide covers **v0.8.2**. For [v0.5.7](https://github.com/Spooky-Labs/spooktacular/tree/v0.5.7), use the [tagged command reference](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/commands.md) with that release.
 
 `spook` controls guest machines through a local service. Your CI system decides when the workload is ready. You can now prepare a fresh macOS guest with Remote Login disabled, or bring your own SSH client and credentials.
 
@@ -31,7 +31,7 @@ The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0
 
 ## Update automation
 
-| Previous operation | In 0.8.1 |
+| Previous operation | In 0.8.2 |
 | --- | --- |
 | `spook ssh`, `spook exec`, `spook cp` | Get the reserved address with `spook ip NAME` and use your own client. |
 | `spook wait`, `run --wait`, `restart --wait`, `--wait-authenticated` | Check VM state with `spook ps -a`. Give CI a deadline for a guest result, verified login or runner registration, depending on what the job needs. |

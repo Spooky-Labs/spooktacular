@@ -207,9 +207,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         case .volumeCreate, .volumeList, .volumeRemove: return try volume(request)
         case .storageCheck:
             guard let path = request.storageMount else { throw Failure("Specify --storage /Volumes/NAME.") }
-            let expected = placements.values.first { $0.mount.url.path == path }?.mount.volume
-            try await StorageIO.read { [reader] in try reader.checkAccess(path, expected: expected) }
-            return Response(message: "The service can read the dedicated folder.")
+            let canonical = URL(fileURLWithPath: path, isDirectory: true).path
+            let expected = placements.values.first { $0.mount.url.path == canonical }?.mount.volume
+            let inspection = try await StorageIO.read { [reader] in reader.inspect(path, expected: expected) }
+            if let failure = inspection.failure, request.detailedStorage != true { throw Failure(failure) }
+            return Response(message: inspection.failure ?? "The service can read the dedicated folder.",
+                            storageInspection: inspection)
         case .storage: return try await selectLibrary(request)
         case .images, .imageRemove, .prune, .diskUsage: return try await storageReport(request)
         case .templateList:
@@ -223,7 +226,19 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 
     private func serviceInfo(locked: Bool) -> Response {
-        let idle = live.isEmpty && busy.isEmpty && installing == nil && !fetching
+        // Use the same snapshot for the operator's preview and the installer's locked check.
+        var blockers = [String]()
+        for (name, session) in live.sorted(by: { $0.key < $1.key }) {
+            let action = session.state == "paused" ? "Resume and shut down" : "Shut down"
+            blockers.append("\(action) \(name) (\(session.state)).")
+        }
+        if let installing { blockers.append("Wait for installation of \(installing.name) to finish.") }
+        if fetching { blockers.append("Wait for the image download to finish.") }
+        for name in busy.sorted() where name != installing?.name {
+            blockers.append("Wait for pending work on \(name) to finish.")
+        }
+        let idle = blockers.isEmpty
+        if locked { blockers.append("Installer maintenance is in progress. Wait for it to finish.") }
         let task = SecTaskCreateFromSelf(nil)
         func enabled(_ key: String) -> Bool {
             guard let task else { return false }
@@ -240,7 +255,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""), volumeFree: try? LibraryStorage.available(root), storagePath: root.path,
             storageWritable: FileManager.default.isWritableFile(atPath: root.path),
             virtualizationEntitled: virtualization,
-            vmnetEntitled: vmnet)
+            vmnetEntitled: vmnet, upgradeBlockers: blockers)
     }
 
     private func dispatchNamed(_ request: Request, image: FileHandle?) async throws -> Response {
