@@ -31,6 +31,8 @@ spook --generate-completion-script fish > "$__fish_config_dir/completions/spook.
 
 ### Retry an interrupted installation
 
+If the CLI and service versions differ, [check the app, receipt and service before repairing the installation](../Guides/Installation.md#repair-a-version-mismatch). Homebrew’s cask version alone cannot tell you which files Installer replaced.
+
 **Homebrew lists the latest version, but the app and command are missing.** Homebrew [saves the cask definition before running the installer](https://github.com/Homebrew/brew/blob/bd35fb4f8fc91c4eecb9210aa74f875b81eca22a/Library/Homebrew/cask/installer.rb#L156-L209). A canceled or expired password prompt can leave that definition behind. The v0.5.0 uninstall hook checks the app’s signature, so `brew reinstall` can also fail when the app is missing. `brew install --force` still checks the installed version.
 
 Wait for Homebrew and Installer to exit. Check the Mac from the account that started the installation.
@@ -75,7 +77,7 @@ spook service status
 man spook
 ```
 
-To run the service under a separate existing local account, append that account name to the first configuration command. The service runs without a graphical login. The CLI and daemon still verify each other's signatures.
+To run the service under a separate existing local account, append that account name to the first configuration command. The service runs without a graphical login. The CLI and daemon still verify each other's signatures. Repeating setup preserves the existing accounts. From 0.8.1 onward, an explicit conflict exits with an error before loading or changing the job.
 
 ## Upgrades, removal and VM data
 

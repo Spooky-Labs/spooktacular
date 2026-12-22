@@ -91,7 +91,7 @@
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "INFOPLIST_KEY_NSRemovableVolumesUsageDescription": "Spooktacular reads and writes virtual machines and snapshots on storage volumes you select.",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.8.0",
+        "MARKETING_VERSION": "0.8.1",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",

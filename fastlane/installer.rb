@@ -46,6 +46,8 @@ module SpookInstaller
     end
     # Upgrades use this package's maintenance code, even on a host with an older installation.
     FileUtils.cp_r("#{root}/Installer/Scripts", "#{work}/scripts")
+    # The preinstall script must know the incoming app version before payload extraction.
+    FileUtils.cp("#{payload}/#{APP}/Contents/Info.plist", "#{work}/scripts/incoming.plist")
     run.call("cmp", "#{payload}/#{CONTROL}", "#{work}/scripts/service-control")
     FileUtils.cp("#{root}/LICENSE", "#{work}/resources/License.txt")
     dist = File.read("#{root}/Installer/Distribution.xml").gsub("VERSION_NUMBER", version)
@@ -76,6 +78,9 @@ module SpookInstaller
       info = File.read("#{component}/PackageInfo")
       raise "Unexpected receipt" unless info.include?(%(identifier="#{RECEIPT}")) && info.include?(%(version="#{version}"))
       payload = "#{component}/Payload"
+      incoming = "#{component}/Scripts/incoming.plist"
+      run.call("cmp", incoming, "#{payload}/#{APP}/Contents/Info.plist")
+      raise "App and receipt versions differ" unless run.call("plutil", "-extract", "CFBundleShortVersionString", "raw", incoming).strip == version
       profile = "#{payload}/#{APP}/Contents/embedded.provisionprofile"
       if File.exist?(profile) || signed
         raise "Expected a readable embedded profile" unless File.file?(profile) && !File.symlink?(profile) &&

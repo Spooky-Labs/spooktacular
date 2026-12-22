@@ -15,9 +15,9 @@ check_service = lambda do |root, account, uid|
   stubs = <<~'BASH'
     id() {
         case "$*" in
-            "-un 501") echo operator ;;
+            "-un 501"|"-un operator") echo operator ;;
             "-u 501"|"-u operator") echo 501 ;;
-            "-un _vmservice") echo _vmservice ;;
+            "-un _vmservice"|"-un 502") echo _vmservice ;;
             "-u _vmservice") echo 502 ;;
             "-un root") echo root ;;
             "-u root") echo 0 ;;
@@ -59,6 +59,7 @@ check_service = lambda do |root, account, uid|
     out, err, status = Open3.capture3(env, "/bin/bash", script, *args)
     raise "Unexpected #{args} result for #{report}: #{out} #{err}" unless status.success? == success
     raise "Stale gate" if File.exist?("#{root}/com.spooktacular.app.maintenance")
+    err
   end
   call.call(["restore"])
   raise "Unattended install selected an operator" if File.exist?(job)
@@ -78,11 +79,29 @@ check_service = lambda do |root, account, uid|
   end
   check_association.call
   File.write("#{storage}/disk", "preserved")
+  record = "#{storage} Operator/#{File.basename(job)}"
+  other = account == "operator" ? "_vmservice" : "operator"
+  call.call(["configure", "operator", account])
+  call.call(["configure", "501", uid])
+  call.call(["configure", "operator"])
+  call.call(["configure", "operator", ""], "ready", false)
+  call.call(["configure", "operator", account, "extra"], "ready", false)
+  call.call(["configure", "unknown"], "ready", false)
+  conflict = lambda do |*args|
+    err = call.call(["configure", *args], "ready", false)
+    raise "Missing saved account guidance" unless err.include?("operator UID 501 and service account #{account}")
+    raise "Modified operator record" unless File.read(record) == original
+    raise "Modified storage" unless File.read("#{storage}/disk") == "preserved"
+  end
+  conflict.call("operator", other)
+  conflict.call("_vmservice", account)
+  raise "Changed active job" unless File.read(job) == original && File.exist?("#{root}/loaded")
   %w[busy unknown unavailable].each do |report|
     call.call(["detach"], report, false)
     raise "Detached active service" unless File.exist?("#{root}/loaded") && File.read(job) == original
   end
   call.call(["detach"])
+  conflict.call("operator", other)
   raise "Service still present" if File.exist?(job) || File.exist?("#{root}/loaded")
   call.call(["restore"])
   call.call(["configure"])
@@ -90,7 +109,6 @@ check_service = lambda do |root, account, uid|
   raise "Data loss" unless File.read("#{storage}/disk") == "preserved"
   # Simulate the operator record retained by an earlier package after detach.
   call.call(["detach"])
-  record = "#{storage} Operator/#{File.basename(job)}"
   system("plutil", "-remove", association, record, exception: true)
   call.call(["restore"])
   check_association.call
@@ -110,7 +128,10 @@ end
 # probes and the service hook are redirected before running either script.
 Dir.mktmpdir("spook-recovery") do |root|
   stubs = <<~'BASH'
-    pkgutil() { return 1; }
+    pkgutil() {
+      [[ "$*" == "--pkg-info-plist com.spooktacular.app.pkg" && -f "$TEST_ROOT/receipt" ]] || return 1
+      cat "$TEST_ROOT/receipt"
+    }
     stat() { echo 0; }
     codesign() { [[ "$SIGNATURE" == valid ]]; }
     uname() { echo arm64; }
@@ -127,21 +148,61 @@ Dir.mktmpdir("spook-recovery") do |root|
     fixture = source.gsub(%r{/(?:Applications|Library|usr/local|private/var/db)/}) { |path| root + path }
     File.write("#{root}/#{name}", fixture.sub("set -euo pipefail") { "set -euo pipefail\n#{stubs}" })
   end
-  File.write("#{root}/service-control", "exit 0\n")
+  detached = "#{root}/detached"
+  File.write("#{root}/service-control", %Q{[[ $1 == detach ]] && touch "#{detached}"\n})
   helper = "#{root}/Library/PrivilegedHelperTools/com.spooktacular.app.service"
   cli = "#{root}/usr/local/bin/spook"
   app = "#{root}/Applications/Spooktacular.app"
   manual = "#{root}/usr/local/share/man/man1/spook.1"
   pending = "#{root}/private/var/db/com.spooktacular.app.installing"
   [helper, cli, manual, pending, app].each { |p| FileUtils.mkdir_p(File.dirname(p)) }
-  env = { "SIGNATURE" => "valid", "LEGACY_DIGEST" => "unrecognized" }
+  env = { "SIGNATURE" => "valid", "LEGACY_DIGEST" => "unrecognized", "TEST_ROOT" => root }
   check = lambda do |script, success|
     _, err, status = Open3.capture3(env, "/bin/bash", "#{root}/#{script}", "pkg", "/", "/")
     raise "Unexpected #{script} recovery result: #{err}" unless status.success? == success
+    err
   end
+  app_info = "#{app}/Contents/Info.plist"
+  plist = lambda do |version, build|
+    JSON.generate("CFBundleShortVersionString" => version, "CFBundleVersion" => build)
+  end
+  File.write("#{root}/incoming.plist", plist.call("0.8.1", "158"))
+  FileUtils.mkdir_p("#{app}/Contents")
+  [
+    # Receipt, bundle, build, expected maintenance permission
+    ["0.7.0", "0.7.0", "153", true],
+    ["0.8.1", "0.8.1", "158", true],
+    ["0.7.0", "0.8.0", "157", true],
+    ["0.10.0", "0.8.0", "157", false],
+    ["0.7.0", "0.9.0", "157", false],
+    ["0.8.1", "0.8.1", "159", false],
+    ["0.8.0", "0.8.0", "1000", false],
+    ["broken", "0.8.0", "157", false],
+    ["0.8.0", "broken", "157", false],
+    ["0.8.0", "0.8.0", "bad", false]
+  ].each do |receipt, version, build, allowed|
+    File.write("#{root}/receipt", JSON.generate("pkg-version" => receipt))
+    File.write(app_info, plist.call(version, build))
+    err = check.call("preinstall", allowed)
+    raise "Wrong detach state for #{[receipt, version, build]}" unless File.exist?(detached) == allowed
+    raise "Missing version diagnostic" unless allowed || err.match?(/Refusing downgrade|Invalid (pkg-version|CFBundle)/)
+    FileUtils.rm_f(detached)
+  end
+  File.delete("#{root}/receipt")
+  File.write(app_info, plist.call("0.10.0", "157"))
+  raise "Receiptless downgrade" unless check.call("preinstall", false).include?("Refusing downgrade")
+  FileUtils.remove_entry(app)
+  File.write("#{root}/receipt", JSON.generate("pkg-version" => "1.0.0"))
+  raise "Missing app bypassed receipt" unless check.call("preinstall", false).include?("Refusing downgrade")
+  File.delete("#{root}/receipt")
+  check.call("preinstall", true)
+  raise "Expected clean setup without maintenance" unless File.directory?(pending) && !File.exist?(detached)
+  Dir.rmdir(pending)
+  puts "Package version preflight passed"
   File.write(cli, "manual install")
   check.call("preinstall", false)
-  FileUtils.mkdir_p(app)
+  FileUtils.mkdir_p("#{app}/Contents")
+  File.write(app_info, plist.call("0.2.0", "1"))
   File.write(helper, "legacy fixture")
   File.write(manual, "manual")
   check.call("preinstall", false)
