@@ -140,11 +140,13 @@ OPTIONS:
 ```text
 OVERVIEW: Diagnose the host, service, entitlements and storage.
 
-USAGE: spook doctor [--storage <storage>]
+USAGE: spook doctor [--upgrade] [--storage <storage>]
 
 OPTIONS:
-  --storage <storage>     Check service read access to an existing Spooktacular folder on this APFS
-                          mount.
+  --upgrade               Check for active guests, pending work and installer maintenance without
+                          stopping the service.
+  --storage <storage>     Check the APFS mount, volume identity, private folder and service read
+                          access.
   --version               Show the version.
   -h, --help              Show help information.
 ```

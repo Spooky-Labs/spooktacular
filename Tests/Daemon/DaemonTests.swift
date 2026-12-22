@@ -161,6 +161,13 @@ struct DaemonTests {
         #expect(try reader.current(entry).instanceID == entry.machine.instanceID)
         let changed = GuestVolumeReader { _ in LibraryLocation(url: root, volume: "replacement") }
         #expect(throws: Failure.self) { try changed.current(entry) }
+        let mismatch = changed.inspect(root.path, expected: volume)
+        #expect(mismatch.mountedVolume == "replacement")
+        #expect(mismatch.expectedVolume == volume)
+        #expect(mismatch.failure?.contains("registered APFS volume") == true)
+        #expect(!mismatch.directoryVerified && !mismatch.readable)
+        let missing = GuestVolumeReader { _ in throw POSIXError(.ENOENT) }.inspect(root.path, expected: volume)
+        #expect(missing.mountedVolume == nil && missing.failure != nil)
         var replacement = entry.machine
         replacement.instanceID = UUID()
         try MachineFiles.save(replacement, to: entry.folder)
@@ -191,13 +198,24 @@ struct DaemonTests {
         let dir = root.appendingPathComponent("Spooktacular")
         let fm = FileManager.default
         await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        var detailed = request
+        detailed.detailedStorage = true
+        let missing = try await manager.handle(detailed, image: nil).storageInspection
+        #expect(missing?.mountedVolume == volume)
+        #expect(missing?.failure?.contains("Missing Spooktacular") == true)
         #expect(!fm.fileExists(atPath: dir.path))
         try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let response = try await manager.handle(request, image: nil)
         #expect(response.message.contains("can read"))
+        let access = try #require(response.storageInspection)
+        #expect(access.serviceUID == geteuid() && access.directoryVerified && access.readable)
+        #expect(access.failure == nil)
         #expect(try fm.contentsOfDirectory(atPath: dir.path).isEmpty)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
         await #expect(throws: Failure.self) { try await manager.handle(request, image: nil) }
+        let unsafe = try await manager.handle(detailed, image: nil).storageInspection
+        #expect(unsafe?.failure?.contains("mode 755") == true)
+        #expect(unsafe?.directoryVerified == false && unsafe?.readable == false)
         for code in [POSIXErrorCode.EPERM, .EACCES] {
             #expect(StorageIO.diagnostic(POSIXError(code)).localizedDescription.contains("spookd"))
         }
@@ -220,6 +238,8 @@ struct DaemonTests {
         _ = await iterator.next()
         let info = try await manager.handle(Request(command: .info), image: nil)
         #expect(info.message.contains("online"))
+        #expect(info.upgradeBlockers?.contains(where: { $0.contains("dev (running)") }) == true)
+        #expect(info.upgradeBlockers?.contains(where: { $0.contains("pending work on new") }) == true)
         let list = try await manager.handle(Request(command: .ps), image: nil)
         #expect(list.machines.map(\.state) == ["running"])
         await #expect(throws: Failure.self) {
@@ -309,6 +329,9 @@ struct DaemonTests {
         }
         #expect(!fm.fileExists(atPath: paths[1].path))
         try fm.createDirectory(at: paths[1], withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let registered = try await h.call(Request(command: .storageCheck, storageMount: a + "/", detailedStorage: true))
+        #expect(registered.storageInspection?.expectedVolume == firstMount.volume)
+        #expect(registered.storageInspection?.readable == true)
         try await h.call(Request(command: .storageCheck, storageMount: b))
         let preview = try await h.call(Request(command: .storageMove, name: "other", dryRun: true, storageMount: b))
         #expect(preview.message.contains("Write access unverified"))
@@ -342,6 +365,9 @@ struct DaemonTests {
             let mount = try GuestStorage.mounted(path)
             return path == a ? LibraryLocation(url: mount.url, volume: UUID().uuidString) : mount
         })
+        let wrong = try await replaced.handle(Request(command: .storageCheck, storageMount: a, detailedStorage: true), image: nil)
+        #expect(wrong.storageInspection?.expectedVolume == firstMount.volume)
+        #expect(wrong.storageInspection?.directoryVerified == false && wrong.storageInspection?.readable == false)
         let result = try await replaced.handle(Request(command: .ps), image: nil)
         #expect(result.machines.map(\.state) == ["unavailable", "stopped"])
         await #expect(throws: Failure.self) {
@@ -399,12 +425,16 @@ struct DaemonTests {
         try Data().write(to: gate)
         let ready = try await manager.handle(Request(command: .info), image: nil)
         #expect(ready.message.hasSuffix("Maintenance      ready"))
+        #expect(ready.upgradeBlockers?.first?.contains("maintenance") == true)
         await #expect(throws: Failure.self) {
             try await manager.handle(Request(command: .run, name: "dev"), image: nil)
         }
         try FileManager.default.removeItem(at: gate)
         _ = try await manager.handle(Request(command: .run, name: "dev"), image: nil)
         _ = try await manager.handle(Request(command: .pause, name: "dev"), image: nil)
+        let preview = try await manager.handle(Request(command: .info), image: nil)
+        #expect(preview.upgradeBlockers == ["Resume and shut down dev (paused)."])
+        #expect(!preview.message.contains("Maintenance"))
         try Data().write(to: gate)
         let busy = try await manager.handle(Request(command: .info), image: nil)
         #expect(busy.message.hasSuffix("Maintenance      busy"))
@@ -446,6 +476,8 @@ struct DaemonTests {
         let info = try await h.call(Request(command: .info))
         #expect(info.message.contains("spookd \(spookVersion) online"))
         #expect(info.message.contains(h.root.path))
+        #expect(info.upgradeBlockers == [])
+        #expect(!info.message.contains("Maintenance"))
         let image = try await h.call(Request(command: .image))
         #expect(image.message == "fixture.ipsw")
         let list = try await h.call(Request(command: .ps))

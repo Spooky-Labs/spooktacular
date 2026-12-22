@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.8.1** and its [installer changes](../Guides/Migration.md#switch-to-the-package-installer). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.8.2**, including [upgrade readiness](#check-upgrade-readiness) and [unattended recovery](#check-unattended-recovery). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](../Assets/first-boot.svg)
 
@@ -16,7 +16,7 @@ For a GitHub Actions release, follow the [signed-out verification instructions](
 
 ## Install and check
 
-Record the existing inventory. Stop all guests and let pending operations finish. Use separate disposable hosts for different installation methods.
+For an existing installation, record the inventory. Stop all guests and let pending operations finish. Use separate disposable hosts for different installation methods.
 
 - **Signed candidate.** Record its source commit and verify the checksum and installer identity from the build. [Install the package directly](../Reference/Homebrew.md#install-the-package-directly). Installing from the tap would select the published build.
 - **Published cask.** When testing a release through Homebrew, record `brew --version`, run `brew update` and check `brew list --cask --versions spooktacular`. [Install or upgrade](../Reference/Homebrew.md) as appropriate, then switch to that release’s checklist.
@@ -34,9 +34,15 @@ spook template list
 
 Confirm that the client and service match the test build. Confirm the install returned zero and existing guests and templates are still listed. Confirm the host checks pass. Test [Fish completion](../Reference/Homebrew.md#shell-completion) as the operator. On a separate disposable host with a failed 0.2.0 package installation, follow the [retry guide](../Reference/Homebrew.md#retry-an-interrupted-installation). Preserve existing VM data. On macOS 26, the package must refuse installation.
 
-On a fresh host, check [root user data installation](../Guides/AWS.md#install-from-ec2-user-data) before a graphical login. For each upgrade baseline (0.7.0 and 0.8.0), start on a separate clean host that has never had a newer version. Use the direct package and a dedicated service account. Confirm the receipt, app, CLI and running service [agree on the baseline](../Guides/Installation.md#repair-a-version-mismatch). A failed downgrade invalidates the baseline.
+## Clean provisioning
 
-Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.8.1, then run all three commands.
+Start with a disposable host that has never run Spooktacular. Check [root user data installation](../Guides/AWS.md#install-from-ec2-user-data) before a graphical login. Record whether the image already has a privacy policy or a console session. As the operator, check the empty inventory and boot a disposable guest in the default library first. Record any first-use prompts. Keep a separate result for a host that already has disk access.
+
+## Existing installation
+
+For each upgrade baseline (0.7.0, 0.8.0 or 0.8.1), start on a separate clean host that has never had a newer version. Use the direct package and a dedicated service account. Confirm the receipt, app, CLI and running service [agree on the baseline](../Guides/Installation.md#repair-a-version-mismatch). A failed downgrade invalidates the baseline.
+
+Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.8.2, then run all three commands.
 
 ```sh
 job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
@@ -45,13 +51,30 @@ plutil -extract UserName raw -o - "$job"
 plutil -extract AssociatedBundleIdentifiers.0 raw -o - "$job"
 ```
 
-The first two values must stay unchanged. On 0.8.1 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
+The first two values must stay unchanged. On 0.8.2 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
 
-Reinstall the same package on the idle host and repeat the checks. To test downgrade refusal, use the 0.8.1 installer only when a newer build is installed on a disposable host. Expect failure before service unload. Confirm the receipt, app, CLI, loaded job and VM inventory are unchanged. Skip this case if a newer build is unavailable. Do not use 0.7.0 or 0.8.0 as the incoming installer.
+Reinstall the same package on the idle host and repeat the checks. To test downgrade refusal, use the 0.8.2 installer only when a newer build is installed on a disposable host. Expect failure before service unload. Confirm the receipt, app, CLI, loaded job and VM inventory are unchanged. Skip this case if a newer build is unavailable. Do not use 0.7.0 or 0.8.0 as the incoming installer.
+
+## Check upgrade readiness
+
+Use an installed 0.8.2 CLI and service. Run `spook doctor --upgrade --json` as the operator and inspect the `Upgrade readiness` row. Also check that an ordinary `spook doctor` still passes on a healthy host while guests are active.
+
+| State | What to verify |
+| --- | --- |
+| Idle with only stopped guests | The readiness row passes. The check leaves the service and inventory unchanged. |
+| Running, then paused disposable guest | Each check exits 3 and names the guest and state. Resume it and request a clean shutdown. Wait for `spook ps -a` to show it stopped. |
+| Image download or guest installation | Run the check in a second session while work is in progress. It must exit 3 and identify the pending operation. Repeat after completion. |
+| Busy package reinstall | On a disposable host with a guest running, retry the same signed package. Expect refusal. Check [the installer log](../Guides/Installation.md#upgrade-an-existing-installation), verify the guest is still running and compare versions. After a clean shutdown, confirm the idle check and reinstall succeed. |
+
+## Check unattended recovery
+
+Follow [Verify unattended startup](../Guides/AWS.md#verify-unattended-startup) after a planned reboot with guests stopped. Capture the initial console state, service status, disk mapping and storage check from the unattended job before intervening. Keep a separate result for any retry after login or a manual mount. A pre-existing privacy grant tests persistence only.
+
+Compare the saved guest identity, boot a disposable guest, verify its marker from inside the guest and shut it down cleanly. Record a missing volume, a directory denial and a guest boot failure separately. Never create a replacement directory to make a reboot test pass.
 
 ## Dedicated storage checks
 
-On disposable mounts, verify that `spook doctor --storage /Volumes/SpookA --json` reports a failed read and exits 3 for a missing private folder. Verify the check creates nothing. Prepare the folder using the two-volume guide and repeat. A readable folder passes the storage check. A move preview also requires the folder to be empty. While a storage check is pending, confirm that `spook service status` and `spook ps -a` respond in another session.
+On disposable mounts, verify that `spook doctor --storage /Volumes/SpookA --json` reports the mounted UUID, fails at the private folder and exits 3 for a missing directory. No read result should follow a failed prerequisite. Verify the check creates nothing. Prepare the folder using the two-volume guide and repeat. A readable folder passes the storage check. A move preview also requires the folder to be empty. While a storage check is pending, confirm that `spook service status` and `spook ps -a` respond in another session.
 
 After create, move and reattach, compare the guest's active IPv4 address with `spook ip NAME`. The saved MAC and reserved address should survive move and reattachment. On an SSH timeout, distinguish a different lease from a slow SSH service. Keep host key verification enabled.
 

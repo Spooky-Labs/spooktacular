@@ -1,4 +1,4 @@
-.Dd December 21, 2026
+.Dd December 22, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -107,7 +107,7 @@ Print the CLI version.
 Show host resources, virtualization support and service diagnostics.
 This command reports a service connection error in its output
 and still exits successfully.
-.It Cm doctor Op Fl -storage Ar mount
+.It Cm doctor Op Fl -upgrade Op Fl -storage Ar mount
 Check host architecture, virtualization, signed service access, entitlements,
 library write access and free space.
 Report the primary IPv4 interface and its MTU in bytes.
@@ -117,8 +117,20 @@ This check does not test guest connectivity or change the host network.
 A warning below 10 GiB is a general guideline.
 An installation may require considerably more space.
 With
+.Fl -upgrade ,
+also check for active or paused guests, pending work and installer maintenance.
+Run this as the operator before upgrading.
+The check takes no lock and stops no guests.
+Installer checks again under its maintenance lock.
+For a generic package failure, look for recent Spooktacular messages in
+.Pa /var/log/install.log .
+With
 .Fl -storage ,
-ask the daemon to open and list an existing private Spooktacular directory on a dedicated APFS mount.
+ask the daemon to check a dedicated APFS mount, compare its volume UUID with
+any registration at that path, verify the service owner and mode 700, then list
+the existing Spooktacular directory.
+Checks stop at the first failed storage step.
+Verify the disk identity independently on a new or restored volume.
 This read-only check may trigger a macOS privacy prompt on the host.
 A missing or inaccessible directory fails the check.
 A successful check does not establish write access or bootability.

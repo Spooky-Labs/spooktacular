@@ -18,7 +18,7 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, us
 
 ![](.github/art/security.svg)
 
-These boundaries describe v0.8.1. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
+These boundaries describe v0.8.2. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |

@@ -82,6 +82,7 @@ To run the service under a separate existing local account, append that account 
 ## Upgrades, removal and VM data
 
 - Check `spook ps -a` and shut down running guests. Resume paused VMs before shutting them down. Wait for image downloads, installations and other operations to finish.
+- With 0.8.2 or later already installed, run `spook doctor --upgrade` as the operator before upgrading or removing the cask. If Installer returns a generic error, [check the installation log](../Guides/Installation.md#upgrade-an-existing-installation) before retrying.
 - During maintenance the daemon refuses new mutations. The service helper requires confirmation that the daemon is idle before unloading it. If it cannot verify the running service, it stops the operation.
 - The installer refuses to take over an existing manual ZIP installation. Automatic migration from v0.1.0 is not supported. Back up stopped VMs before changing installation methods.
 - Homebrew removes the launchd job and receipt-owned software. Reinstalling reads the original operator record. Both `/Library/Application Support/Spooktacular` and `/Library/Application Support/Spooktacular Operator` remain outside the receipt. No Homebrew cleanup step erases VM data.

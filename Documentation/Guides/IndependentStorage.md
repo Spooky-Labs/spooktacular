@@ -19,6 +19,8 @@ spook doctor --storage /Volumes/SpookA
 spook doctor --storage /Volumes/SpookB
 ```
 
+With 0.8.2 or later, check the APFS UUID in `Volume identity`. Before placement the path has no registration. After placement, a different UUID stops the check before the service opens the folder. `Private Spooktacular folder` verifies the service UID and mode. `Dedicated storage read access` confirms that `spookd` listed the directory. The check never creates a missing folder.
+
 ## Place two guests
 
 Run these commands on the host. Choose unused VM names and empty working directories. [Prepare a public key](GuestAccess.md) and make sure the operator can authorize the offline writer.

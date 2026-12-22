@@ -29,6 +29,8 @@ spook doctor
 
 Look for `spookd` online and passing virtualization and networking checks. Resolve failures before creating a guest. If you already use the standalone ZIP, keep that installation in place. The package cannot take it over.
 
+Already running 0.8.2 or later? Use `spook doctor --upgrade` before your next update to find guests and pending work that would block installation.
+
 [Verify a download](SECURITY.md#verify-a-download) · [Install the signed package](Documentation/Reference/Homebrew.md#install-the-package-directly) · [Retry an interrupted install](Documentation/Reference/Homebrew.md#retry-an-interrupted-installation) · [Upgrade or uninstall](Documentation/Reference/Homebrew.md#upgrades-removal-and-vm-data)
 
 <a id="quick-start"></a>
@@ -126,7 +128,7 @@ Start with the default library on root EBS. If you need to restore one VM while 
 
 ![Two guests use separate boot disks so one can stay online during recovery of the other.](Documentation/Assets/guest-storage.svg)
 
-Check each prepared mount with `spook doctor --storage /Volumes/SpookA`, substituting its actual mount point. This checks service read access. Verify writes and recovery with disposable data. If the service cannot access the volume, keep the library on root EBS.
+Check each prepared mount with `spook doctor --storage /Volumes/SpookA`, substituting its actual mount point. From 0.8.2, this shows the APFS UUID, checks the private folder owner and mode, and asks the service to list it. Verify writes and recovery with disposable data. If the service cannot access the volume, keep the library on root EBS.
 
 [Deploy on AWS](Documentation/Guides/AWS.md) · [Test separate EBS disks](Documentation/Testing/EC2Storage.md) · [Benchmark your setup](Documentation/Testing/Benchmarking.md) · [Test a candidate build](Documentation/Testing/EC2Retest.md)
 

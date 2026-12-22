@@ -7,4 +7,6 @@ This package installs the spook command, its manual, the Spooktacular background
 
 Before updating, shut down all virtual machines, including paused guests, and finish any downloads or installations. Your VM disks and configuration remain on this Mac.
 
+If you already have 0.8.2 or later, run spook doctor --upgrade as the operator first. For an earlier version, check spook ps -a. If Installer reports a failure, look for the latest Spooktacular messages in /var/log/install.log.
+
 Spooky Labs  •  https://spooktacular.io/

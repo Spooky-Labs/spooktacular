@@ -50,7 +50,7 @@ case "$1" in
                 report=$(sudo -u "#$owner" -- "$client" --color never service status) ||
                     fail "Could not verify service state. The daemon is still installed."
                 grep -Fxq 'Maintenance      ready' <<<"$report" ||
-                    fail "Stop all VMs (including paused ones) and wait for pending work before retrying."
+                    fail "Resume paused VMs, shut down all guests and wait for pending work. Check spook ps -a and, on 0.8.2 or later, spook doctor --upgrade before retrying."
                 launchctl bootout "system/$label"
             fi
             rm "$job"

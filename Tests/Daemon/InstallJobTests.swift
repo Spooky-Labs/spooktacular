@@ -32,11 +32,16 @@ struct InstallJobTests {
             await #expect(throws: Failure.self) {
                 try await manager.handle(Request(command: .create, name: "other"), image: nil)
             }
+            let info = try await manager.handle(Request(command: .info), image: nil)
+            let blockers = try #require(info.upgradeBlockers)
+            #expect(blockers.contains { $0.contains("image download") })
+            #expect(blockers.contains { $0.contains("installation of build") })
             let reply = try await manager.handle(cancel, image: nil)
             #expect(reply.message.contains("Cancellation requested"))
             let failure = try await #require(throws: Failure.self) { try await create.value }
             #expect(failure.localizedDescription.contains("cancelled by operator"))
             _ = await iterator.next()
+            #expect(try await manager.handle(Request(command: .info), image: nil).upgradeBlockers == [])
             #expect(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("machines").path).isEmpty)
             #expect(try await manager.handle(Request(command: .ps), image: nil).machines.isEmpty)
         }

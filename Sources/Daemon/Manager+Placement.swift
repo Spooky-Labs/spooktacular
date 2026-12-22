@@ -25,7 +25,7 @@ extension Manager {
     func prepare(_ mount: LibraryLocation, preview: Bool) async throws -> URL {
         let existing = try await StorageIO.read { [reader] in
             try reader.checkMount(mount)
-            return try GuestStorage.inspectDirectory(mount, requireEmpty: true)
+            return try GuestStorage.emptyDirectory(mount)
         }
         try checkPlacement()
         if let existing { return existing }
@@ -36,7 +36,7 @@ extension Manager {
             try reader.checkMount(mount)
             let dir = mount.url.appendingPathComponent("Spooktacular", isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            guard let created = try GuestStorage.inspectDirectory(mount, requireEmpty: true) else {
+            guard let created = try GuestStorage.emptyDirectory(mount) else {
                 throw Failure("The new storage folder disappeared.")
             }
             return created

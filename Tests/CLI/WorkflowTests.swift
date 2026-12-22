@@ -237,6 +237,65 @@ struct WorkflowTests {
         #expect(failed.remedy == remedy)
     }
 
+    @Test("Only explicit upgrade checks fail on a busy or older service", arguments: [
+        (Optional<[String]>.none, false), ([], true), (["Shut down dev (running)."], false)
+    ])
+    func upgradePreview(blockers: [String]?, ready: Bool) throws {
+        var cli = testCLI()
+        cli.transport = { request, _, _ in
+            #expect(request.command == .info)
+            return Response(upgradeBlockers: blockers)
+        }
+        let normal = try cli.hostChecks(storage: nil, upgrade: false)
+        #expect(!normal.contains { $0.name == "Upgrade readiness" })
+        let checks = try cli.hostChecks(storage: nil, upgrade: true)
+        let check = try #require(checks.first { $0.name == "Upgrade readiness" })
+        #expect(check.ok == ready)
+        if !ready {
+            #expect(check.remedy.contains(blockers?.first ?? "matching CLI"))
+            let failure = try #require(throws: Failure.self) { try cli.reportChecks([check]) }
+            #expect(failure.code == 3)
+        }
+    }
+
+    @Test("A verified folder still requires a successful daemon listing", arguments: [true, false])
+    func storageListing(readable: Bool) throws {
+        let report = StorageInspection(serviceUID: 502, expectedVolume: nil, mountedVolume: "new",
+                                       directoryVerified: true, readable: readable,
+                                       failure: readable ? nil : "Access denied to spookd")
+        let checks = Check.storage(report, path: "/Volumes/New")
+        try #require(checks.count == 4)
+        #expect(checks.dropLast().allSatisfy { $0.ok })
+        #expect(checks[1].summary.contains("no registration"))
+        #expect(checks[2].summary.contains("UID 502"))
+        let listing = try #require(checks.last)
+        #expect(listing.name == "Dedicated storage read access")
+        #expect(listing.ok == readable)
+        #expect(listing.remedy == (readable ? "" : "Access denied to spookd"))
+    }
+
+    @Test func diagnosticStopsAtFirstFailedStage() throws {
+        var cli = testCLI()
+        var output = ""
+        cli.output = { output = $0 }
+        cli.transport = { request, _, _ in
+            if request.command == .info { return Response(upgradeBlockers: []) }
+            #expect(request.detailedStorage == true)
+            let report = StorageInspection(serviceUID: 502, expectedVolume: "original",
+                                           mountedVolume: "other", failure: "Remount the original volume.")
+            return Response(storageInspection: report)
+        }
+        let failure = try #require(throws: Failure.self) {
+            try cli.run(["doctor", "--upgrade", "--storage", "/Volumes/One", "--json"])
+        }
+        #expect(failure.code == 3)
+        let rows = try #require(JSONSerialization.jsonObject(with: Data(output.utf8)) as? [[String: Any]])
+        #expect(rows.suffix(3).compactMap { $0["name"] as? String } == ["Upgrade readiness", "Dedicated APFS mount", "Volume identity"])
+        #expect(rows.last?["ok"] as? Bool == false)
+        #expect(rows.last?["detail"] as? String == "other, expected original")
+        #expect(rows.last?["remedy"] as? String == "Remount the original volume.")
+    }
+
     @Test func journalFollowDeduplicatesEntries() async throws {
         var cli = testCLI()
         var output = [String]()

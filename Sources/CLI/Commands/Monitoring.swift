@@ -30,6 +30,36 @@ struct Check: Encodable {
     var mtu: Int? = nil
     /// Nonblocking guidance that leaves the diagnostic exit status unchanged.
     var advisory: String? = nil
+    /// The service observation, kept separate from the stable check name.
+    var detail: String?
+
+    /// A preview cannot acquire or release the package installer's maintenance gate.
+    static func upgrade(_ blockers: [String]?) -> Check {
+        let reason = blockers?.joined(separator: " ") ?? "Check spook service status and install a matching CLI and service (0.8.2 or later)."
+        return Check(name: "Upgrade readiness", ok: blockers?.isEmpty == true, remedy: reason)
+    }
+
+    /// Report only steps the service reached. Never imply that an unregistered volume matched a guest.
+    static func storage(_ report: StorageInspection, path: String) -> [Check] {
+        let failure = report.failure ?? "The service did not complete the storage check."
+        var checks = [Check]()
+        func record(_ name: String, _ ok: Bool, _ detail: String) {
+            checks.append(Check(name: name, ok: ok, remedy: ok ? "" : failure, detail: detail))
+        }
+        record("Dedicated APFS mount", report.mountedVolume != nil, path)
+        guard let volume = report.mountedVolume else { return checks }
+        if let expected = report.expectedVolume {
+            let matches = volume == expected
+            record("Volume identity", matches, matches ? "\(volume), registered" : "\(volume), expected \(expected)")
+            guard matches else { return checks }
+        } else {
+            record("Volume identity", true, "\(volume), no registration at this path")
+        }
+        record("Private Spooktacular folder", report.directoryVerified, "requires UID \(report.serviceUID), mode 700")
+        guard report.directoryVerified else { return checks }
+        record("Dedicated storage read access", report.readable, "spookd UID \(report.serviceUID)")
+        return checks
+    }
 
     /// Reports the host uplink without making a connection or changing network settings.
     static func uplink() -> Check {
@@ -62,7 +92,7 @@ struct Check: Encodable {
 
     /// Includes link details in human-readable output while keeping JSON fields separate.
     var summary: String {
-        let details = [interface, mtu.map(String.init)].compactMap { $0 }.joined(separator: " ")
+        let details = [interface, mtu.map(String.init), detail].compactMap { $0 }.joined(separator: " ")
         let label = details.isEmpty ? name : "\(name) (\(details))"
         if let advisory { return label + " — " + advisory }
         return ok ? label : label + " — " + remedy
@@ -71,7 +101,7 @@ struct Check: Encodable {
 
 extension CLI {
     /// Check the host, service and optional storage mount.
-    func hostChecks(storage: String?) throws -> [Check] {
+    func hostChecks(storage: String?, upgrade: Bool) throws -> [Check] {
         if let storage { try validateMountPath(storage) }
         let info = ProcessInfo.processInfo
         let service = try? send(Request(command: .info))
@@ -91,11 +121,15 @@ extension CLI {
             Check(name: "Storage headroom", ok: (service?.volumeFree ?? 0) >= 10*gib, remedy: "Check spook system df. Aim for at least 10 GiB free."),
             Check.uplink()
         ]
+        if upgrade { checks.append(.upgrade(service?.upgradeBlockers)) }
         if let storage {
             let label = "Dedicated storage read access"
             do {
-                _ = try send(Request(command: .storageCheck, storageMount: storage))
-                checks.append(Check(name: label, ok: true, remedy: ""))
+                let response = try send(Request(command: .storageCheck, storageMount: storage, detailedStorage: true))
+                guard let report = response.storageInspection else {
+                    throw Failure("Update the CLI and service together for detailed storage checks.")
+                }
+                checks += Check.storage(report, path: storage)
             } catch {
                 checks.append(Check(name: label, ok: false, remedy: error.localizedDescription))
             }

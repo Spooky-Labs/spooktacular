@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.8.1"
+let spookVersion = "0.8.2"
 
 /// Version 2 removes online key delivery and guest probes. Reject older requests before changing a VM.
 let spookProtocolVersion = 2
@@ -164,6 +164,8 @@ struct Request: Codable {
     var share: String?
     /// Explicit host mount for per-VM storage operations.
     var storageMount: String?
+    /// Opt in to partial results. Older clients expect storage failures to throw.
+    var detailedStorage: Bool?
 
     /// Accepts one absolute mount point, never a device path or relative component.
     static func validMount(_ path: String) -> Bool {
@@ -203,6 +205,20 @@ struct Response: Codable {
     var virtualizationEntitled: Bool?
     /// Whether the running service has the vmnet entitlement.
     var vmnetEntitled: Bool?
+    /// Current reasons the installer cannot detach the service. Absent on older services.
+    var upgradeBlockers: [String]?
+    /// Read-only diagnostics for a dedicated mount.
+    var storageInspection: StorageInspection?
+}
+
+/// Each observation requires the previous one to succeed. Stop before reading an unexpected volume.
+struct StorageInspection: Codable, Sendable {
+    let serviceUID: UInt32
+    let expectedVolume: String?
+    var mountedVolume: String?
+    var directoryVerified = false
+    var readable = false
+    var failure: String?
 }
 
 extension Request.Command {

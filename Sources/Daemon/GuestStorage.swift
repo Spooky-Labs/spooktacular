@@ -95,9 +95,18 @@ struct GuestStorage: Codable {
     }
 
     /// Only a definite ENOENT permits creation. Never treat a denied lookup as an empty mount.
-    static func inspectDirectory(_ mount: LibraryLocation, requireEmpty: Bool) throws -> URL? {
+    static func emptyDirectory(_ mount: LibraryLocation) throws -> URL? {
+        guard let dir = try preparedDirectory(mount) else { return nil }
+        let contents = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        guard contents.isEmpty else {
+            throw Failure("Spooktacular directory already contains data. Use storage attach for an existing VM.")
+        }
+        return dir
+    }
+
+    /// Validate the directory before asking macOS for access to its contents.
+    static func preparedDirectory(_ mount: LibraryLocation) throws -> URL? {
         let dir = mount.url.appendingPathComponent("Spooktacular", isDirectory: true)
-        let fm = FileManager.default
         var info = stat()
         guard lstat(dir.path, &info) == 0 else {
             let code = errno
@@ -106,10 +115,6 @@ struct GuestStorage: Codable {
         }
         guard info.st_mode & S_IFMT == S_IFDIR else { throw Failure("Expected a private Spooktacular directory without links.") }
         try privateDirectory(dir, on: mount)
-        let contents = try fm.contentsOfDirectory(atPath: dir.path)
-        guard !requireEmpty || contents.isEmpty else {
-            throw Failure("Spooktacular directory already contains data. Use storage attach for an existing VM.")
-        }
         return dir
     }
 
