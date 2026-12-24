@@ -63,16 +63,16 @@
         'Latest release'}<span class="mx-0.5 h-3 border-l"></span>
       Downloads <ChevronRight class="size-3.5" aria-hidden="true" />
     </a>
-    <h1>Run macOS VMs<br />from your shell<span class="text-signal">.</span></h1>
+    <h1>Run two macOS VMs<br />on one Mac<span class="text-signal">.</span></h1>
     <p>
-      Give a new Mac a script, a public key or both before it boots. Start it from your laptop
-      or an EC2 Mac and leave it running when you disconnect.
+      Keep one virtual machine for development and use a fresh one for each build.
+      Manage both from the terminal on your Mac or an EC2 Mac instance.
     </p>
     <div class="actions mt-8 flex flex-wrap gap-2.5">
-      <Button href="#install" size="lg" class="h-11 gap-2.5 px-5! text-[15px]">
-        Get started <ArrowRight data-icon="inline-end" />
+      <Button href="#install" size="lg" class="h-11 gap-2.5 text-[15px]">
+        Install Spooktacular <ArrowRight data-icon="inline-end" />
       </Button>
-      <Button href={features} size="lg" variant="outline" class="h-11 gap-2.5 px-5! text-[15px]">
+      <Button href={features} size="lg" variant="outline" class="h-11 gap-2.5 text-[15px]">
         <Layers3 data-icon="inline-start" /> Features
       </Button>
     </div>
@@ -185,7 +185,7 @@
   h1 {
     margin-block: 1.25rem 1.5rem;
     line-height: 1.03;
-    font-size: min(13cqi, 5rem);
+    font-size: min(10.4cqi, 5rem);
     font-weight: 620;
     letter-spacing: -0.054em;
   }
@@ -196,6 +196,10 @@
     max-width: 40ch;
     color: var(--muted-foreground);
     text-wrap: pretty;
+  }
+  .actions :global(a) {
+    padding-inline: 1.25rem;
+    transition-property: color, background-color, border-color;
   }
   .requirements {
     margin-top: 1.25rem;
@@ -223,24 +227,28 @@
     .hero-art {
       max-width: 34rem;
     }
-    h1 {
-      font-size: 12.7cqi;
-    }
   }
-  @media (max-width: 380px) {
+  @media (max-width: 420px) {
     .actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1.55fr 1fr;
       gap: 0.45rem;
     }
-    .intro .actions :global(a) {
-      padding-inline: 0.35rem !important;
+    .actions :global(a) {
+      padding-inline: 0.35rem;
       gap: 0.5rem;
       font-size: 0.875rem;
     }
+  }
+  @media (max-width: 380px) {
     .hero {
       padding-block: 2.5rem 2rem;
       gap: 3rem;
+    }
+  }
+  @media (max-width: 350px) {
+    .actions :global(svg) {
+      display: none;
     }
   }
 </style>

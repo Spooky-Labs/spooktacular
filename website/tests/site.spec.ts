@@ -76,7 +76,7 @@ test('desktop navigation reaches Features, native docs and the homepage', async 
   await expect(page.locator('h1')).toContainText('CLI')
 })
 
-test('Get started offers the Homebrew command and the current download on the homepage', async ({
+test('Install Spooktacular offers the Homebrew command and the current download on the homepage', async ({
   page,
 }) => {
   await page.route(api, (route) => route.abort())
@@ -85,7 +85,7 @@ test('Get started offers the Homebrew command and the current download on the ho
   const main = page.getByRole('main')
   await expect(main.locator('#demo')).toHaveCount(0)
   await expect(main.getByRole('heading', { name: 'Operational details' })).toHaveCount(0)
-  await main.getByRole('link', { name: 'Get started' }).click()
+  await main.getByRole('link', { name: 'Install Spooktacular', exact: true }).click()
   await expect(page).toHaveURL(/#install$/)
   const install = main.locator('#install')
   await expect(install.getByRole('tab', { name: 'Homebrew' })).toHaveAttribute(
