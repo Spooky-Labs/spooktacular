@@ -3,7 +3,7 @@ export const pages = {
     path: '',
     title: 'Spooktacular — macOS VMs on Apple Silicon',
     description:
-      'Run macOS VMs on Apple Silicon or EC2 Mac. Install a public key or a first-boot script on the guest disk from the command line.',
+      'Run up to two macOS virtual machines on one Mac. Use the Spooktacular CLI to create and manage VMs on Apple Silicon or Amazon EC2 Mac.',
   },
   features: {
     path: 'features/',

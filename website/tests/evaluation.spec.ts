@@ -159,7 +159,7 @@ test('prerendered page exposes the two guest layout, install command, source and
     await p.goto('./')
     await expect(p.getByRole('heading', { level: 1 })).toContainText('macOS VMs')
     await expect(p.getByRole('link', { name: /Star Spooktacular/ })).toBeVisible()
-    await p.getByRole('main').getByRole('link', { name: 'Get started' }).click()
+    await p.getByRole('main').getByRole('link', { name: 'Install Spooktacular', exact: true }).click()
     await expect(
       p.locator('#install code').filter({ hasText: 'brew install --cask' }),
     ).toBeVisible()
