@@ -2,23 +2,23 @@
 
 Connect one Mac to a local instance of Spooktacular Server, check its inventory, then revoke and restore the connection. You can run the first test without installing Spooktacular or starting a VM.
 
-**Preview access.** These commands use the private Spooktacular Server repository. The standalone host CLI in this checkout does not include `spook connect` or the test scripts. If you only have the released CLI, use the [EC2 Mac release checklist](EC2Retest.md).
+**Preview access.** These commands use the private Spooktacular Server repository. Pair Spooktacular Server v0.1.0 with the Spooktacular v0.9.0 checkout and package. To test a standalone Mac, use the [EC2 Mac release checklist](EC2Retest.md).
 
 ## Run the local suite
 
-Use an Apple Silicon Mac with macOS 27 or later, Xcode and Swift 6.2 or later. Install Go 1.27.5, Buf, OpenSSL 3 or later, jq, curl and PostgreSQL command-line tools. Run as a regular user. The first build needs internet access to fetch dependencies.
+Use an Apple Silicon Mac with macOS 27 or later, Xcode and Swift 6.2 or later. Install Go 1.27.5, Buf, protoc, protoc-gen-go v1.36.11, protoc-gen-go-grpc v1.6.2, OpenSSL 3 or later, jq, curl, Python 3 and PostgreSQL command-line tools. Run as a regular user. The first build needs internet access to fetch dependencies.
 
-With preview access, clone the server repository and enter its root directory. It contains `go.mod`, `Package.swift` and `test/check.sh`. Keep this working directory for the examples below.
+In the parent directory of the matching `spooktacular` checkout, clone the server repository and enter its root directory. If the CLI checkout is elsewhere, export `SPOOK_CHECKOUT` with its absolute path first. It contains `go.mod`, `Package.swift` and `test/check.sh`. Keep this working directory for the examples below.
 
 ```shell
-git clone https://github.com/Spooky-Labs/spooktacular-server.git
+git clone --branch v0.1.0 https://github.com/Spooky-Labs/spooktacular-server.git
 cd spooktacular-server
-command -v swift go buf openssl jq curl initdb pg_ctl
+command -v swift go buf protoc protoc-gen-go protoc-gen-go-grpc openssl jq curl python3 initdb pg_ctl
 openssl version
 sh test/check.sh
 ```
 
-The suite starts a temporary PostgreSQL database on a private Unix socket. A Swift companion connects to the Go server over loopback using mutual TLS. A simulated guest lets you test start and stop without a GitHub App, AWS account or Kubernetes cluster.
+The suite starts a temporary PostgreSQL database on a private Unix socket. The suite exercises the CLI’s mutual TLS stream against the Go server on loopback. The Swift test target simulates the local daemon and guest so you can test start and stop without a GitHub App, AWS account or Kubernetes cluster.
 
 After the first successful build, repeat just the connection and guest test with the following command.
 
@@ -37,9 +37,23 @@ Revocation and reconnect confirmed
 
 The server receives inventory, pauses new assignments and resumes them, then starts and stops the simulated VM. Removing the test certificate pin disconnects the Mac. Restoring the pin lets it reconnect. The script stops both processes and removes the temporary credentials on exit.
 
+## Test a disposable job
+
+With the server checkout that includes the jobs preview, run the following after the local suite.
+
+```shell
+sh test/jobs.sh
+```
+
+This test submits a Bash job over MCP, checks that the host prepares a separate read-only share and sends a simulated guest result over HTTPS. It then checks the exit code and confirms the disposable VM was removed from inventory. Look for `Job, report and disposal verified with a simulated guest`.
+
+Job and GitHub runner profiles require a read-only directory share. Use a test Mac where the service runs as the registered operator. On a host with separate accounts, leave those profiles out and test inventory or a persistent agent instead.
+
+For a live test, follow `JOBS.md` in the server checkout. It requires matching signed builds of the CLI and daemon with instance checks. Start with the offline Mac identity example before trying agent downloads. Confirm the job succeeded and the VM ended. A successful boot alone tells you nothing about the script’s exit status.
+
 ## Read inventory from an installed Mac
 
-This optional check uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
+This optional check requires matching signed v0.9.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
 
 ```shell
 /usr/local/bin/spook service status
@@ -47,31 +61,42 @@ This optional check uses `/usr/local/bin/spook`. Run it as the registered operat
 sh test/integration.sh --inventory
 ```
 
-Expect inventory, drain and reconnect confirmations. The simulated lifecycle line disappears. Drain applies only to the temporary companion. The test reads service status and VM inventory without starting, stopping or deleting guests.
+Expect inventory, drain and reconnect confirmations. The simulated lifecycle line disappears. Drain applies only to the temporary connection. The test reads service status and VM inventory without starting, stopping or deleting guests.
 
-## Exercise the preview CLI
+## Connect an enrolled Mac
 
-If you have the signed preview CLI, put its matching `spook-connect` companion beside it. Set the path below to the preview executable. Leave the installed CLI and daemon in place.
+Follow the server README to enroll the Mac. As the registered operator, keep `host.pem`, `host.key` and `ca.pem` in `~/.spook-server`. Use mode 0700 for the directory and 0600 for the key. Verify the host certificate fingerprint independently before pinning it on the server. Leave out `profiles.json` for the first test. The server can receive inventory and request drain, but it cannot start a VM.
+
+Replace the example origin with the HTTPS endpoint on your private network. Keep this terminal open.
 
 ```shell
-preview="/absolute/path/to/server-preview/spook"
-"$preview" connect --help
-sh test/integration.sh --cli "$preview"
+spook connect https://control.example.org:7443
 ```
 
-This runs the same inventory check through `spook connect`. The script supplies a temporary endpoint and enrollment directory. A successful check confirms that the CLI launches its companion and reaches the local server. Managing real VMs requires a matching preview daemon.
+In another terminal, run `spook connect status --json`. Check for an active connection and a recent endpoint, then confirm the host appears in server inventory. The CLI opens an outbound mutual TLS stream and uses the same authenticated XPC connection to `spookd` as local VM commands. You manage guest SSH separately.
+
+### Verify startup at boot
+
+Press Control-C in the foreground terminal. Run these commands as the registered operator. The installer requests administrator access to register the launchd job. The job runs under the operator account.
+
+```shell
+spook connect install https://control.example.org:7443
+spook connect status
+```
+
+On a disposable host, reboot when idle. Confirm the server receives fresh inventory before opening a login session. Check status again after logging in. To remove automatic startup, drain the host, wait for work to finish, then run `spook connect uninstall`. Confirm startup is absent with `spook connect status`. Enrollment and local assignment history remain on the Mac. Revoke the pin separately when retiring a host.
 
 ## Diagnose a failed check
 
 - **Missing command.** Check that every tool in the first command resolves in the same shell. If `openssl version` reports LibreSSL, put OpenSSL 3 or later first on your PATH.
-- **Missing server or companion.** Run the full suite from the server checkout. The shorter checks reuse the binaries it builds.
-- **Unknown connect command.** Check the path to the preview CLI. The installed release can still run the inventory check with `--inventory`.
-- **No inventory.** For either installed-service check, confirm that the operator can run `spook service status --json` and `spook ps -a --json`. For the simulation, check the test output for a failed build or certificate error.
+- **Missing server or test bundle.** Run the full suite from the server checkout. The shorter checks reuse the binaries it builds.
+- **Unknown connect command.** Check `command -v spook` and confirm you installed both binaries from the same build.
+- **No inventory.** For an installed-service check, confirm that the operator can run `spook service status --json` and `spook ps -a --json`. For the simulation, check the test output for a failed build or certificate error.
 - **No reconnect.** Keep certificate verification enabled. Check the Mac's clock and rerun the short test with fresh temporary credentials.
 
 ## Plan a live pilot
 
-Record the installed CLI and daemon versions, companion commit and server commit separately. Run the [single-host checks](EC2Retest.md) first. A simulated start says nothing about guest provisioning or runner registration on the target Mac.
+Record the installed CLI and daemon versions, CLI commit and server commit separately. Run the [single-host checks](EC2Retest.md) first. A simulated start says nothing about guest provisioning or runner registration on the target Mac.
 
 Use the enrollment and profile examples in the server README. The Virtual Kubelet provider has its own private checkout at `Spooky-Labs/spooktacular-kubelet`. Start with one isolated Mac, a private network, a dedicated test database and a single available guest slot. Keep the certificate authority key offline. Verify the host certificate fingerprint before enrolling it. Use separate trials for each integration.
 

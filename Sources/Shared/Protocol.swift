@@ -3,10 +3,12 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.8.2"
+let spookVersion = "0.9.0"
 
 /// Version 2 removes online key delivery and guest probes. Reject older requests before changing a VM.
 let spookProtocolVersion = 2
+/// Only guarded requests use version 3 so a version 2 service cannot silently ignore the UUID.
+let guardedRequestVersion = 3
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -152,6 +154,8 @@ struct Request: Codable {
     var ephemeral: Bool?
     /// Explicit confirmation for destructive operations, including immediate power-off.
     var force = false
+    /// Guard a lifecycle action or template clone against a reused name.
+    var expectedInstance: UUID?
     /// The wire format version. A missing value denotes version 1.
     var protocolVersion: Int? = spookProtocolVersion
     /// Whether to preview a supported storage operation without changing files.
@@ -179,6 +183,8 @@ struct Request: Codable {
 ///
 /// A successful reply acknowledges the operation. For a cooperative shutdown, the guest can remain running after the request succeeds.
 struct Response: Codable {
+    /// Returned by service status for clients that require matching capabilities.
+    var serviceVersion: String?
     /// Human-readable output for the operator.
     var message = ""
     /// Runtime observations returned by inventory or inspection.
@@ -205,6 +211,8 @@ struct Response: Codable {
     var virtualizationEntitled: Bool?
     /// Whether the running service has the vmnet entitlement.
     var vmnetEntitled: Bool?
+    /// The operator can offer a private read-only folder to this service account.
+    var canShareOperatorDirectory: Bool?
     /// Current reasons the installer cannot detach the service. Absent on older services.
     var upgradeBlockers: [String]?
     /// Read-only diagnostics for a dedicated mount.

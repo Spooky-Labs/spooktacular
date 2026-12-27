@@ -43,6 +43,8 @@ extension CLI {
             files = GuestFiles(script: script, keys: keys)
             try files?.validate()
         }
+        guard o.ifSourceInstance == nil || o.from != nil else { throw Failure("--if-source-instance requires --from.", code: 2) }
+        request.expectedInstance = o.ifSourceInstance
         request.source = o.from
         request.ephemeral = o.ephemeral
         guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }

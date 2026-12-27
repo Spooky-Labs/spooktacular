@@ -163,6 +163,64 @@ OPTIONS:
   -h, --help              Show help information.
 ```
 
+## spook connect run
+
+```text
+OVERVIEW: Maintain a foreground connection until interrupted.
+
+The word run is optional. Without profiles.json this Mac reports inventory only.
+
+USAGE: spook connect run <endpoint> [--directory <directory>]
+
+ARGUMENTS:
+  <endpoint>              Server HTTPS origin.
+
+OPTIONS:
+  --directory <directory> Private enrollment directory (default ~/.spook-server).
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook connect install
+
+```text
+OVERVIEW: Start at boot as the registered operator using ~/.spook-server. Requires sudo.
+
+USAGE: spook connect install <endpoint>
+
+ARGUMENTS:
+  <endpoint>              Server HTTPS origin.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook connect status
+
+```text
+OVERVIEW: Show startup registration and recent connection activity.
+
+USAGE: spook connect status [--directory <directory>]
+
+OPTIONS:
+  --directory <directory> Private enrollment directory (default ~/.spook-server).
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook connect uninstall
+
+```text
+OVERVIEW: Remove startup registration and keep enrollment files. Requires sudo.
+
+USAGE: spook connect uninstall
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
 ## spook image pull
 
 ```text
@@ -411,6 +469,8 @@ OPTIONS:
   --user-data <user-data> Stage a first-boot Bash script as guest root (fresh macOS only).
   --image <image>         Installed ARM64 EFI raw disk.
   --from <from>           Source template.
+  --if-source-instance <if-source-instance>
+                          Require the source VM UUID recorded in the template.
   --full-name <full-name> First administrator's display name.
   --auto-login            Enable graphical automatic login.
   --ipsw <ipsw>           Local macOS restore image.
@@ -446,12 +506,14 @@ OPTIONS:
 ```text
 OVERVIEW: Start a stopped machine.
 
-USAGE: spook run <name> [--volume <volume> ...] [--share <share>] [--password-stdin]
+USAGE: spook run <name> [--if-instance <if-instance>] [--volume <volume> ...] [--share <share>] [--password-stdin]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
+  --if-instance <if-instance>
+                          Require the target VM to have this instance UUID.
   --volume <volume>       Attach a named data disk for this boot. Repeatable.
   --share <share>         Share a host directory read-only for this boot.
   --password-stdin        Read passwords from a pipe.
@@ -582,12 +644,14 @@ OPTIONS:
 ```text
 OVERVIEW: Request shutdown without cutting power.
 
-USAGE: spook stop <name> [--force]
+USAGE: spook stop <name> [--if-instance <if-instance>] [--force]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
+  --if-instance <if-instance>
+                          Require the target VM to have this instance UUID.
   --force                 Cut power. Unsaved work can be lost.
   --version               Show the version.
   -h, --help              Show help information.
@@ -598,12 +662,14 @@ OPTIONS:
 ```text
 OVERVIEW: Delete a stopped VM and its snapshots.
 
-USAGE: spook rm <name> [--yes]
+USAGE: spook rm <name> [--if-instance <if-instance>] [--yes]
 
 ARGUMENTS:
   <name>                  VM name.
 
 OPTIONS:
+  --if-instance <if-instance>
+                          Require the target VM to have this instance UUID.
   --yes                   Confirm deletion or replacement.
   --version               Show the version.
   -h, --help              Show help information.

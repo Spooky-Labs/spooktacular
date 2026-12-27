@@ -322,3 +322,26 @@ struct WorkflowTests {
     }
 
 }
+
+extension WorkflowTests {
+    @Test("Guarded operations opt into UUID checks on the wire", arguments: ["create", "run", "stop", "rm"])
+    func jobIdentity(_ action: String) throws {
+        let id = UUID()
+        var cli = testCLI()
+        var sent = [Request]()
+        cli.transport = { request, _, _ in
+            if request.command == .inspect { return Response(machines: [Status(machine: sample(), state: "stopped")]) }
+            sent.append(request)
+            return Response(message: "OK")
+        }
+        var args = [action, "dev"]
+        if action == "create" { args += ["--from", "seed", "--if-source-instance", id.uuidString] }
+        else { args += ["--if-instance", id.uuidString] }
+        if action == "stop" { args.append("--force") }
+        if action == "rm" { args.append("--yes") }
+        try cli.run(args)
+        #expect(sent.count == 1)
+        #expect(sent.first?.expectedInstance == id)
+        #expect(sent.first?.protocolVersion == guardedRequestVersion)
+    }
+}

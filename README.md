@@ -165,6 +165,7 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 | Task | Commands |
 | --- | --- |
 | Host readiness | [`info`](Documentation/Reference/GeneratedCommands.md#spook-info) · [`doctor`](Documentation/Reference/GeneratedCommands.md#spook-doctor) · [`service status`](Documentation/Reference/GeneratedCommands.md#spook-service-status) |
+| [Server preview](Documentation/Testing/ServerTesting.md) | [`connect run`](Documentation/Reference/GeneratedCommands.md#spook-connect-run) · [`connect install`](Documentation/Reference/GeneratedCommands.md#spook-connect-install) · [`connect status`](Documentation/Reference/GeneratedCommands.md#spook-connect-status) · [`connect uninstall`](Documentation/Reference/GeneratedCommands.md#spook-connect-uninstall) |
 | Defaults and profiles | [`config list`](Documentation/Reference/GeneratedCommands.md#spook-config-list) · [`config set`](Documentation/Reference/GeneratedCommands.md#spook-config-set) · [`config unset`](Documentation/Reference/GeneratedCommands.md#spook-config-unset) |
 | Installation | [`install cancel`](Documentation/Reference/GeneratedCommands.md#spook-install-cancel) |
 | Restore images | [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image list`](Documentation/Reference/GeneratedCommands.md#spook-image-list) · [`image rm`](Documentation/Reference/GeneratedCommands.md#spook-image-rm) |

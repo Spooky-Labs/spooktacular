@@ -97,6 +97,9 @@ extension Manager {
         let template = templates.appendingPathComponent(source)
         try MachineFiles.requireEntry(template)
         let base = try MachineFiles.readRecord(template)
+        if let expected = request.expectedInstance, base.instanceID != expected {
+            throw Failure("Template source instance changed. Check the original VM UUID.")
+        }
         let stagingFiles = request.command.stagesGuestFiles
         if stagingFiles && (base.guest != .macos || !base.firstBoot) {
             throw Failure("Guest file staging requires a macOS template captured before its first boot.")
@@ -145,7 +148,8 @@ extension Manager {
             try publish(child, stage: stage, mount: mount)
             let hint = child.guest == .macos && !child.firstBoot
                 ? " This copy inherits credentials and SSH host keys. Rotate inherited keys before allowing access or clone an unbooted template." : ""
-            return Response(message: "Created \(child.name) from \(source)." + hint)
+            return Response(message: "Created \(child.name) from \(source)." + hint,
+                            machines: request.expectedInstance == nil ? [] : [Status(machine: child, state: "stopped")])
         }
     }
 }

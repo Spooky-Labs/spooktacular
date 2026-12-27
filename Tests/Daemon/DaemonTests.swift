@@ -475,6 +475,8 @@ struct DaemonTests {
         let h = try Host([sample("zulu"), sample("alpha")])
         let info = try await h.call(Request(command: .info))
         #expect(info.message.contains("spookd \(spookVersion) online"))
+        #expect(info.serviceVersion == spookVersion)
+        #expect(info.canShareOperatorDirectory == true)
         #expect(info.message.contains(h.root.path))
         #expect(info.upgradeBlockers == [])
         #expect(!info.message.contains("Maintenance"))
@@ -1092,5 +1094,44 @@ extension DaemonTests {
         #expect(FileManager.default.fileExists(atPath: staged[0].appendingPathComponent("disk.img").path))
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("child").path))
         try await host.call(Request(command: .create, name: "child", source: "base"))
+    }
+}
+
+extension DaemonTests {
+    @Test("A reused VM name does not transfer job authority", arguments: [Request.Command.run, .stop, .rm])
+    func staleJobInstance(_ command: Request.Command) async throws {
+        var vm = sample()
+        vm.instanceID = UUID()
+        let host = try Host([vm])
+        if command == .stop { try await host.call(Request(command: .run, name: "dev")) }
+        let error = try await #require(throws: Failure.self) {
+            try await host.call(Request(command: command, name: "dev", force: true,
+                                        expectedInstance: UUID(), protocolVersion: guardedRequestVersion))
+        }
+        #expect(error.localizedDescription.contains("instance changed"))
+        let current = try await host.status()
+        #expect(current.machine.instanceID == vm.instanceID)
+        #expect(current.state == (command == .stop ? "running" : "stopped"))
+    }
+
+    @Test("A guarded clone returns the UUID used for disposal")
+    func guardedClone() async throws {
+        var vm = sample(firstBoot: true)
+        vm.instanceID = UUID()
+        let host = try Host([vm])
+        try await host.call(Request(command: .templateCreate, name: "dev", source: "base"))
+        var request = Request(command: .create, name: "worker", source: "base", ephemeral: true,
+                              expectedInstance: UUID(), protocolVersion: guardedRequestVersion)
+        await #expect(throws: Failure.self) { try await host.call(request) }
+        request.expectedInstance = vm.instanceID
+        let reply = try await host.call(request)
+        let instance = try #require(reply.machines.first?.machine.instanceID)
+        #expect(instance != vm.instanceID)
+        #expect(try await host.status("worker").machine.instanceID == instance)
+        var remove = Request(command: .rm, name: "worker", force: true, expectedInstance: instance)
+        await #expect(throws: Failure.self) { try await host.call(remove) }
+        remove.protocolVersion = guardedRequestVersion
+        try await host.call(remove)
+        await #expect(throws: Failure.self) { try await host.status("worker") }
     }
 }

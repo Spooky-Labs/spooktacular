@@ -1,29 +1,32 @@
-## Spooktacular 0.8.2 for Apple Silicon
+## Spooktacular 0.9.0 for Apple Silicon
 
-Find out what would block an upgrade and where a dedicated disk check fails, without stopping guests or writing to their disks.
+You can now connect a Mac to Spooktacular Server and see its VMs from one place. Start with inventory only, then choose which workloads the server can run. If you manage VMs locally, there’s nothing to enroll.
 
 ### What’s new
 
-- Run `spook doctor --upgrade` on an installed 0.8.2 host before your next update. It names active and paused guests, pending work and installer maintenance. Ordinary `spook doctor` still allows running guests.
-- `spook doctor --storage /Volumes/SpookA` checks the APFS mount, compares the UUID with any registration at that path, verifies the private folder and asks `spookd` to list it. It stops at the first failure.
-- Use `--json` to collect results. Failed checks exit 3. The [installer guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Guides/Installation.md#upgrade-an-existing-installation) shows where to look when Installer returns a generic error.
+- Run `spook connect https://HOST:PORT` in the foreground or use `spook connect install` to reconnect at boot. The Mac opens the connection using mutual TLS.
+- Check the connection with `spook connect status --json`. Removing automatic startup keeps the enrollment files and assignment history.
+- Protect scripts against reused VM names. Add `--if-instance` to `run`, `stop` or `rm` to require a specific VM UUID before acting.
 
 ### Setup and prerequisites
 
-Use an Apple Silicon Mac with macOS 27 or later and administrator access. On older builds, check `spook ps -a`, resume paused guests, shut down all guests and let pending work finish before upgrading. Back up stopped guests. Homebrew users can run `brew update` and `brew upgrade --cask spooktacular`. Confirm `spook --version` and `spook service status` both report 0.8.2.
+Use an Apple Silicon Mac running macOS 27 or later. Back up stopped guests. On v0.8.2, run `spook doctor --upgrade` and resolve any blockers first. Homebrew users can run `brew update` and `brew upgrade --cask spooktacular`. Confirm the CLI and service both report 0.9.0.
+
+The optional [server preview](https://github.com/Spooky-Labs/spooktacular/blob/v0.9.0/Documentation/Testing/ServerTesting.md) requires access to Spooktacular Server v0.1.0 and a host certificate. Use an isolated Mac for workload tests.
 
 ### Testing focus areas
 
 | Scenario | Try this | Expected result |
 | --- | --- | --- |
-| Clean host | [Install on a fresh Mac](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Testing/EC2Retest.md#clean-provisioning) and run `spook doctor --upgrade` as the operator. | An idle, healthy host passes without a desktop login. |
-| Existing installation | Record the accounts and inventory, upgrade an idle host and [check a paused guest](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Testing/EC2Retest.md#check-upgrade-readiness). | Accounts and inventory survive. The upgrade check exits 3 until the guest is resumed and shut down. |
-| Dedicated disk | [Check a disposable mount](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Testing/EC2Storage.md#check-service-access) with a missing folder, then a prepared one. | The first check creates nothing. The second reports whether the service can read the folder. |
-| Unattended reboot | [Recheck the mount](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Testing/EC2Retest.md#check-unattended-recovery) before intervening, then verify a disposable guest’s data. | The same registered volume and data return. Record any manual step or automatic login separately. |
+| Standalone upgrade | Record the inventory, upgrade an idle Mac and run `spook ps -a` again. | The same guests appear. No connection starts without enrollment. |
+| Reused VM name | Run `spook run test --if-instance 11111111-1111-4111-8111-111111111111` on a stopped test guest with a different UUID. | The command fails and the guest stays stopped. |
+| Inventory only | Connect without `profiles.json`, then check status and the server inventory. | The server sees the Mac and its guests. It cannot start workloads. |
+| Lost connection | Revoke the host pin on a test server and restore it after the Mac disconnects. | The server rejects the revoked identity. Inventory resumes after trust is restored. |
+| Startup at boot | Install the connection, reboot an idle test Mac, then drain and uninstall the connection. | The Mac reconnects as the operator. Uninstall removes automatic startup and preserves enrollment. |
 
 ### Known issues
 
-Upgrade readiness is a snapshot. Installer checks again under its own lock. A successful directory listing leaves write access and guest startup untested. Storage probes can trigger a host privacy prompt or time out. The package leaves mount and privacy policies unchanged.
+The server preview supports trusted workloads on isolated infrastructure. Disposable jobs and GitHub runners require the operator and service to use the same account for read-only sharing. Disconnecting a Mac leaves running guests in place. Drain the host and finish work before removing startup or upgrading.
 
 ### How to report feedback
 
@@ -31,10 +34,10 @@ Upgrade readiness is a snapshot. Installer checks again under its own lock. A su
 
 ### Verify a CI-built download
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.8.2.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.9.0.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.8.2
+version=0.9.0
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -48,7 +51,7 @@ If you already have an independently trusted full commit SHA, set `commit` to th
 
 ### Install on a clean Mac
 
-Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Documentation/Reference/Homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
+Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.9.0/Documentation/Reference/Homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
@@ -62,4 +65,4 @@ spook service status
 man spook
 ```
 
-[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.8.2#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.8.2/Installer/Resources/spook.1) · [Changes since v0.8.1](https://github.com/Spooky-Labs/spooktacular/compare/v0.8.1...v0.8.2)
+[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.9.0#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.9.0/Installer/Resources/spook.1) · [Changes since v0.8.2](https://github.com/Spooky-Labs/spooktacular/compare/v0.8.2...v0.9.0)
