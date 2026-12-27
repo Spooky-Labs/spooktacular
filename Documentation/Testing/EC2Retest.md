@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.8.2**, including [upgrade readiness](#check-upgrade-readiness) and [unattended recovery](#check-unattended-recovery). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.9.0**, including [upgrade readiness](#check-upgrade-readiness) and [unattended recovery](#check-unattended-recovery). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](../Assets/first-boot.svg)
 
@@ -42,7 +42,7 @@ Start with a disposable host that has never run Spooktacular. Check [root user d
 
 For each upgrade baseline (0.7.0, 0.8.0 or 0.8.1), start on a separate clean host that has never had a newer version. Use the direct package and a dedicated service account. Confirm the receipt, app, CLI and running service [agree on the baseline](../Guides/Installation.md#repair-a-version-mismatch). A failed downgrade invalidates the baseline.
 
-Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.8.2, then run all three commands.
+Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.9.0, then run all three commands.
 
 ```sh
 job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
@@ -51,13 +51,13 @@ plutil -extract UserName raw -o - "$job"
 plutil -extract AssociatedBundleIdentifiers.0 raw -o - "$job"
 ```
 
-The first two values must stay unchanged. On 0.8.2 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
+The first two values must stay unchanged. On 0.9.0 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
 
 Reinstall the same package on the idle host and repeat the checks. To test downgrade refusal, use the 0.8.2 installer only when a newer build is installed on a disposable host. Expect failure before service unload. Confirm the receipt, app, CLI, loaded job and VM inventory are unchanged. Skip this case if a newer build is unavailable. Do not use 0.7.0 or 0.8.0 as the incoming installer.
 
 ## Check upgrade readiness
 
-Use an installed 0.8.2 CLI and service. Run `spook doctor --upgrade --json` as the operator and inspect the `Upgrade readiness` row. Also check that an ordinary `spook doctor` still passes on a healthy host while guests are active.
+Use an installed 0.9.0 CLI and service. Run `spook doctor --upgrade --json` as the operator and inspect the `Upgrade readiness` row. Also check that an ordinary `spook doctor` still passes on a healthy host while guests are active.
 
 | State | What to verify |
 | --- | --- |

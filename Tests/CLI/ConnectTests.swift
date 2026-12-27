@@ -1,0 +1,292 @@
+import Foundation
+import SwiftProtobuf
+import Testing
+@testable import SpookCore
+
+private func enrollment() throws -> URL {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                             attributes: [.posixPermissions: 0o700])
+    return root
+}
+
+@Test(arguments: ["connect https://localhost:7443", "connect run https://localhost", "connect install https://control.example",
+                  "connect uninstall"])
+func previewConnection(_ command: String) throws {
+    var cli = testCLI()
+    var messages = [String]()
+    cli.output = { messages.append($0) }
+    try cli.run(command.split(separator: " ").map(String.init) + ["--dry-run"])
+    #expect(cli.pending == nil)
+    #expect(messages.count == 1)
+    #expect(messages.first?.hasPrefix("Would") == true)
+}
+
+@Test(arguments: ["http://host", "https://u:p@host", "https://host/path", "https://host?a", "https://host#f",
+                  "https://host:0", "https://host:65536"])
+func rejectInvalidEndpoint(_ url: String) throws {
+    for words in [["connect"], ["connect", "install"]] {
+        var cli = testCLI()
+        #expect(throws: Failure.self) { try cli.run(words + [url, "--dry-run"]) }
+        #expect(cli.pending == nil)
+    }
+}
+
+@Test func foregroundAndStatus() throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    var cli = testCLI()
+    try cli.run(["connect", "https://localhost:7443", "--directory", root.path])
+    #expect(cli.pending != nil)
+    let endpoint = "https://localhost:7443"
+    try Data(endpoint.utf8).write(to: root.appendingPathComponent("connected"))
+    #expect(ConnectionStatus(root: root).recentEndpoint == nil)
+    let fd = open(root.appendingPathComponent("lock").path, O_CREAT | O_RDWR, 0o600)
+    defer { close(fd) }
+    try #require(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0)
+    #expect(ConnectionStatus(root: root).recentEndpoint == endpoint)
+    var output = ""
+    cli.output = { output = $0 }
+    try cli.run(["connect", "status", "--directory", root.path, "--json"])
+    #expect(output.contains("localhost"))
+}
+
+private actor SimulatedDaemon {
+    static let identity = "B7782789-2739-4794-B706-1C31697CE357"
+    let root: URL
+    var rows = [Status]()
+    var operations = [Request.Command]()
+    init(root: URL, installed: Bool) throws {
+        self.root = root
+        if installed {
+            var machine = sample("agent")
+            machine.instanceID = UUID(uuidString: Self.identity)
+            rows = [Status(machine: machine, state: "stopped")]
+        }
+    }
+
+    func reply(_ request: Request, _: ContinuousClock.Instant) throws -> Response {
+        operations.append(request.command)
+        switch request.command {
+        case .info: return Response(serviceVersion: spookVersion, volumeFree: 512 * gib, canShareOperatorDirectory: true)
+        case .ps, .inspect: return Response(machines: rows)
+        case .create:
+            guard request.protocolVersion == guardedRequestVersion, request.expectedInstance?.uuidString == Self.identity,
+                  request.source == "pristine", request.ephemeral == true,
+                  request.account?.remoteLogin == false, request.password == nil, rows.isEmpty else { throw ConnectProblem.denied }
+            let machine = Machine(name: request.name, guest: .macos, user: request.user, cpus: 2,
+                                  memory: 4 * gib, disk: 32 * gib, mac: "02:00:00:00:00:01",
+                                  subnet: "192.168.64", firstBoot: true, ephemeral: true, instanceID: UUID())
+            rows = [Status(machine: machine, state: "stopped")]
+            return Response(machines: rows)
+        case .run, .stop, .rm:
+            guard let machine = rows.first?.machine, machine.instanceID == request.expectedInstance,
+                  machine.name == request.name, request.protocolVersion == guardedRequestVersion else { throw ConnectProblem.denied }
+            if request.command == .run {
+                if machine.firstBoot {
+                    guard (request.password?.count ?? 0) >= 32 else { throw ConnectProblem.denied }
+                    if let share = request.share {
+                        try Data(share.utf8).write(to: root.appendingPathComponent("share"), options: .atomic)
+                    }
+                } else if request.password != nil { throw ConnectProblem.denied }
+                rows = [Status(machine: machine, state: "running")]
+            } else if machine.ephemeral == true {
+                guard request.force else { throw ConnectProblem.denied }
+                rows.removeAll()
+                try Data("removed".utf8).write(to: root.appendingPathComponent("removed"))
+            } else {
+                guard !request.force, request.command == .stop else { throw ConnectProblem.denied }
+                rows = [Status(machine: machine, state: "stopped")]
+            }
+            return Response()
+        default: throw ConnectProblem.denied
+        }
+    }
+}
+
+private func simulator(_ root: URL, _ daemon: SimulatedDaemon) -> ConnectRuntime {
+    ConnectRuntime(root: root, transport: { request, deadline in try await daemon.reply(request, deadline) })
+}
+
+@Test func jobUsesGuardedXPC() async throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let daemon = try SimulatedDaemon(root: root, installed: false)
+    let runtime = simulator(root, daemon)
+    let id = try #require(UUID(uuidString: SimulatedDaemon.identity))
+    let profile = ConnectProfile(kind: .job, source: "pristine", instance: id, resultOrigin: "https://results.example")
+    var job = ConnectJob()
+    job.deadline = .init(date: Date().addingTimeInterval(300))
+    job.userData = Data("echo ok".utf8)
+    job.resultToken = String(repeating: "b", count: 64)
+    job.resultURL = "https://results.example/v1/results/other"
+    await #expect(throws: ConnectProblem.denied) { try await runtime.cloneJob(profile, id: "one", job: job) }
+    #expect(await daemon.operations.isEmpty)
+    job.resultURL = "https://results.example/v1/results/one"
+    let machine = try await runtime.cloneJob(profile, id: "one", job: job)
+    let instance = try #require(machine.instanceID)
+    try await runtime.boot(machine, profile: profile, job: job)
+    let share = runtime.jobDirectory(instance)
+    #expect(try Data(contentsOf: share.appendingPathComponent("spook-job.sh")) == job.userData)
+    let binding = ConnectBinding(name: machine.name, profile: "test", generation: 1, instance: instance,
+                                 disposable: true, digest: try profile.digest)
+    try await runtime.discardJob(binding)
+    #expect(!FileManager.default.fileExists(atPath: share.path))
+    #expect(await daemon.operations == [.create, .run, .ps, .stop])
+}
+
+@Test func restartNeverStopsReplacement() async throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let daemon = try SimulatedDaemon(root: root, installed: true)
+    let runtime = simulator(root, daemon)
+    let profile = ConnectProfile(kind: .job, source: "pristine", instance: UUID(), resultOrigin: "https://results.example")
+    var journal = ConnectJournal()
+    journal.work["test"] = ConnectBinding(name: "agent", profile: "test", generation: 1, instance: UUID(),
+                                         disposable: true, digest: try profile.digest, deadline: Date.distantPast)
+    let file = root.appendingPathComponent("state.json")
+    try JSONEncoder().encode(journal).write(to: file)
+    let controller = try ConnectController(runtime: runtime, profiles: ["test": profile])
+    await controller.reapJobs()
+    let saved = try JSONDecoder().decode(ConnectJournal.self, from: Data(contentsOf: file))
+    #expect(saved.retired?.contains("test") == true)
+    #expect(await daemon.operations == [.ps])
+}
+
+// Only the test bundle accepts a simulated daemon. Production spook has no
+// environment switch, hidden command or alternative path for bypassing XPC.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SPOOK_LOOPBACK_FIXTURE"] != nil))
+func connectLoopbackFixture() async throws {
+    let env = ProcessInfo.processInfo.environment
+    let root = URL(fileURLWithPath: try #require(env["SPOOK_LOOPBACK_FIXTURE"]), isDirectory: true)
+    let port = try #require(UInt16(env["SPOOK_LOOPBACK_PORT"] ?? ""))
+    let daemon = try SimulatedDaemon(root: root, installed: env["SPOOK_LOOPBACK_MODE"] == "agent")
+    let connection = ServerConnection(endpoint: "https://localhost:\(port)",
+        runtime: simulator(root.appendingPathComponent("pki/host"), daemon))
+    let task = Task { try await connection.run() }
+    defer { task.cancel() }
+    while FileManager.default.fileExists(atPath: root.path) && !FileManager.default.fileExists(atPath: root.appendingPathComponent("finish").path) {
+        try await Task.sleep(for: .milliseconds(200))
+    }
+}
+
+struct ConnectSessionTests {
+  func apply(_ c: ConnectCommand, to host: ConnectController) async -> ConnectOutcome? {
+    let (events, out) = AsyncStream<ConnectRequest>.makeStream()
+    await host.handle(c, output: out) { _ in throw ConnectProblem.denied }
+    out.finish()
+    var last: ConnectOutcome?
+    for await request in events { last = request.result }
+    return last
+  }
+  @Test func fencesAndReplay() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let runtime = ConnectRuntime(root: dir)
+    let host = try ConnectController(runtime: runtime, profiles: [:])
+    await host.begin("current")
+    var c = ConnectCommand.with {
+      $0.commandID = String(repeating: "a", count: 32)
+      $0.acceptBefore = .init(date: Date().addingTimeInterval(30))
+      $0.sessionID = "old"
+      $0.setDrain.enabled = true
+    }
+    #expect(await apply(c, to: host)?.stage == .rejected)
+    c.sessionID = "current"
+    #expect(await apply(c, to: host)?.stage == .completed)
+    let restarted = try ConnectController(runtime: runtime, profiles: [:])
+    await restarted.begin("current")
+    #expect(await apply(c, to: restarted)?.stage == .completed)
+    c.setDrain.enabled = false
+    #expect(await apply(c, to: restarted)?.stage == .rejected)
+    c.commandID = String(repeating: "b", count: 32)
+    c.acceptBefore = .init(date: Date().addingTimeInterval(-1))
+    #expect(await apply(c, to: restarted)?.stage == .rejected)
+    c.acceptBefore = .init(date: Date().addingTimeInterval(10))
+    c.stop.expectedInstanceID = UUID().uuidString
+    c.stop.workloadID = "unknown"
+    #expect(await apply(c, to: restarted)?.stage == .rejected)
+  }
+  @Test func profileHashBindsSource() throws {
+    let instance = UUID()
+    let a = ConnectProfile(
+      kind: .agent, source: "a", instance: instance)
+    let b = ConnectProfile(
+      kind: .agent, source: "b", instance: instance)
+    #expect(try a.digest != b.digest)
+  }
+}
+
+@Test(arguments: ["http://results.example", "https://user@results.example", "https://host/path",
+                  "https://host?query", "https://host#fragment"])
+func rejectsUnpinnedOrigins(origin: String) {
+  let profile = ConnectProfile(kind: .job, source: "seed", instance: UUID(), resultOrigin: origin)
+  #expect(!profile.valid)
+}
+
+@Test func runnerStagesSingleUseTicketAfterBoot() async throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let daemon = try SimulatedDaemon(root: root, installed: false)
+    let runtime = simulator(root, daemon)
+    let source = try #require(UUID(uuidString: SimulatedDaemon.identity))
+    let profile = ConnectProfile(kind: .runner, source: "pristine", instance: source, resultOrigin: "https://runner.example")
+    let control = try ConnectController(runtime: runtime, profiles: ["ci": profile])
+    await control.begin("live")
+    var command = ConnectCommand()
+    command.commandID = String(repeating: "c", count: 32)
+    command.sessionID = "live"
+    command.acceptBefore = .init(date: Date().addingTimeInterval(30))
+    command.start.profileID = "ci"
+    command.start.generation = 1
+    command.start.profileSha256 = try profile.digest
+    command.start.workloadID = "gh-build"
+    let (_, out) = AsyncStream<ConnectRequest>.makeStream()
+    let ticket = String(repeating: "d", count: 64)
+    await control.handle(command, output: out) { request in
+        #expect(request.guestRedemption)
+        #expect(request.sessionID == "live")
+        #expect(await daemon.operations == [.create, .run])
+        let instance = await daemon.rows.first?.machine.instanceID?.uuidString
+        #expect(request.instanceID == instance)
+        return ticket
+    }
+    out.finish()
+    let rows = await daemon.rows
+    let instance = try #require(rows.first?.machine.instanceID)
+    let dir = runtime.jobDirectory(instance)
+    #expect(try String(contentsOf: dir.appendingPathComponent("runner-url"), encoding: .utf8) == "https://runner.example/v1/runners/gh-build")
+    #expect(try String(contentsOf: dir.appendingPathComponent("runner-header"), encoding: .utf8) == "Authorization: Bearer " + ticket + "\n")
+    let state = try String(contentsOf: root.appendingPathComponent("state.json"), encoding: .utf8)
+    #expect(!state.contains(ticket))
+}
+
+@Test func connectionChecksServiceBeforeAdvertisingProfiles() throws {
+    let connection = ServerConnection(endpoint: "https://localhost", runtime: ConnectRuntime(root: FileManager.default.temporaryDirectory))
+    let separate = Response(serviceVersion: spookVersion, canShareOperatorDirectory: false)
+    #expect(throws: Failure.self) { try connection.checkService(Response(), profiles: [:]) }
+    try connection.checkService(separate, profiles: [:])
+    for kind in [ConnectProfile.Kind.job, .runner] {
+        let profile = ConnectProfile(kind: kind, source: "seed", instance: UUID(), resultOrigin: "https://results.example")
+        #expect(throws: Failure.self) { try connection.checkService(separate, profiles: ["ci": profile]) }
+    }
+}
+
+@Test func privateEnrollmentAndProfileValidation() throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let connection = ServerConnection(endpoint: "https://localhost", runtime: ConnectRuntime(root: root))
+    let key = root.appendingPathComponent("host.key")
+    for name in ["host.key", "host.pem", "ca.pem"] {
+        try Data("fixture".utf8).write(to: root.appendingPathComponent(name))
+    }
+    try #require(chmod(key.path, 0o644) == 0)
+    #expect(throws: Failure.self) { try connection.validateEnrollment() }
+    try #require(chmod(key.path, 0o600) == 0)
+    try connection.validateEnrollment()
+    #expect(try connection.profiles().isEmpty)
+    let invalid = #"{"ci":{"source":"seed","kind":"agent","instance":"B7782789-2739-4794-B706-1C31697CE357","publicKey":"ignored"}}"#
+    try Data(invalid.utf8).write(to: root.appendingPathComponent("profiles.json"))
+    #expect(throws: Failure.self) { try connection.profiles() }
+}

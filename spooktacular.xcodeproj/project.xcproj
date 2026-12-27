@@ -35,6 +35,30 @@
       "version": {
         "up-to-next-major-version": "1.7.0",
       },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/grpc/grpc-swift-protobuf.git",
+      "version": {
+        "version": "2.5.0",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/grpc/grpc-swift-nio-transport.git",
+      "version": {
+        "version": "2.13.3",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/grpc/grpc-swift-2.git",
+      "version": {
+        "version": "2.4.4",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/apple/swift-protobuf.git",
+      "version": {
+        "version": "1.44.0",
+      },
     },
   ],
   "files": [
@@ -91,7 +115,7 @@
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "INFOPLIST_KEY_NSRemovableVolumesUsageDescription": "Spooktacular reads and writes virtual machines and snapshots on storage volumes you select.",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.8.2",
+        "MARKETING_VERSION": "0.9.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",
@@ -112,12 +136,28 @@
           "product-name": "Noora",
           "build-phase": { "build-phase": "frameworks" },
         }, {
+          "package": "grpc-swift-2",
+          "product-name": "GRPCCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "grpc-swift-nio-transport",
+          "product-name": "GRPCNIOTransportHTTP2",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "grpc-swift-protobuf",
+          "product-name": "GRPCProtobuf",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "swift-argument-parser",
           "product-name": "ArgumentParser",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "swift-configuration",
           "product-name": "Configuration",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-protobuf",
+          "product-name": "SwiftProtobuf",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

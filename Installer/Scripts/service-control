@@ -28,14 +28,84 @@ read_record() {
 }
 loaded() {
     local result=0
-    launchctl print "system/$label" >/dev/null 2>&1 || result=$?
+    launchctl print "system/${1:-$label}" >/dev/null 2>&1 || result=$?
     case "$result" in
         0) return 0 ;;
         113) return 1 ;; # No such service in the system domain.
         *) fail "Cannot confirm service state. Refusing to change it." ;;
     esac
 }
+# The connection has its own opt-in record. Only the registered operator
+# may configure it. The job always runs unprivileged, including before login.
+link_label=com.spooktacular.app.connect
+link_job=/Library/LaunchDaemons/$link_label.plist
+link_record="$config/$link_label.plist"
+[[ ! -L $link_record && ! -L $link_job ]] || fail "Unexpected connection symlink."
+check_link() {
+    if [[ -e $link_job ]]; then
+        [[ -f $link_record ]] && cmp -s "$link_record" "$link_job" || fail "Unexpected connection job."
+    elif loaded "$link_label"; then
+        fail "Unmanaged connection is loaded."
+    fi
+}
+remove_link() {
+    check_link
+    if [[ -e $link_job ]]; then
+        if loaded "$link_label"; then launchctl bootout "system/$link_label"; fi
+        rm "$link_job"
+    fi
+}
+restore_link() {
+    [[ -f $link_record ]] || return 0
+    check_link
+    [[ $(plutil -extract UserName raw -o - "$link_record") == "$(id -un "$owner")" ]] ||
+        fail "Check the connection operator account."
+    if [[ ! -e $link_job ]]; then
+        install -o root -g wheel -m 644 "$link_record" "$link_job"
+    fi
+    loaded "$link_label" || launchctl bootstrap system "$link_job"
+}
 case "$1" in
+    connect-install|connect-uninstall)
+        [[ -f $record ]] || fail "Configure the service first."
+        read_record
+        [[ ${SUDO_UID:-} == "$owner" ]] || fail "Run spook connect as the registered operator."
+        if [[ $1 == connect-uninstall ]]; then
+            remove_link
+            if [[ -f $link_record ]]; then rm "$link_record"; fi
+            exit 0
+        fi
+        [[ -f $job && $# -eq 2 ]] || fail "Check the service and server endpoint."
+        [[ $2 =~ ^https://[a-zA-Z0-9._-]+(:[0-9]{1,5})?/?$ ]] || fail "Use an HTTPS DNS name or IPv4 address."
+        port=${BASH_REMATCH[1]:-}
+        if [[ -n $port ]]; then
+            port=${port#:}
+            (( 10#$port >= 1 && 10#$port <= 65535 )) || fail "Invalid server port."
+        fi
+        check_link
+        if [[ -e $link_record ]]; then
+            [[ $(plutil -extract ProgramArguments.2 raw -o - "$link_record") == "$2" ]] ||
+                fail "Drain the host and run spook connect uninstall before changing servers."
+        else
+            operator=$(id -un "$owner")
+            [[ $operator =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid operator."
+            cat > "$link_record.new" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>$link_label</string>
+  <key>ProgramArguments</key><array><string>$client</string><string>connect</string><string>$2</string></array>
+  <key>UserName</key><string>$operator</string>
+  <key>AssociatedBundleIdentifiers</key><array><string>com.spooktacular.app</string></array>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>Umask</key><integer>63</integer>
+</dict></plist>
+PLIST
+            plutil -lint "$link_record.new"
+            mv "$link_record.new" "$link_record"
+        fi
+        restore_link
+        ;;
     detach)
         if [[ ! -f $record ]]; then
             if [[ -e $job ]] || loaded; then fail "Unmanaged service detected. Leave it in place."; fi
@@ -51,7 +121,10 @@ case "$1" in
                     fail "Could not verify service state. The daemon is still installed."
                 grep -Fxq 'Maintenance      ready' <<<"$report" ||
                     fail "Resume paused VMs, shut down all guests and wait for pending work. Check spook ps -a and, on 0.8.2 or later, spook doctor --upgrade before retrying."
+                remove_link
                 launchctl bootout "system/$label"
+            else
+                remove_link
             fi
             rm "$job"
         elif loaded; then
@@ -119,6 +192,7 @@ PLIST
             install -o root -g wheel -m 644 "$record" "$job"
         fi
         loaded || launchctl bootstrap system "$job"
+        restore_link
         echo "Spooktacular operator: $(id -un "$owner"). Run spook service status as that user."
         ;;
     *) fail "Expected configure, restore or detach." ;;

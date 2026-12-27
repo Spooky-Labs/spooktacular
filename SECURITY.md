@@ -18,13 +18,14 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, us
 
 ![](.github/art/security.svg)
 
-These boundaries describe v0.8.2. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
+These boundaries describe v0.9.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
 | Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and uses the configured service account’s file access. |
 | Host to stopped disk | The [signed writer](Sources/CLI/Guest/UserData.swift) checks the mounted device and writes fixed guest paths under sudo. | Review the script as guest root code. Keep private keys and credentials out of the image. Verify the server independently before first login. |
 | Host to guest | Operators choose and configure their own clients. Spooktacular opens no guest SSH sessions. | Verify the guest fingerprint through an independent trusted channel. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
+| Enrolled Mac to server | The operator opts in to an outbound mutual TLS connection. Local profiles limit what the server can start. | Protect the enrollment directory and server. Approve only trusted job scripts and isolate disposable guests. Drain before disconnecting and revoke the certificate pin when retiring a Mac. |
 | Runner setup | The [example scripts](examples/README.md) switch to the guest user before downloading software and verify SHA-256 before installation. | Review the script and checksum source. Keep registration tokens and personal credentials out of the script. |
 | Build to operator | Apple signatures identify the publisher. CI provenance binds the downloads to the release workflow. | Verify the version, signer, commit and bytes. A valid signature cannot guarantee correct behavior. |
 

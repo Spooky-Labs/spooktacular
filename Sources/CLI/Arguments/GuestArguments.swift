@@ -1,4 +1,10 @@
 import ArgumentParser
+import Foundation
+
+private func instanceUUID(_ value: String) throws -> UUID {
+    guard let uuid = UUID(uuidString: value) else { throw ValidationError("Supply a valid instance UUID.") }
+    return uuid
+}
 
 extension Spook {
     /// Create a macOS VM or import an installed Linux disk.
@@ -22,6 +28,8 @@ extension Spook {
         @Option(help: "Installed ARM64 EFI raw disk.", completion: .file()) var image: String?
         /// Source template.
         @Option(help: "Source template.", completion: .templates) var from: String?
+        /// Only clone a template captured from this instance.
+        @Option(help: "Require the source VM UUID recorded in the template.", transform: instanceUUID) var ifSourceInstance: UUID?
         /// First administrator's display name.
         @Option(help: "First administrator's display name.") var fullName: String?
         /// Enable graphical automatic login.
@@ -53,6 +61,8 @@ extension Spook {
             commandName: "run", abstract: "Start a stopped machine.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Prevent a delayed command from targeting a replacement VM.
+        @Option(help: "Require the target VM to have this instance UUID.", transform: instanceUUID) var ifInstance: UUID?
         /// Persistent data volumes attached for this boot.
         @Option(help: "Attach a named data disk for this boot. Repeatable.") var volume: [String] = []
         /// Read-only installation directory.
@@ -97,6 +107,8 @@ extension Spook {
             commandName: "stop", abstract: "Request shutdown without cutting power.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Prevent a delayed command from targeting a replacement VM.
+        @Option(help: "Require the target VM to have this instance UUID.", transform: instanceUUID) var ifInstance: UUID?
         /// Cut power. Unsaved work can be lost.
         @Flag(help: "Cut power. Unsaved work can be lost.") var force = false
     }
@@ -108,6 +120,8 @@ extension Spook {
             commandName: "rm", abstract: "Delete a stopped VM and its snapshots.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
+        /// Prevent a delayed command from targeting a replacement VM.
+        @Option(help: "Require the target VM to have this instance UUID.", transform: instanceUUID) var ifInstance: UUID?
         /// Confirm deletion or replacement.
         @Flag(help: "Confirm deletion or replacement.") var yes = false
     }

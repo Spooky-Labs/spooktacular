@@ -157,3 +157,21 @@ func exchangeAsync(_ request: Request, image: FileHandle? = nil, over connection
     try Task.checkCancellation()
     return try decodeResponse(bytes)
 }
+
+extension Request {
+    /// Older daemons must reject requests with an instance precondition.
+    var wireRequest: Request {
+        var wire = self
+        if expectedInstance != nil { wire.protocolVersion = guardedRequestVersion }
+        return wire
+    }
+}
+
+extension Response {
+    func checked() throws -> Response {
+        guard protocolVersion == spookProtocolVersion else {
+            throw Failure("Incompatible service protocol. Update the CLI and daemon together.")
+        }
+        return self
+    }
+}

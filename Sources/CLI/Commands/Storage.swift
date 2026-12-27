@@ -81,7 +81,10 @@ extension CLI {
             defer { renderer.stop() }
             reply = try send(job, image: image, files: files)
         }
-        if job.command == .image && !asJSON { output(reply.message) }
+        if asJSON, job.expectedInstance != nil {
+            guard let clone = reply.machines.first else { throw Failure("Missing clone identity.") }
+            try json(clone)
+        } else if job.command == .image && !asJSON { output(reply.message) }
         else { try result(reply.message) }
     }
 }

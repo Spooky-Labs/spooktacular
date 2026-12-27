@@ -135,6 +135,22 @@ This read-only check may trigger a macOS privacy prompt on the host.
 A missing or inaccessible directory fails the check.
 A successful check does not establish write access or bootability.
 A failed check exits 3.
+.It Cm connect run Ar url Op Fl Fl directory Ar path
+Connect to Spooktacular Server over mutual TLS until interrupted.
+The word
+.Cm run
+is optional.
+Store host.pem, host.key, and ca.pem in a private directory
+(default ~/.spook-server).
+Without profiles.json the server receives inventory and cannot start guests.
+.It Cm connect install Ar url
+Start the connection at boot under the registered operator account.
+Requires administrator authorization and enrollment in ~/.spook-server.
+.It Cm connect status Op Fl Fl directory Ar path
+Show boot registration and recent local inventory stream activity.
+.It Cm connect uninstall
+Stop and remove boot registration, preserving enrollment and job state.
+Drain the host and finish jobs first.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
 Use this command to check connectivity in scripts.
@@ -314,11 +330,23 @@ The guest reads both the usual home file and
 Revoke offline grants in the latter file as guest root.
 Snapshot restores can reinstate keys.
 Create templates before adding offline keys.
+.It Fl -if-source-instance Ar uuid
+With
+.Fl -from ,
+require the template to record this source VM UUID.
+This checks the source identity only, not its contents.
+With
+.Fl -json ,
+return the new clone observation including its instance UUID.
 .It Fl -ephemeral
 Delete the VM and its snapshots on normal shutdown or explicit power-off.
 An abnormal exit may require manual cleanup.
 .El
 .Ss Starting and stopping
+With run, stop or rm, use
+.Fl -if-instance Ar uuid
+to refuse an operation if the VM name now refers to another instance.
+Obtain the UUID from the machine.instanceID field of inspect.
 .Bl -tag -width Ds
 .It Cm run Ar name Oo Fl -password-stdin Oc Oo Fl -volume Ar name Oc Op Fl -share Ar directory
 Start a stopped VM.

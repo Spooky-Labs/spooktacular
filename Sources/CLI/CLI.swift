@@ -23,23 +23,16 @@ struct CLI {
     func send(_ request: Request, image: FileHandle? = nil, files: GuestFiles? = nil) throws -> Response {
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
         let writer = files.map { GuestFileWriter(files: $0, noInput: noInput) }
-        return try checked(transport(request, image, writer))
+        return try transport(request.wireRequest, image, writer).checked()
     }
 
     /// Suspends until a validated reply arrives or the local request is cancelled.
     func sendAsync(_ request: Request) async throws -> Response {
         try Task.checkCancellation()
         if verbose { diagnostics?("spook → spookd  \(request.command.rawValue)") }
-        let response = try await asyncTransport(request, .now + .seconds(60))
+        let response = try await asyncTransport(request.wireRequest, .now + .seconds(60))
         try Task.checkCancellation()
-        return try checked(response)
-    }
-
-    private func checked(_ response: Response) throws -> Response {
-        guard response.protocolVersion == spookProtocolVersion else {
-            throw Failure("Incompatible service protocol. Update the CLI and daemon together.")
-        }
-        return response
+        return try response.checked()
     }
 
     /// Retrieves the current status and configuration for a named VM.
@@ -77,6 +70,10 @@ struct CLI {
         guard let action = try parse(arguments) else { return }
         let cli = self
         switch action {
+        case let a as Spook.ConnectRun: try connect(a)
+        case let a as Spook.ConnectInstall: try configureConnection(a.endpoint)
+        case let a as Spook.ConnectStatus: try connectionStatus(a)
+        case is Spook.ConnectUninstall: try configureConnection(nil)
         case is Spook.Info: try hostInfo()
         case let a as Spook.Doctor:
             try reportChecks(hostChecks(storage: a.storage, upgrade: a.upgrade))
@@ -88,13 +85,13 @@ struct CLI {
         case is Spook.Pull: try install(Request(command: .image))
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
-            try startMachine(a.name, piped: a.passwordStdin, volumes: a.volume, share: a.share)
+            try startMachine(a.name, piped: a.passwordStdin, volumes: a.volume, share: a.share, expected: a.ifInstance)
         case let a as Spook.Restart:
             try startMachine(a.name, restart: true, force: a.force)
-        case let a as Spook.Stop: try controlMachine(.stop, a.name, force: a.force)
+        case let a as Spook.Stop: try controlMachine(.stop, a.name, force: a.force, expected: a.ifInstance)
         case let a as Spook.Pause: try controlMachine(.pause, a.name)
         case let a as Spook.Resume: try controlMachine(.resume, a.name)
-        case let a as Spook.Rm: try controlMachine(.rm, a.name, force: a.yes)
+        case let a as Spook.Rm: try controlMachine(.rm, a.name, force: a.yes, expected: a.ifInstance)
         case let a as Spook.Inspect: try json(inspect(a.name))
         case let a as Spook.Ip:
             let ip = try inspect(a.name).machine.ip

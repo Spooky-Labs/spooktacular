@@ -33,12 +33,14 @@ check_service = lambda do |root, account, uid|
     chown() { [[ "$1" == "$TEST_ACCOUNT" && "$2" == "$storage" ]]; }
     install() { cp "$7" "$8"; }
     launchctl() {
+        local marker="$TEST_ROOT/loaded"
+        if [[ "$*" == *com.spooktacular.app.connect* ]]; then marker="$TEST_ROOT/connection"; fi
         case "$1" in
             print)
                 [[ $TEST_REPORT != unknown ]] || return 1
-                [[ -e "$TEST_ROOT/loaded" ]] || return 113 ;;
-            bootstrap) touch "$TEST_ROOT/loaded" ;;
-            bootout) rm "$TEST_ROOT/loaded" ;;
+                [[ -e "$marker" ]] || return 113 ;;
+            bootstrap) touch "$marker" ;;
+            bootout) rm "$marker" ;;
             *) exit 1 ;;
         esac
     }
@@ -53,8 +55,8 @@ check_service = lambda do |root, account, uid|
   job = "#{root}/Library/LaunchDaemons/com.spooktacular.app.daemon.plist"
   storage = "#{root}/Library/Application Support/Spooktacular"
   [File.dirname(job), File.dirname(storage)].each { |dir| FileUtils.mkdir_p(dir) }
-  call = lambda do |args, report = "ready", success = true|
-    env = { "TEST_ROOT" => root, "TEST_REPORT" => report, "SUDO_UID" => "501",
+  call = lambda do |args, report = "ready", success = true, caller = "501"|
+    env = { "TEST_ROOT" => root, "TEST_REPORT" => report, "SUDO_UID" => caller,
             "TEST_ACCOUNT" => account, "TEST_UID" => uid }
     out, err, status = Open3.capture3(env, "/bin/bash", script, *args)
     raise "Unexpected #{args} result for #{report}: #{out} #{err}" unless status.success? == success
@@ -96,16 +98,39 @@ check_service = lambda do |root, account, uid|
   conflict.call("operator", other)
   conflict.call("_vmservice", account)
   raise "Changed active job" unless File.read(job) == original && File.exist?("#{root}/loaded")
+  link = File.join(File.dirname(job), "com.spooktacular.app.connect.plist")
+  origin = "https://control.example.org:7443"
+  call.call(["connect-install", origin], "ready", false, "502")
+  %w[https://host/</string> https://host:0 https://host:65536 http://host].each do |bad|
+    call.call(["connect-install", bad], "ready", false)
+  end
+  raise "Refused opt-in changed startup" if File.exist?(link)
+  call.call(["connect-install", origin])
+  call.call(["connect-install", origin])
+  call.call(["connect-install", "https://other.example.org"], "ready", false)
+  link_config = JSON.parse(IO.popen(["plutil", "-convert", "json", "-o", "-", link], &:read))
+  raise "Connection could run as wrong user" unless link_config.fetch("UserName") == "operator"
+  raise "Unexpected connection program" unless link_config.fetch("ProgramArguments") ==
+    ["#{root}/Applications/Spooktacular.app/Contents/Helpers/spook", "connect", origin]
+  call.call(["connect-uninstall"], "ready", false, "502")
+  raise "Not persistent" unless link_config.fetch("KeepAlive")
   %w[busy unknown unavailable].each do |report|
     error = call.call(["detach"], report, false)
     raise "Missing busy-host guidance" if report == "busy" && !error.include?("spook doctor --upgrade")
     raise "Detached active service" unless File.exist?("#{root}/loaded") && File.read(job) == original
   end
+  raise "Busy upgrade detached connection" unless File.exist?(link) && File.exist?("#{root}/connection")
   call.call(["detach"])
+  raise "Connection left running" if File.exist?(link) || File.exist?("#{root}/connection")
   conflict.call("operator", other)
   raise "Service still present" if File.exist?(job) || File.exist?("#{root}/loaded")
   call.call(["restore"])
   call.call(["configure"])
+  raise "Upgrade lost opt-in" unless File.exist?(link) && File.exist?("#{root}/connection")
+  call.call(["connect-uninstall"])
+  call.call(["connect-uninstall"])
+  call.call(["restore"])
+  raise "Uninstall left connection" if File.exist?(link) || File.exist?("#{root}/connection")
   raise "Operator changed" unless File.read(job) == original
   raise "Data loss" unless File.read("#{storage}/disk") == "preserved"
   # Simulate the operator record retained by an earlier package after detach.

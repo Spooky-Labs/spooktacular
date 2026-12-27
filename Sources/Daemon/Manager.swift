@@ -175,8 +175,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     /// - Returns: Output and observations for the selected command.
     /// - Throws: A validation, storage, or runtime error if the operation cannot complete.
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
-        guard request.protocolVersion == spookProtocolVersion else {
+        guard request.protocolVersion == (request.expectedInstance == nil ? spookProtocolVersion : guardedRequestVersion) else {
             throw Failure("Unsupported XPC protocol version. Update the CLI and daemon together.")
+        }
+        if request.expectedInstance != nil {
+            let cloning = request.command.stagesGuestFiles || [.create, .createPlaced].contains(request.command)
+            guard cloning ? request.source != nil : [.run, .stop, .rm].contains(request.command) else {
+                throw Failure("Invalid instance guard.")
+            }
         }
         try location?.check()
         switch request.command {
@@ -246,7 +252,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         let virtualization = enabled("com.apple.security.virtualization")
         let vmnet = enabled("com.apple.developer.networking.vmnet")
-        return Response(message: """
+        return Response(serviceVersion: spookVersion, message: """
         Service          spookd \(spookVersion) online
         Virtualization   \(virtualization ? "entitled" : "missing entitlement")
         vmnet            \(vmnet ? "entitled" : "missing entitlement")
@@ -255,7 +261,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""), volumeFree: try? LibraryStorage.available(root), storagePath: root.path,
             storageWritable: FileManager.default.isWritableFile(atPath: root.path),
             virtualizationEntitled: virtualization,
-            vmnetEntitled: vmnet, upgradeBlockers: blockers)
+            vmnetEntitled: vmnet, canShareOperatorDirectory: operatorID == geteuid(), upgradeBlockers: blockers)
     }
 
     private func dispatchNamed(_ request: Request, image: FileHandle?) async throws -> Response {
@@ -290,6 +296,9 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             return Response(message: "Removed template \(name).")
         }
         guard let record = records[name] else { throw Failure("Unknown machine '\(name)'.") }
+        if let expected = request.expectedInstance, record.instanceID != expected {
+            throw Failure("VM instance changed. Check the current UUID.")
+        }
         if request.command == .inspect {
             let machines = await inventory([record])
             return Response(machines: machines)
