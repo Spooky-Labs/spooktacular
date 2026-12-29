@@ -3,7 +3,7 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.9.0"
+let spookVersion = "0.10.0"
 
 /// Version 2 removes online key delivery and guest probes. Reject older requests before changing a VM.
 let spookProtocolVersion = 2
@@ -89,6 +89,10 @@ struct Request: Codable {
         case rm
         /// Cache the latest supported macOS restore image.
         case image
+        /// Serialize an immutable local template to an operator-supplied file.
+        case templateExport
+        /// Look up or import a verified, digest-addressed VM template.
+        case templateImport
         /// Capture a stopped machine as a reusable template.
         case templateCreate
         /// Read the template catalog.
@@ -170,6 +174,8 @@ struct Request: Codable {
     var storageMount: String?
     /// Opt in to partial results. Older clients expect storage failures to throw.
     var detailedStorage: Bool?
+    /// Full immutable OCI manifest identity. Registry credentials stay in the CLI.
+    var imageDigest: String?
 
     /// Accepts one absolute mount point, never a device path or relative component.
     static func validMount(_ path: String) -> Bool {

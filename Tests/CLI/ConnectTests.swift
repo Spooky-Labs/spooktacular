@@ -73,10 +73,11 @@ private actor SimulatedDaemon {
         case .create:
             guard request.protocolVersion == guardedRequestVersion, request.expectedInstance?.uuidString == Self.identity,
                   request.source == "pristine", request.ephemeral == true,
-                  request.account?.remoteLogin == false, request.password == nil, rows.isEmpty else { throw ConnectProblem.denied }
-            let machine = Machine(name: request.name, guest: .macos, user: request.user, cpus: 2,
-                                  memory: 4 * gib, disk: 32 * gib, mac: "02:00:00:00:00:01",
-                                  subnet: "192.168.64", firstBoot: true, ephemeral: true, instanceID: UUID())
+                  (request.guest == .linux ? request.account == nil : request.account?.remoteLogin == false),
+                  request.password == nil, rows.isEmpty else { throw ConnectProblem.denied }
+            let machine = Machine(name: request.name, guest: request.guest, user: request.user, cpus: request.cpus ?? 2,
+                                  memory: request.memory ?? 4 * gib, disk: request.disk ?? 32 * gib, mac: "02:00:00:00:00:01",
+                                  subnet: "192.168.64", firstBoot: request.guest == .macos, ephemeral: true, instanceID: UUID())
             rows = [Status(machine: machine, state: "stopped")]
             return Response(machines: rows)
         case .run, .stop, .rm:
@@ -106,6 +107,41 @@ private actor SimulatedDaemon {
 
 private func simulator(_ root: URL, _ daemon: SimulatedDaemon) -> ConnectRuntime {
     ConnectRuntime(root: root, transport: { request, deadline in try await daemon.reply(request, deadline) })
+}
+
+@Test(arguments: ["macos", "linux"])
+func launchClonesPinnedTemplate(os: String) async throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let daemon = try SimulatedDaemon(root: root, installed: false)
+    let runtime = simulator(root, daemon)
+    let id = try #require(UUID(uuidString: SimulatedDaemon.identity))
+    var profile = ConnectProfile(kind: .launch, source: "pristine", instance: id, os: os, diskGiB: 64)
+    var config = Spooktacular_Server_V1alpha1_LaunchConfiguration()
+    config.os = os
+    config.diskBytes = 64 * gib
+    config.memoryBytes = 8 * gib
+    config.vcpus = 4
+    config.userData = Data("echo inside-guest".utf8)
+    await #expect(throws: ConnectProblem.denied) { try await runtime.provision(profile, launch: config) }
+    profile.allowUserData = true
+    var invalid = config
+    invalid.diskBytes = 32 * gib
+    await #expect(throws: ConnectProblem.denied) { try await runtime.provision(profile, launch: invalid) }
+    invalid = config
+    invalid.os = os == "macos" ? "linux" : "macos"
+    await #expect(throws: ConnectProblem.denied) { try await runtime.provision(profile, launch: invalid) }
+    #expect(await daemon.operations.isEmpty)
+    let machine = try await runtime.provision(profile, launch: config)
+    #expect(machine.cpus == 4)
+    #expect(machine.memory == config.memoryBytes)
+    #expect(machine.disk == config.diskBytes)
+    #expect(machine.guest.rawValue == os)
+    let instance = try #require(machine.instanceID)
+    try await runtime.boot(machine, profile: profile, userData: config.userData)
+    let file = runtime.jobDirectory(instance).appendingPathComponent("user-data.sh")
+    #expect(try Data(contentsOf: file) == config.userData)
+    #expect(await daemon.operations == [.create, .run])
 }
 
 @Test func jobUsesGuardedXPC() async throws {
@@ -172,11 +208,11 @@ func connectLoopbackFixture() async throws {
 
 struct ConnectSessionTests {
   func apply(_ c: ConnectCommand, to host: ConnectController) async -> ConnectOutcome? {
-    let (events, out) = AsyncStream<ConnectRequest>.makeStream()
+    let out = ConnectOutput()
     await host.handle(c, output: out) { _ in throw ConnectProblem.denied }
     out.finish()
     var last: ConnectOutcome?
-    for await request in events { last = request.result }
+    try? await out.write { last = $0.result }
     return last
   }
   @Test func fencesAndReplay() async throws {
@@ -242,7 +278,7 @@ func rejectsUnpinnedOrigins(origin: String) {
     command.start.generation = 1
     command.start.profileSha256 = try profile.digest
     command.start.workloadID = "gh-build"
-    let (_, out) = AsyncStream<ConnectRequest>.makeStream()
+    let out = ConnectOutput()
     let ticket = String(repeating: "d", count: 64)
     await control.handle(command, output: out) { request in
         #expect(request.guestRedemption)
@@ -289,4 +325,45 @@ func rejectsUnpinnedOrigins(origin: String) {
     let invalid = #"{"ci":{"source":"seed","kind":"agent","instance":"B7782789-2739-4794-B706-1C31697CE357","publicKey":"ignored"}}"#
     try Data(invalid.utf8).write(to: root.appendingPathComponent("profiles.json"))
     #expect(throws: Failure.self) { try connection.profiles() }
+}
+
+@Test(arguments: [false, true])
+func ec2InventoryUsesOnlySelectedMetadata(network: Bool) async throws {
+    let value = await EC2Inventory.collect(network: network) { request in
+        #expect(request.url?.host == "169.254.169.254")
+        if request.httpMethod == "PUT" {
+            #expect(request.url?.path == "/latest/api/token")
+            #expect(request.value(forHTTPHeaderField: "X-aws-ec2-metadata-token-ttl-seconds") == "60")
+            return "session"
+        }
+        #expect(request.value(forHTTPHeaderField: "X-aws-ec2-metadata-token") == "session")
+        let path = request.url?.path ?? ""
+        switch path {
+        case "/latest/dynamic/instance-identity/document":
+            return #"{"instanceId":"i-test","imageId":"ami-test","accountId":"123","instanceType":"mac2.metal","region":"us-west-2","availabilityZone":"us-west-2a","privateIp":"192.0.2.9"}"#
+        case "/latest/meta-data/placement/host-id": return "h-demo"
+        default:
+            #expect(network)
+            #expect(!path.contains("iam") && !path.contains("user-data"))
+            if path.hasSuffix("/macs") || path.hasSuffix("/macs/") { return "aa:bb:cc:dd:ee:ff/\n../../invalid" }
+            if path.hasSuffix("/vpc-id") { return "vpc-test" }
+            return nil
+        }
+    }
+    let cloud = try #require(value)
+    #expect(cloud.instance == "i-test")
+    #expect(cloud.dedicatedHost == "h-demo")
+    #expect(cloud.privateIp == (network ? "192.0.2.9" : ""))
+    #expect(cloud.interfaces.map(\.vpc) == (network ? ["vpc-test"] : []))
+}
+
+@Test func metadataDeniedDoesNotFallBack() async {
+    let result = await EC2Inventory.collect(network: true) { request in
+        #expect(request.httpMethod == "PUT")
+        return nil
+    }
+    #expect(result == nil)
+    let metrics = InventorySharing().report(cloud: EC2Report())
+    #expect(!metrics.hasEc2 && metrics.addresses.isEmpty)
+    #expect(metrics.processors > 0 && metrics.memoryBytes > 0)
 }

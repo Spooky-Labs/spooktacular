@@ -24,6 +24,11 @@ struct ConnectJournal: Codable {
 actor ConnectController {
   let runtime: ConnectRuntime
   let profiles: [String: ConnectProfile]
+  let sharing: InventorySharing
+  private var cloud: EC2Report?
+  private var resources = HostResources()
+  private var io = HostIO()
+  func updateCloud(_ value: EC2Report?) { cloud = value }
   private var state: ConnectJournal
   private let file: URL
   private var busy = Set<String>()
@@ -36,17 +41,24 @@ actor ConnectController {
 
   init(runtime: ConnectRuntime, profiles: [String: ConnectProfile]) throws {
     self.runtime = runtime
+    sharing = .read(runtime.root)
     self.profiles = profiles
     file = runtime.root.appendingPathComponent("state.json")
     state =
       FileManager.default.fileExists(atPath: file.path)
       ? try JSONDecoder().decode(ConnectJournal.self, from: Data(contentsOf: file)) : ConnectJournal()
   }
-  func begin(_ id: String) {
+  func begin(_ id: String, sampling: ConnectSampling? = nil) {
     session = id
     sequence = 0
+    resources.resetCPU()
+    resources.observePressure(sampling)
+    io = HostIO()
   }
-  func end() { session = "" }
+  func end() {
+    session = ""
+    resources.observePressure(nil)
+  }
   private func persist() throws {
     try JSONEncoder().encode(state).write(to: file, options: .atomic)
   }
@@ -61,6 +73,10 @@ actor ConnectController {
     }
     sequence += 1
     var request = ConnectRequest()
+    request.snapshot.metrics = sharing.report(cloud: cloud)
+    var activity = io.sample(network: sharing.network == true)
+    resources.sample(into: &activity)
+    request.snapshot.metrics.activity = activity
     request.snapshot.sequence = sequence
     request.snapshot.observedAt = .init(date: Date())
     request.snapshot.draining = draining
@@ -74,6 +90,17 @@ actor ConnectController {
         let m = row.machine
         guest.instanceID = m.instanceID?.uuidString ?? ""
         guest.os = m.guest.rawValue
+        guest.name = m.name
+        guest.diskBytes = m.disk
+        guest.sourceTemplate = m.template ?? ""
+        guest.disposable = m.ephemeral == true
+        guest.dedicatedStorage = row.storageUUID != nil
+        if let date = row.startedAt { guest.started = Int64(date.timeIntervalSince1970) }
+        if sharing.network == true {
+          guest.reservedIp = m.ip
+          guest.mac = m.mac
+          guest.subnet = m.subnet + ".0/24"
+        }
         guest.state = row.state
         guest.vcpus = UInt32(clamping: m.cpus)
         guest.memoryBytes = m.memory
@@ -94,32 +121,29 @@ actor ConnectController {
     result.commandID = c.commandID
     result.stage = .rejected
     result.reasonCode = "policy"
-    func emit(_ r: ConnectOutcome) {
-      if case .dropped = output.yield(.with({ $0.result = r })) { output.finish() }
-    }
     guard !Task.isCancelled, !session.isEmpty, c.sessionID == session, c.commandID.count == 32,
       c.acceptBefore.date.timeIntervalSinceNow > 0, c.acceptBefore.date.timeIntervalSinceNow <= 60,
       let bytes = try? c.serializedData()
     else {
-      emit(result)
+      output.emit(result)
       return
     }
     let digest = Data(SHA256.hash(data: bytes))
     if let saved = state.commands[c.commandID] {
       if digest == saved.digest, let previous = try? ConnectOutcome(serializedBytes: saved.response) {
-        emit(previous)
+        output.emit(previous)
       } else {
-        emit(result)
+        output.emit(result)
       }
       return
     }
-    guard busy.count < 4, state.commands.count < 100_000 else {
-      emit(result)
+    guard busy.count < (c.start.hasLaunch ? 16 : 4), state.commands.count < 100_000 else {
+      output.emit(result)
       return
     }
     let id = c.start.workloadID.isEmpty ? c.stop.workloadID : c.start.workloadID
     guard !busy.contains(id) else {
-      emit(result)
+      output.emit(result)
       return
     }
     busy.insert(id)
@@ -129,7 +153,7 @@ actor ConnectController {
       result.reasonCode = ""
       state.commands[c.commandID] = .init(digest: digest, response: try result.serializedData())
       try persist()
-      emit(result)
+      output.emit(result)
       switch c.operation {
       case .setDrain(let d): state.drained = d.enabled
       case .stop(let stop):
@@ -148,13 +172,14 @@ actor ConnectController {
         guard !draining, id.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil,
           state.work[id] == nil, state.retired?.contains(id) != true, start.generation == 1,
           let profile = profiles[start.profileID], profile.valid,
+          start.hasLaunch == (profile.kind == .launch),
           start.hasJob == (profile.kind == .job), try profile.digest == start.profileSha256
         else { throw ConnectProblem.denied }
         let machine: Machine
         if start.hasJob {
           machine = try await runtime.cloneJob(profile, id: id, job: start.job)
         } else {
-          machine = try await runtime.provision(profile)
+          machine = try await runtime.provision(profile, launch: start.hasLaunch ? start.launch : nil)
         }
         guard let instance = machine.instanceID else { throw ConnectProblem.invalid }
         if profile.kind == .agent {
@@ -171,7 +196,8 @@ actor ConnectController {
         do {
           try persist()
           guard session == c.sessionID, !draining else { throw ConnectProblem.denied }
-          try await runtime.boot(machine, profile: profile, job: start.hasJob ? start.job : nil)
+          try await runtime.boot(machine, profile: profile, job: start.hasJob ? start.job : nil,
+                                 userData: start.hasLaunch ? start.launch.userData : Data())
         } catch {
           if binding.disposable, (try? await runtime.discardJob(binding)) != nil { retire(id) }
           throw error
@@ -189,7 +215,7 @@ actor ConnectController {
     do {
       state.commands[c.commandID] = .init(digest: digest, response: try result.serializedData())
       try persist()
-      emit(result)
+      output.emit(result)
       if result.stage == .completed, case .start(let start) = c.operation,
         profiles[start.profileID]?.kind == .runner, let binding = state.work[id] {
         await runner(c, binding, fetch)

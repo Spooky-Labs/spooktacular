@@ -2,7 +2,7 @@
 
 Connect one Mac to a local instance of Spooktacular Server, check its inventory, then revoke and restore the connection. You can run the first test without installing Spooktacular or starting a VM.
 
-**Preview access.** These commands use the private Spooktacular Server repository. Pair Spooktacular Server v0.1.0 with the Spooktacular v0.9.0 checkout and package. To test a standalone Mac, use the [EC2 Mac release checklist](EC2Retest.md).
+**Preview access.** These commands use the private Spooktacular Server repository. Pair Spooktacular Server v0.2.0 with the Spooktacular v0.10.0 checkout and package. To test a standalone Mac, use the [EC2 Mac release checklist](EC2Retest.md).
 
 ## Run the local suite
 
@@ -11,7 +11,7 @@ Use an Apple Silicon Mac with macOS 27 or later, Xcode and Swift 6.2 or later. I
 In the parent directory of the matching `spooktacular` checkout, clone the server repository and enter its root directory. If the CLI checkout is elsewhere, export `SPOOK_CHECKOUT` with its absolute path first. It contains `go.mod`, `Package.swift` and `test/check.sh`. Keep this working directory for the examples below.
 
 ```shell
-git clone --branch v0.1.0 https://github.com/Spooky-Labs/spooktacular-server.git
+git clone --branch v0.2.0 https://github.com/Spooky-Labs/spooktacular-server.git
 cd spooktacular-server
 command -v swift go buf protoc protoc-gen-go protoc-gen-go-grpc openssl jq curl python3 initdb pg_ctl
 openssl version
@@ -47,13 +47,13 @@ sh test/jobs.sh
 
 This test submits a Bash job over MCP, checks that the host prepares a separate read-only share and sends a simulated guest result over HTTPS. It then checks the exit code and confirms the disposable VM was removed from inventory. Look for `Job, report and disposal verified with a simulated guest`.
 
-Job and GitHub runner profiles require a read-only directory share. Use a test Mac where the service runs as the registered operator. On a host with separate accounts, leave those profiles out and test inventory or a persistent agent instead.
+Job profiles, GitHub runner profiles and launch profiles with user data require a read-only directory share. Use a test Mac where the service runs as the registered operator. On a host with separate accounts, leave those profiles out and test inventory or a persistent agent instead.
 
 For a live test, follow `JOBS.md` in the server checkout. It requires matching signed builds of the CLI and daemon with instance checks. Start with the offline Mac identity example before trying agent downloads. Confirm the job succeeded and the VM ended. A successful boot alone tells you nothing about the script’s exit status.
 
 ## Read inventory from an installed Mac
 
-This optional check requires matching signed v0.9.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
+This optional check requires matching signed v0.10.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
 
 ```shell
 /usr/local/bin/spook service status
@@ -74,6 +74,20 @@ spook connect https://control.example.org:7443
 ```
 
 In another terminal, run `spook connect status --json`. Check for an active connection and a recent endpoint, then confirm the host appears in server inventory. The CLI opens an outbound mutual TLS stream and uses the same authenticated XPC connection to `spookd` as local VM commands. You manage guest SSH separately.
+
+### Check inventory in the Desktop preview
+
+This optional check requires access to Spooktacular Desktop v1.0.0-beta.2 and the versions listed above. Upgrade Desktop and Server together. All Desktop calls now use gRPC over HTTP/2 and TLS on the existing Desktop port. The Desktop REST endpoints have been removed. The Mac’s separate mutual TLS connection stays on the host port.
+
+Follow the [Desktop listener setup](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/README.md#connect-spooktacular-desktop) and connect Desktop with a viewer token. Check that `Watch` supplies inventory and the app offers no operator actions.
+
+On a test Mac, start with no `inventory.json` in the enrollment directory. Open the Mac in Desktop. Confirm that hardware and load appear and network sharing is off. All enrolled viewers can read the shared fields. Watch for updates about once a second without refreshing. Return to the gallery and check that reports settle back to five seconds when nobody else has that Mac open.
+
+After two connector reports, check CPU, memory, disk activity and thermal state against the physical Mac. Compare CPU usage with 100% minus Idle in Activity Monitor over a similar interval. Memory pressure can show **No event yet** until macOS reports a change. Check that charts appear after two valid readings. Disconnect the test connector and confirm that old readings no longer appear live.
+
+After active work finishes, stop the test connector. Add `inventory.json` alongside `host.pem` with `{"network":true,"ec2":false}`. Restart and compare host addresses with `ifconfig`. On a Mac with active Ethernet or Wi-Fi, look for receive and send rates after two reports. Check guest reservations separately from actual reachability.
+
+On an EC2 Mac with IMDSv2 available, try `{"network":false,"ec2":true}` and restart. Compare instance ID, AMI and Availability Zone with the EC2 console. Check that addresses and network interfaces remain hidden. Enable both options and restart to verify the interface, subnet, VPC and security group IDs. Restore the original settings and restart after testing. Keep identifying details out of public reports.
 
 ### Verify startup at boot
 
@@ -109,3 +123,14 @@ If the connection drops during a launch, check the guest and any runner registra
 ## Report a failure
 
 Include the preview revision, macOS and tool versions, test mode, last successful step and a redacted error message. Distinguish a simulation from a live guest. Omit keys, enrollment files, runner configuration, host identifiers and raw logs. Report suspected vulnerabilities through the [private security channel](https://github.com/Spooky-Labs/spooktacular/security/policy).
+
+
+## Test a launch file
+
+Use the same Desktop preview and Server versions as the inventory check. Connect Desktop with an operator token and follow the [cluster launch guide](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/LAUNCH.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
+
+For a simulated check, run `sh test/integration.sh --launch` from the v0.2.0 server checkout after the local suite. It exercises gRPC preview, launch, progress and exact-instance stop with temporary credentials. The simulated guests cover macOS YAML and Linux TOML launches.
+
+- Preview a mixed YAML file, then its TOML equivalent. Check that no VM starts. Confirm a macOS VM fills a Mac with one active VM before using an empty Mac. Verify Linux can still fit when both macOS slots are occupied.
+- Drain a planned target before confirmation. Check that changed placement requires review and no partial launch is queued. Repeat with an oversized request and a script on a profile without permission.
+- Confirm one valid file. Keep the launch review open and check that each workload’s status updates. Check VM counts, OS, CPU, RAM, disk and host assignments in inventory. Verify any script marker inside the guest. Stop only the test clones and verify their shares disappear. The source templates must remain unchanged.

@@ -42,6 +42,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     /// Reports whether the package installer owns the maintenance gate.
     let maintenance: () -> Bool
     private var busy = Set<String>()
+    private var imports = [String: Task<Response, Error>]()
     private var errors = [String: String]()
     /// Current installation, clone or migration. Only real installers have a cancellation job.
     private(set) var installing: (guest: Guest, name: String, job: InstallJob?)?
@@ -287,7 +288,46 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                 return try await create(request, image: image)
             }
         }
+        // A local capture inherits the source VM's lineage. It must never
+        // masquerade as an unchanged entry in the registry cache.
+        if request.command == .templateCreate, request.source?.wholeMatch(of: #/oci-[0-9a-f]{48}/#) != nil {
+            throw Failure("This template name is reserved for registry images.")
+        }
+        // Template and machine names are independent. Pin this catalog
+        // entry across storage awaits without preventing unrelated boots.
+        let templateKey = "template \(name)"
+        if request.command == .templateImport {
+            guard let digest = request.imageDigest, OCIDigest.valid(digest), name == OCIDigest.templateName(digest) else {
+                throw Failure("Expected a template name derived from its full sha256 manifest digest.")
+            }
+            // Parallel launches of one digest can share a read or an import.
+            // A writer following a cache miss must still stage its own file.
+            while let pending = imports[digest] {
+                let result = try await pending.value
+                try Task.checkCancellation()
+                if image == nil || !result.machines.isEmpty { return result }
+            }
+            let operation = Task {
+                defer { imports[digest] = nil }
+                try checkRegistryLibrary()
+                return try await withReservation(templateKey) {
+                    try await importTemplate(name: name, digest: digest, image: image)
+                }
+            }
+            imports[digest] = operation
+            return try await withTaskCancellationHandler {
+                try await operation.value
+            } onCancel: {
+                operation.cancel()
+            }
+        }
+        if request.command == .templateExport {
+            return try await withReservation(templateKey) {
+                try await exportTemplate(request, image: image)
+            }
+        }
         if request.command == .templateRemove {
+            guard !busy.contains(templateKey) else { throw Failure("\(templateKey) is busy.") }
             guard installing == nil else { throw Failure("Retry after installation finishes.") }
             guard request.force else { throw Failure("Confirm with --yes.") }
             let template = templates.appendingPathComponent(name)
@@ -306,6 +346,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         return try await withReservation(name) {
             try await operate(request, machine: record)
         }
+    }
+
+    /// A long transfer can outlive the mount or the start of installer maintenance.
+    func checkRegistryLibrary() throws {
+        guard !maintenance() else { throw Failure("Service maintenance in progress.") }
+        try location?.check()
     }
 
     // This reservation spans every suspension, including failed or cancelled storage checks.

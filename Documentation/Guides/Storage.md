@@ -39,6 +39,8 @@ A clone gets a new machine identity, MAC address and subnet. For disposable jobs
 
 Each clone has its own copy of the template files. Later writes go to the clone’s top overlay. The daemon uses [Disks](../Architecture/Virtualization.md) for APFS cloning and disk overlays. It permits up to eight overlay layers. Start from a shallower template if you reach that limit. `LibraryLocation` checks that a registered storage volume is still mounted before the daemon uses it.
 
+To start from the same template on another Mac, [publish it to an OCI registry and pin its digest](Registry.md). To move an existing VM with its identity and snapshots intact, use dedicated storage.
+
 ## Keep one guest on a dedicated volume
 
 Choose a mounted APFS volume with a separate storage directory as described in [One disk per guest](IndependentStorage.md). To place a **new** persistent guest there, use `spook create dev --storage /Volumes/Dev` with an unused name. For an **existing** stopped, persistent library VM, preview `spook --dry-run storage move dev --storage /Volumes/Dev` and follow the [migration checklist](../Testing/EC2Storage.md#move-an-existing-vm-instead). Check available space there with `df -h /Volumes/Dev`. Its boot disk, overlays, platform identity and snapshots travel together. Templates, named data disks, shared folders and SSH trust remain on the host. Copying between volumes can take time and consume extra space.

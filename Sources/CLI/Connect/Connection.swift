@@ -35,7 +35,7 @@ struct ServerConnection: Sendable {
     let config = runtime.root.appendingPathComponent("profiles.json")
     guard FileManager.default.fileExists(atPath: config.path) else { return [:] }
     let data = try Data(contentsOf: config)
-    let fields: Set<String> = ["kind", "source", "instance", "resultOrigin"]
+    let fields: Set<String> = ["kind", "source", "instance", "resultOrigin", "os", "diskGiB", "allowUserData"]
     guard let raw = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]],
       raw.values.allSatisfy({ fields.isSuperset(of: $0.keys) })
     else { throw Failure("Unsupported profile fields in profiles.json. Review the local profile configuration.") }
@@ -51,8 +51,8 @@ struct ServerConnection: Sendable {
       throw Failure("Install matching spook and spookd builds before connecting.")
     }
     if service.canShareOperatorDirectory != true,
-      profiles.values.contains(where: { $0.kind == .job || $0.kind == .runner }) {
-      throw Failure("Job and runner profiles need a read-only share. Use a host with the same operator and service account or remove those profiles.")
+      profiles.values.contains(where: { $0.kind == .job || $0.kind == .runner || $0.allowUserData == true }) {
+      throw Failure("Job, runner and user-data profiles need a read-only share. Use a host with the same operator and service account or remove those profiles.")
     }
   }
 
@@ -69,22 +69,37 @@ struct ServerConnection: Sendable {
     let control = try ConnectController(runtime: runtime, profiles: profiles)
     var intro = ConnectRequest()
     intro.hello.agentVersion = spookVersion
-    intro.hello.capabilities = ["inventory", "drain", "fenced-v1"]
+    intro.hello.capabilities = ["inventory", "drain", "fenced-v1", "live-interval-v1"]
     for (name, p) in profiles {
       intro.hello.approvedProfileIds.append(name)
       intro.hello.profileSha256[name] = try p.digest
       intro.hello.profileKind[name] = p.kind.rawValue
+      if let offer = p.offer { intro.hello.launchProfiles[name] = offer }
     }
     try await checkService(runtime.service(), profiles: profiles)
-    let expiry = Task {
-      while !Task.isCancelled {
-        await control.reapJobs()
-        try await Task.sleep(for: .seconds(5))
-      }
-    }
-    defer { expiry.cancel() }
     intro.hello.daemonVersion = spookVersion
-    let hello = intro
+    try await withThrowingDiscardingTaskGroup { group in
+      defer { group.cancelAll() }
+      group.addTask {
+        guard control.sharing.ec2 == true else { return }
+        while !Task.isCancelled {
+          let value = await EC2Inventory.collect(network: control.sharing.network == true)
+          await control.updateCloud(value)
+          try await Task.sleep(for: .seconds(value == nil ? 60 : 300))
+        }
+      }
+      group.addTask {
+        while !Task.isCancelled {
+          await control.reapJobs()
+          try await Task.sleep(for: .seconds(5))
+        }
+      }
+      try await connect(host: host, port: url.port ?? 443, hello: intro, control: control)
+    }
+  }
+
+  private func connect(host: String, port: Int, hello: ConnectRequest, control: ConnectController) async throws {
+    let root = runtime.root
     let heartbeat = root.appendingPathComponent("connected")
     try? FileManager.default.removeItem(at: heartbeat)
     defer { try? FileManager.default.removeItem(at: heartbeat) }
@@ -98,7 +113,7 @@ struct ServerConnection: Sendable {
       do {
         try await withGRPCClient(
           transport: .http2NIOPosix(
-            target: .dns(host: host, port: url.port ?? 443),
+            target: .dns(host: host, port: port),
             transportSecurity: .mTLS(
               certificateChain: [.bytes(Array(cert), format: .pem)],
               privateKey: .bytes(Array(key), format: .pem)
@@ -108,44 +123,15 @@ struct ServerConnection: Sendable {
           )
         ) { client in
           let runner = ConnectRunner.Client(wrapping: client)
-          let (events, out) = AsyncStream<ConnectRequest>.makeStream(bufferingPolicy: .bufferingOldest(32))
+          let output = ConnectOutput()
           try await ConnectService.Client(wrapping: client).connect { writer in
             try await writer.write(hello)
-            for await event in events { try await writer.write(event) }
+            try await output.write { try await writer.write($0) }
           } onResponse: { response in
-            defer { out.finish() }
-            try await withThrowingDiscardingTaskGroup { group in
-              defer { group.cancelAll() }
-              var welcomed = false
-              for try await message in response.messages {
-                switch message.event {
-                case .welcome(let w) where !welcomed && !w.sessionID.isEmpty:
-                  welcomed = true
-                  await control.begin(w.sessionID)
-                  let interval = max(2, min(10, Int(w.snapshotIntervalSeconds)))
-                  group.addTask {
-                    do {
-                      while !Task.isCancelled {
-                        let report = try await control.snapshot()
-                        guard case .enqueued = out.yield(report) else { break }
-                        try Data(endpoint.utf8).write(to: heartbeat, options: .atomic)
-                        try await Task.sleep(for: .seconds(interval))
-                      }
-                    } catch { out.finish() }
-                  }
-                case .command(let c) where welcomed:
-                  try Task.checkCancellation()
-                  group.addTask {
-                    await control.handle(c, output: out) { request in
-                      var options = CallOptions.defaults
-                      options.timeout = .seconds(40)
-                      return try await runner.fetchJitConfig(request, options: options)
-                        .guestTicket
-                    }
-                  }
-                default: throw ConnectProblem.invalid
-                }
-              }
+            try await session(response.messages, control: control, output: output) { request in
+              var options = CallOptions.defaults
+              options.timeout = .seconds(40)
+              return try await runner.fetchJitConfig(request, options: options).guestTicket
             }
           }
         }
@@ -154,9 +140,58 @@ struct ServerConnection: Sendable {
           Data("Server stream unavailable. Check enrollment and local service. Retrying.\n".utf8))
       }
       try? FileManager.default.removeItem(at: heartbeat)
-      await control.end()
       failures = -start.timeIntervalSinceNow > 30 ? 0 : min(5, failures + 1)
       try await Task.sleep(for: .milliseconds(Int.random(in: 500...(1000 << failures))))
     }
+  }
+
+  // End the whole session when either side terminates. Wait for inventory
+  // and command work to stop before resetting the controller for a reconnect.
+  func session<Messages: AsyncSequence & Sendable>(
+    _ messages: Messages, control: ConnectController, output: ConnectOutput, fetch: @escaping ConnectDeliver
+  ) async throws where Messages.Element == ConnectService.Method.Connect.Output {
+    defer { output.finish() }
+    do {
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        defer { group.cancelAll() }
+        group.addTask {
+          try await output.sampling.run {
+            let report = try await control.snapshot()
+            try Task.checkCancellation()
+            try await output.report(report)
+            try Data(endpoint.utf8).write(to: runtime.root.appendingPathComponent("connected"), options: .atomic)
+          }
+        }
+        group.addTask {
+          try await withThrowingDiscardingTaskGroup { commands in
+            defer { commands.cancelAll() }
+            var welcomed = false
+            for try await message in messages {
+              try Task.checkCancellation()
+              switch message.event {
+              case .welcome(let welcome) where !welcomed && !welcome.sessionID.isEmpty:
+                welcomed = true
+                await control.begin(welcome.sessionID, sampling: output.sampling)
+                output.sampling.update(welcome.snapshotIntervalSeconds)
+              case .sampling(let sampling) where welcomed:
+                output.sampling.update(sampling.intervalSeconds)
+              case .command(let command) where welcomed:
+                try await output.reserveCommand()
+                commands.addTask {
+                  defer { output.releaseCommand() }
+                  await control.handle(command, output: output, fetch: fetch)
+                }
+              default: throw ConnectProblem.invalid
+              }
+            }
+          }
+        }
+        try await group.next()
+      }
+    } catch {
+      await control.end()
+      throw error
+    }
+    await control.end()
   }
 }

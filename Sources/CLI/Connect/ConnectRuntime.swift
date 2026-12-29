@@ -33,7 +33,8 @@ struct ConnectRuntime: Sendable {
     return try await provision(profile)
   }
 
-  func provision(_ profile: ConnectProfile) async throws -> Machine {
+  func provision(_ profile: ConnectProfile, launch: Spooktacular_Server_V1alpha1_LaunchConfiguration? = nil) async throws -> Machine {
+    guard (profile.kind == .launch) == (launch != nil) else { throw ConnectProblem.denied }
     if profile.kind == .agent {
       let reply = try await request(Request(command: .inspect, name: profile.source))
       guard let row = reply.machines.first, row.machine.name == profile.source,
@@ -43,26 +44,44 @@ struct ConnectRuntime: Sendable {
       return row.machine
     }
     let name = "job-" + UUID().uuidString.lowercased()
-    let reply = try await request(Request(command: .create, name: name, source: profile.source,
-      account: Account(remoteLogin: false, autoLogin: false), ephemeral: true,
-      expectedInstance: profile.instance), seconds: 300)
+    var create = Request(command: .create, name: name, source: profile.source,
+      account: Account(remoteLogin: false, autoLogin: false), ephemeral: true, expectedInstance: profile.instance)
+    if let launch {
+      guard let offer = profile.offer, let guest = Guest(rawValue: launch.os), offer.os == launch.os,
+        launch.diskBytes == offer.diskBytes, launch.vcpus > 0, launch.memoryBytes >= gib,
+        launch.memoryBytes.isMultiple(of: gib), launch.userData.isEmpty || offer.allowUserData,
+        launch.userData.count <= 65536, !launch.userData.contains(0),
+        String(data: launch.userData, encoding: .utf8) != nil else { throw ConnectProblem.denied }
+      create.guest = guest
+      create.cpus = Int(launch.vcpus)
+      create.memory = launch.memoryBytes
+      create.disk = launch.diskBytes
+      if guest == .linux { create.account = nil }
+    }
+    let reply = try await request(create, seconds: 300)
     guard let row = reply.machines.first, row.state == "stopped",
-      row.machine.name == name, row.machine.instanceID != nil, row.machine.user == "developer",
-      row.machine.firstBoot, row.machine.ephemeral == true, row.machine.guest == .macos
+      row.machine.name == name, row.machine.instanceID != nil, row.machine.ephemeral == true,
+      row.machine.guest == create.guest,
+      create.guest == .linux || (row.machine.user == "developer" && row.machine.firstBoot)
     else { throw ConnectProblem.invalid }
     return row.machine
   }
 
-  func boot(_ machine: Machine, profile: ConnectProfile, job: ConnectJob? = nil) async throws {
+  func boot(_ machine: Machine, profile: ConnectProfile, job: ConnectJob? = nil,
+            userData: Data = Data()) async throws {
     guard let instance = machine.instanceID, (profile.kind == .job) == (job != nil) else {
       throw ConnectProblem.invalid
     }
     var start = Request(command: .run, name: machine.name, expectedInstance: instance)
-    if profile.kind != .agent { start.password = UUID().uuidString + UUID().uuidString }
-    if job != nil || profile.kind == .runner {
+    if profile.kind != .agent && machine.guest == .macos { start.password = UUID().uuidString + UUID().uuidString }
+    if !userData.isEmpty && profile.offer?.allowUserData != true { throw ConnectProblem.denied }
+    if job != nil || profile.kind == .runner || !userData.isEmpty {
       let dir = jobDirectory(instance)
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false,
                                               attributes: [.posixPermissions: 0o700])
+      if !userData.isEmpty {
+        try userData.write(to: dir.appendingPathComponent("user-data.sh"), options: .withoutOverwriting)
+      }
       if let job {
         guard job.deadline.date.timeIntervalSinceNow > 0 else { throw ConnectProblem.timeout }
         for (file, bytes) in [

@@ -48,15 +48,15 @@ private final class Endpoint: NSObject, NSXPCListenerDelegate {
 }
 
 @MainActor
-private final class Host {
+final class Host {
     let root: URL
-    let endpoint: Endpoint
+    fileprivate let endpoint: Endpoint
     let listener = NSXPCListener.anonymous()
-    let runtime: Runtime
+    fileprivate let runtime: Runtime
     let manager: Manager
 
     init(_ machines: [Machine] = [sample()]) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("spook-tests-\(UUID())")
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("spook-tests-\(UUID())")
         self.root = root
         for vm in machines {
             let folder = root.appendingPathComponent("machines/\(vm.name)")

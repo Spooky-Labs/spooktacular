@@ -49,6 +49,9 @@ struct CLI {
     var diagnostics: ((String) -> Void)?
     /// The per-user configuration source.
     var settings = Settings()
+    /// Only registry transfers require ORAS. A locally cached digest also works offline.
+    var registryTransport: () throws -> any OCITransport = { try ORASTransport() }
+    var layerCache: () throws -> OCILayerCache? = { try OCILayerCache.configured() }
     /// Whether to suppress progress and success messages.
     var quiet = false
     /// Whether to report the operation name for each service call.
@@ -82,7 +85,13 @@ struct CLI {
             if asJSON { try json(report) } else { output(colors.serviceStatus(report.message)) }
         case let a as Spook.InstallCancel:
             try result(send(Request(command: .installCancel, name: a.name)).message)
-        case is Spook.Pull: try install(Request(command: .image))
+        case let a as Spook.Pull:
+            if let reference = a.reference { pending = { try await cli.pullImage(reference) } }
+            else { try install(Request(command: .image)) }
+        case let a as Spook.Push: pending = { try await cli.pushImage(a) }
+        case let a as Spook.ImageInspect: pending = { try await cli.inspectImage(a.reference) }
+        case is Spook.ImageCache: try reportCache()
+        case let a as Spook.ImagePrune: try reportCache(prune: a)
         case let a as Spook.Create: try create(a)
         case let a as Spook.Run:
             try startMachine(a.name, piped: a.passwordStdin, volumes: a.volume, share: a.share, expected: a.ifInstance)

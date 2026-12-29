@@ -65,6 +65,10 @@ struct Machine: Codable {
     var ephemeral: Bool?
     /// The identity used to distinguish machines that reuse a name.
     var instanceID: UUID?
+    /// Digest of the OCI manifest from which this disk lineage was cloned.
+    var imageDigest: String?
+    /// An offline payload may still be present. Missing on legacy records.
+    var stagedUserData: Bool?
 }
 
 /// A point-in-time view of a machine and its runtime.

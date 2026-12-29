@@ -69,7 +69,8 @@ extension Manager {
         let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
                              subnet: try allocateSubnet(),
-                             firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral, instanceID: UUID())
+                             firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral,
+                             instanceID: UUID(), stagedUserData: request.command.stagesGuestFiles)
         Activity.current?(JobProgress(stage: "Reserving private network"))
         do {
             let vm = try makeGuest(hardware, record)
@@ -91,7 +92,7 @@ extension Manager {
     }
 
     private func instantiate(_ request: Request, source: String, image: FileHandle?, parent: URL, mount: LibraryLocation?) async throws -> Response {
-        guard validIdentifier(source), image == nil, request.disk == nil else {
+        guard validIdentifier(source), image == nil, request.disk == nil || request.expectedInstance != nil else {
             throw Failure("Use a valid template name without an image or disk size.")
         }
         let template = templates.appendingPathComponent(source)
@@ -99,6 +100,10 @@ extension Manager {
         let base = try MachineFiles.readRecord(template)
         if let expected = request.expectedInstance, base.instanceID != expected {
             throw Failure("Template source instance changed. Check the original VM UUID.")
+        }
+        // For a pinned remote clone, disk is an exact capacity assertion, never a resize.
+        if let disk = request.disk, disk != base.disk || request.guest != base.guest {
+            throw Failure("The approved template has a different operating system or disk capacity.")
         }
         let stagingFiles = request.command.stagesGuestFiles
         if stagingFiles && (base.guest != .macos || !base.firstBoot) {
@@ -137,7 +142,8 @@ extension Manager {
                                 subnet: try allocateSubnet(),
                                 firstBoot: base.firstBoot, account: request.account ?? base.account,
                                 layers: count + 1, template: source, ephemeral: request.ephemeral,
-                                instanceID: UUID())
+                                instanceID: UUID(), imageDigest: base.imageDigest,
+                                stagedUserData: stagingFiles ? true : base.stagedUserData)
             if stagingFiles {
                 do { try await prepareUserData(stage, count + 1, child.user) }
                 catch let error as GuestPreparation.AttachedDisk { keepAttachedDisk = true; throw error }

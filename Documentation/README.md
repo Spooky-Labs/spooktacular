@@ -11,6 +11,7 @@ Choose a task below or [search the handbook](https://spooktacular.io/docs/). The
 | 🔑 Prepare a new guest | [First-boot scripts and public keys](Guides/GuestAccess.md) · [Migrate existing automation](Guides/Migration.md) |
 | 🧰 Install runner software | [First-boot setup](Guides/RunnerSetup.md) · [Bash examples](../examples/README.md) |
 | 💾 Protect a VM | [Shutdown and restart](Guides/Lifecycle.md) · [Snapshots and templates](Guides/Storage.md) · [Dedicated disks](Guides/IndependentStorage.md) |
+| 📦 Share a template across Macs | [Publish and pin an OCI image](Guides/Registry.md) |
 | ☁️ Operate EC2 Mac | [Deploy](Guides/AWS.md) · [Test recovery](Testing/EC2Storage.md) · [Benchmark](Testing/Benchmarking.md) · [Check a release](Testing/EC2Retest.md) |
 | 🧪 Test the separate server preview | [Server integration checks](Testing/ServerTesting.md) |
 | 📖 Look up a command | [Defaults and previews](Reference/Commands.md) · [Generated help](Reference/GeneratedCommands.md) · [Manual](../Installer/Resources/spook.1) |

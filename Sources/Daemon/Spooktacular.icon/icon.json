@@ -1,21 +1,25 @@
 {
-  "fill": { "linear-gradient": ["extended-srgb:0.021,0.062,0.063,1.000", "extended-srgb:0.010,0.223,0.181,1.000"] },
+  "fill-specializations": [
+    { "value": { "solid": "extended-gray:1.00000,1.00000" } },
+    { "appearance": "dark", "value": { "solid": "extended-gray:1.00000,1.00000" } },
+    { "appearance": "tinted", "value": { "solid": "extended-gray:0.00000,1.00000" } }
+  ],
   "groups": [
     {
-      "name": "Guests",
+      "name": "Spooktacular",
       "layers": [
-        { "name": "Two agents", "image-name": "Agents.svg" }
+        {
+          "name": "Ghost",
+          "image-name": "Ghost.svg",
+          "glass": false,
+          "fill-specializations": [
+            { "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "appearance": "dark", "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        }
       ],
-      "shadow": { "kind": "neutral", "opacity": 0.48 },
-      "translucency": { "enabled": false, "value": 0.5 },
-      "specular": true
-    },
-    {
-      "name": "Console",
-      "layers": [
-        { "name": "Command prompt", "image-name": "Prompt.svg" }
-      ],
-      "shadow": { "kind": "neutral", "opacity": 0.35 },
+      "shadow": { "kind": "neutral", "opacity": 0 },
       "translucency": { "enabled": false, "value": 0.5 },
       "specular": false
     }

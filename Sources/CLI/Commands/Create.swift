@@ -5,7 +5,7 @@ extension CLI {
     /// Resolves creation settings, validates OS-specific inputs, and hands any open image to the daemon.
     ///
     /// A dry run validates client arguments without asking the daemon to open the destination or install a guest.
-    func create(_ options: Spook.Create) throws {
+    mutating func create(_ options: Spook.Create) throws {
         var o = options
         let defaults = try settings.defaults(profile: o.profile)
         if o.interactive {
@@ -47,8 +47,18 @@ extension CLI {
         request.expectedInstance = o.ifSourceInstance
         request.source = o.from
         request.ephemeral = o.ephemeral
-        guard validIdentifier(request.user), o.from.map(validIdentifier) ?? true else { throw Failure("Invalid user or template.", code: 2) }
-        if o.fullName != nil || o.autoLogin || o.noRemoteLogin || !o.keys.isEmpty || (o.from != nil && user != nil) {
+        var remote: OCIReference?
+        if let source = o.from, source.contains("/") {
+            remote = try OCIReference(source)
+            guard o.ifSourceInstance == nil else {
+                throw Failure("Use a sha256 digest to pin a registry image. --if-source-instance is for local templates.", code: 2)
+            }
+        }
+        guard validIdentifier(request.user), remote != nil || (o.from.map(validIdentifier) ?? true) else {
+            throw Failure("Invalid user or template.", code: 2)
+        }
+        // A saved default must not implicitly replace the template's account or Remote Login setting.
+        if o.fullName != nil || o.autoLogin || o.noRemoteLogin || !o.keys.isEmpty || (o.from != nil && o.user != nil) {
             guard guest == .macos else { throw Failure("Account options require macOS.", code: 2) }
             request.account = Account(fullName: o.fullName, remoteLogin: !o.noRemoteLogin, autoLogin: o.autoLogin,
                                       offlineKeys: o.offlineKeys ? true : nil)
@@ -75,6 +85,17 @@ extension CLI {
             if files != nil { staging += " (requires sudo)" }
             let notice = o.storage.map { " Storage access unverified. Run spook doctor --storage \($0) to check an existing folder." } ?? ""
             return try result("Would create \(name) from \(o.from ?? guest.rawValue)\(target)\(staging).\(notice)")
+        }
+        if let remote {
+            let cli = self
+            pending = {
+                let resolved = try await cli.resolveTemplate(remote)
+                try Task.checkCancellation()
+                request.source = resolved.template
+                request.expectedInstance = resolved.instanceID
+                try cli.install(request, image: nil, files: files)
+            }
+            return
         }
         if o.from == nil { message(guest == .macos ? "Installing macOS for \(name)…" : "Importing \(name)…", .progress) }
         try install(request, image: image, files: files)
