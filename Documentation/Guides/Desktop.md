@@ -4,11 +4,13 @@ Find a VM, inspect the Mac running it and decide whether the host has room for a
 
 ## Install the Mac beta
 
-[Download Spooktacular Desktop](https://spooktacular.io/desktop/) on an Apple Silicon Mac running macOS 27 or later. The signed and notarized disk image includes the app. You can try the demo without the CLI, Xcode or a server. This beta is distributed directly for macOS. There is no iPhone or iPad download yet.
+[Download Spooktacular Desktop](https://spooktacular.io/desktop/) on an Apple Silicon Mac running macOS 27 or later. The download is a signed and notarized disk image. You can try the demo without the CLI, Xcode or a server. This beta is distributed directly for macOS. There is no iPhone or iPad download yet.
 
 1. For an integrity check, save the DMG and its matching SHA-256 file in the same folder. Run `shasum -a 256 -c` followed by the checksum filename there. Stop if the result is anything other than `OK`.
-2. Open the DMG and drag **Spooktacular Desktop** to **Applications**. Eject the disk image and open the app from Applications.
-3. Updates are manual. Quit the app and repeat the installation with a new beta. Check the [beta notes and testing checklist](https://github.com/Spooky-Labs/spooktacular/releases?q=desktop-v) for compatibility.
+2. Quit any running copy of Desktop. Open the DMG. Drag **Spooktacular Desktop** on the left to **Applications** on the right. If you’re updating, choose **Replace** when Finder asks.
+3. Wait for the copy to finish, eject the disk image and open **Spooktacular Desktop** from Applications. Choose **Spooktacular Desktop → About Spooktacular Desktop** to check the version. Beta 4 is version 1.0, build 4.
+
+Updates are manual. Saved server connections use the same Keychain entry across updates. Check the [beta notes and testing checklist](https://github.com/Spooky-Labs/spooktacular/releases?q=desktop-v) for compatibility.
 
 ## Open the demo
 
@@ -19,7 +21,9 @@ On first launch, the demo has four Macs with five registered VMs. Four guests ar
 
 ## Connect to a server
 
-Ask the administrator for a [Desktop endpoint and device token](Server.md#enable-desktop-access). Upgrade Server and Desktop together. Server v0.2.0 uses gRPC over HTTP/2 and TLS for inventory, commands and launches. Older Desktop REST clients cannot connect.
+Ask the administrator for a [Desktop endpoint and device token](Server.md#enable-desktop-access). Start with a viewer token. Use the hostname on the certificate and a certificate chain your Mac trusts. For an internal certificate authority, ask your administrator to verify and deploy its public root through your organization’s normal trust process. Desktop has no custom CA picker.
+
+Check Server compatibility before upgrading. Server v0.2.0 uses gRPC over HTTP/2 and TLS for inventory, commands and launches. Older Desktop REST clients cannot connect.
 
 1. Join the private network or VPN. Choose **Add Server** in the sidebar.
 2. Enter the Desktop origin, such as `https://control.example.org:9443`, and the 64-character token. Use the port for Desktop. The Mac connector uses a different listener.

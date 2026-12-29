@@ -5,10 +5,12 @@ Use the [public Server image](../Guides/Server.md) with the matching CLI and Des
 ## Test the public downloads
 
 1. Pull Server without a registry login and check its digest. On a trusted test network, configure a viewer, start the container and [enroll one Mac](../Guides/Server.md#verify-the-connection). Keep launch profiles disabled.
-2. Open [Desktop](../Guides/Desktop.md) and explore the demo. Connect with the viewer token. Compare the Mac and its guests with `spook ps -a`. The viewer must have no launch or stop controls.
+2. On a Mac with a graphical session, [install Desktop](../Guides/Desktop.md#install-the-mac-beta) and open it from Applications. On a first install, try the offline demo. For a live check, use a Mac that trusts the server certificate and can reach the Desktop port. Respond to any Local Network prompt and connect with the viewer token. Compare the Mac and its guests with `spook ps -a`. The viewer must have no launch or stop controls.
 3. Quit and reopen Desktop. Confirm the connection returns. Revoke the token on Server. Inventory should clear. Try a second token to confirm only the revoked connection lost access.
 4. Interrupt the test Mac’s foreground connector. Confirm stale inventory stops contributing capacity. Reconnect and wait for fresh reports.
 5. If testing scheduling, use an isolated server and [test a launch file](#test-a-launch-file) with a separate operator token and disposable guests. Stop test workloads before stopping Server.
+
+Running the server and seeing a connected Mac verifies host enrollment. Record Desktop login, inventory and revocation separately. Mark those checks as untested if you only have shell access.
 
 ## Run the local suite
 
