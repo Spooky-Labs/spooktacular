@@ -1,0 +1,54 @@
+name: Notarize Desktop beta
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Desktop beta version, e.g. 1.0.0-beta.2
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the Developer ID signed candidate disk image
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  notarize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: write # GitHub restricts draft release access to writers.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      - name: Fetch the exact candidate from the unpublished Desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          cd "$RUNNER_TEMP"
+          tag="desktop-v$VERSION"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release download "$tag" --pattern "Desktop-$VERSION-candidate.dmg" --output candidate.dmg
+          echo "$DIGEST  candidate.dmg" | shasum -a 256 -c -
+      - name: Verify Developer ID and submit to Apple
+        env:
+          DESKTOP_CANDIDATE: ${{ runner.temp }}/candidate.dmg
+          DESKTOP_SHA256: ${{ inputs.sha256 }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: bundle exec fastlane mac notarize_desktop

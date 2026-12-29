@@ -208,6 +208,22 @@ platform :mac do
     end
   end
 
+  desc "Verify a signed Desktop disk image and request its ticket without publishing it"
+  lane :notarize_desktop do
+    image = File.realpath(ENV.fetch("DESKTOP_CANDIDATE"))
+    UI.user_error!("Desktop image mismatch") unless File.extname(image) == ".dmg" &&
+      Digest::SHA256.file(image).hexdigest == ENV.fetch("DESKTOP_SHA256")
+    rule = 'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and ' \
+           'certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "4AM5US9G8B" and ' \
+           'identifier "ai.spookylabs.spooktacular.desktop.dmg"'
+    sh("codesign", "--verify", "--strict", "-R=#{rule}", image)
+    key = ENV.delete("APPLE_API_KEY_P8").to_s
+    UI.user_error!("Missing notarization key") if key.empty?
+    key = key.include?("BEGIN PRIVATE KEY") ? key.gsub('\\n', "\n") : Base64.strict_decode64(key.strip)
+    notarize(package: image, skip_stapling: true,
+             api_key: { key_id: ENV.fetch("APPLE_API_KEY_ID"), issuer_id: ENV.fetch("APPLE_API_ISSUER_ID"), key: key })
+  end
+
   desc "Export with Match or Xcode, notarize, staple and package"
   lane :release do
     version = release_version
