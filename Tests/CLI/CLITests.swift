@@ -157,9 +157,10 @@ struct CLITests {
         ("config set storage.path /Volumes/test", "storage")
     ]
 
-    // Events use the asynchronous journal path. Progress is a background poll.
+    // Events and progress are asynchronous. OCI transfers exercise multiple calls in OCIIntegrationTests.
     @Test func dispatchTableCoversSynchronousCommands() {
-        #expect(Set(Self.commands.map { $0.1 }).union(["events", "progress"]) == Set(Request.Command.allCases.map(\.rawValue)))
+        let separate = ["events", "progress", "templateExport", "templateImport"]
+        #expect(Set(Self.commands.map { $0.1 }).union(separate) == Set(Request.Command.allCases.map(\.rawValue)))
     }
 
     @Test(.serialized, arguments: commands)

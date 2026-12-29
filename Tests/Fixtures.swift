@@ -25,6 +25,7 @@ extension Tag {
 func testCLI() -> CLI {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var cli = CLI()
+    cli.layerCache = { nil }
     cli.settings = Settings(file: directory.appendingPathComponent("config.json"), environment: [:])
     cli.colors = TerminalColors(environment: [:], stdoutTTY: false, stderrTTY: false)
     cli.transport = { request, _, _ in throw unexpected("synchronous request for \(request.command)") }

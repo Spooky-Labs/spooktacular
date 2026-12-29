@@ -27,7 +27,7 @@ extension Spook {
         /// Installed ARM64 EFI raw disk.
         @Option(help: "Installed ARM64 EFI raw disk.", completion: .file()) var image: String?
         /// Source template.
-        @Option(help: "Source template.", completion: .templates) var from: String?
+        @Option(help: "Local template or registry image with a tag or sha256 digest.", completion: .templates) var from: String?
         /// Only clone a template captured from this instance.
         @Option(help: "Require the source VM UUID recorded in the template.", transform: instanceUUID) var ifSourceInstance: UUID?
         /// First administrator's display name.

@@ -76,7 +76,8 @@ func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConn
     activate(connection, finish: pending.finish)
     defer { connection.invalidate() }
     submit(data, image: image, over: connection, finish: pending.finish)
-    let slow: [Request.Command] = [.create, .createPlaced, .createUserData, .createOfflineKeys, .storageMove, .image, .templateCreate, .snapshotCreate, .snapshotRestore]
+    let slow: [Request.Command] = [.create, .createPlaced, .createUserData, .createOfflineKeys, .storageMove, .image,
+                                   .templateCreate, .templateExport, .templateImport, .snapshotCreate, .snapshotRestore]
     let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + 60)
     return try decodeResponse(pending.receive(until: deadline))
 }

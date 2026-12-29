@@ -11,3 +11,4 @@ fastlane/report.xml
 *.provisionprofile
 .env*
 fastlane/README.md
+/spooktacular.xcodeproj/-Xcc/

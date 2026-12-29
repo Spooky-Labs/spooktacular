@@ -1,4 +1,4 @@
-.Dd December 22, 2026
+.Dd December 28, 2026
 .Dt SPOOK 1
 .Os macOS
 .Sh NAME
@@ -143,6 +143,30 @@ is optional.
 Store host.pem, host.key, and ca.pem in a private directory
 (default ~/.spook-server).
 Without profiles.json the server receives inventory and cannot start guests.
+A launch profile pins a local template and source UUID, guest OS, and exact
+disk capacity in GiB.
+The server assigns disposable clones with the requested CPU and memory.
+Enable allowUserData only for trusted operators and prepared guest images.
+This option requires the operator and service to share an account.
+The guest receives user-data.sh on a read-only share.
+Inventory includes host hardware, load, thermal state, CPU utilization,
+memory and swap statistics, memory pressure events and physical disk activity.
+CPU and I/O rates require two readings.
+The usual interval is five seconds.
+While a Desktop viewer has this Mac open, a compatible server requests one
+report per second.
+The last viewer leaving restores the usual interval.
+Completed commands and thermal or memory pressure changes can trigger an
+earlier report.
+The connector limits reports to one per second.
+To share network addresses and interface activity or EC2 instance metadata, set the corresponding
+boolean in inventory.json in the enrollment directory and restart the connector.
+.Bd -literal -offset indent
+{"network": true, "ec2": true}
+.Ed
+Both options default to false.
+Enable both to include EC2 network interfaces.
+All server inventory viewers can see the shared data.
 .It Cm connect install Ar url
 Start the connection at boot under the registered operator account.
 Requires administrator authorization and enrollment in ~/.spook-server.
@@ -154,9 +178,58 @@ Drain the host and finish jobs first.
 .It Cm service status
 Query the daemon for its version, entitlements and storage location.
 Use this command to check connectivity in scripts.
-.It Cm image pull
-Cache Apple's latest compatible macOS restore image and print its filename.
+.It Cm image pull Op Ar reference
+Without a reference, cache Apple's latest compatible macOS restore image
+and print its filename.
 On terminals, downloads and installation report progress as available.
+.Pp
+With a reference, cache a Spooktacular VM template from an OCI registry.
+Use a tagged reference such as
+.Li registry.example.org/team/build:v1
+or pin the repository with
+.Li @sha256:
+followed by all 64 lowercase hexadecimal digits.
+Tags are resolved on each request.
+A cached digest can be reused offline.
+The digest verifies content integrity.
+Check publisher identity separately.
+Only use images from trusted sources.
+Use
+.Cm template list
+and
+.Cm template rm
+to manage the local copy.
+.It Cm image push Ar template Ar reference Op Fl -allow-prepared
+Publish a local template captured from a persistent VM with a recorded
+instance ID to an explicit registry tag.
+Check repository visibility and permissions before publishing.
+Use a fresh macOS template captured before staging files or booting.
+Linux images, provisioned guests, templates with staged scripts and
+legacy captures with unknown staging history require
+.Fl -allow-prepared .
+This flag does not remove guest credentials, keys or scripts.
+Templates with recorded offline SSH keys cannot be exported.
+.Pp
+Registry transfers require the ORAS CLI.
+Authenticate as the operator using
+.Cm oras login .
+Allow space for a temporary archive during transfer.
+Use
+.Fl -dry-run
+to check arguments without contacting the registry.
+.It Cm image inspect Ar reference
+Fetch the OCI manifest and small configuration blob.
+Report the pinned digest, archive size and unique layer count and bytes.
+This does not fetch the guest disk or validate its contents.
+.It Cm image cache
+Report the number of cached OCI layers, their bytes and the configured limit.
+.It Cm image prune Op Fl -older-than-days Ar days Op Fl -yes
+Preview removal of cached OCI layers, optionally selecting those unused for
+at least the specified number of days.
+Use
+.Fl -yes
+to remove them.
+Imported templates, VMs, restore images and registry tags remain in place.
 .It Cm image list
 List cached restore images with logical and allocated sizes.
 .It Cm image rm Ar filename Fl -yes
@@ -233,8 +306,12 @@ Select an existing login with
 .Fl -user .
 Omit macOS account options and
 .Fl -disk .
-.It Cm create Ar name Fl -from Ar template
+.It Cm create Ar name Fl -from Ar source
 Create an independent guest with a new network identity.
+Supply a local template name or an OCI reference accepted by
+.Cm image pull .
+For registry sources the CLI checks the cached template's instance UUID
+when cloning.
 The template supplies the OS, disk size and default resources.
 Omit image, OS and disk options.
 Only a template captured before macOS first boot accepts new account settings.
@@ -331,10 +408,10 @@ Revoke offline grants in the latter file as guest root.
 Snapshot restores can reinstate keys.
 Create templates before adding offline keys.
 .It Fl -if-source-instance Ar uuid
-With
+With a local template supplied to
 .Fl -from ,
 require the template to record this source VM UUID.
-This checks the source identity only, not its contents.
+For a registry source, omit this option and pin the manifest digest.
 With
 .Fl -json ,
 return the new clone observation including its instance UUID.
@@ -505,6 +582,21 @@ Remount the registered volume before using the service if it becomes unavailable
 .Bl -tag -width COLORTERM
 .It Ev SPOOK_CPUS , Ev SPOOK_MEMORY , Ev SPOOK_DISK , Ev SPOOK_USER
 Override the corresponding saved defaults.
+.It Ev SPOOK_ORAS_PATH
+Absolute path to a trusted ORAS executable for registry transfers.
+By default the CLI checks
+.Pa /opt/homebrew/bin/oras
+and
+.Pa /usr/local/bin/oras .
+.It Ev SPOOK_OCI_CONCURRENCY
+Number of simultaneous OCI layer transfers, from 1 to 8 (default 2).
+.It Ev SPOOK_OCI_CACHE_GIB
+Cache verified registry chunks for reuse across downloads.
+Set a whole number from 1 to 1024 GiB (default 8).
+Zero disables caching without removing previously downloaded chunks.
+The operator's
+.Pa ~/Library/Caches/com.spooktacular.cli.oci-v1
+directory can contain private guest data.
 .It Ev SPOOK_REDUCE_MOTION
 Set to 1 to suppress the animated download and installation display.
 .It Ev CI

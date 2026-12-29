@@ -51,6 +51,10 @@ Use `swift test --filter EnvironmentTests` to run one suite. In Xcode, filter by
 
 The daemon tests use an anonymous XPC listener and simulated guest runtimes. The [two-volume APFS test](Documentation/Testing/EC2Storage.md#reproduce-the-local-storage-tests) requires separate disposable disk images and skips by default.
 
+Registry tests use an in-memory transport by default. To exercise real ORAS transfers, start a disposable HTTP registry bound only to `127.0.0.1` and install [ORAS](Documentation/Guides/Registry.md#prepare-the-hosts). Run `SPOOK_TEST_REGISTRY_PORT=5000 swift test --filter liveORAS` with its local port. The test pushes a fixture to a randomly named repository, imports it into a second test library and clones it. Discard the registry afterward. The test never starts a VM.
+
+For transfer measurements, run `SPOOK_TEST_OCI_BENCH_PORT=5000 swift test --filter localTransferMatrix` against the same kind of disposable loopback registry. The test pushes a synthetic 1 GiB sparse archive under four randomized repository names and reads it back with 1, 2, 4 and 8 workers. It varies one byte per layer to prevent registry deduplication, verifies the returned digest and compares every restored byte. Run on an idle Mac for timing comparisons. Discard the registry afterward.
+
 For a [parameterized test](https://developer.apple.com/documentation/testing/parameterizedtesting), give each case a meaningful input name so a failure identifies the behavior. Use paired inputs for a scenario and its expected outcome. Use two argument collections when every combination matters, as in the `ps` and `stats` protocol checks. When a refusal protects a VM, assert the specific error and inspect the VM or files afterward.
 
 The first-boot tests run the staged job in a temporary directory. `ruby .github/scripts/check-examples.rb` exercises both runner scripts with a simulated user switch and local download fixtures. Keep host credentials and real installer commands out of these fixtures. Verify privileged operations and actual guest startup separately with the [EC2 Mac checklist](Documentation/Testing/EC2Retest.md).

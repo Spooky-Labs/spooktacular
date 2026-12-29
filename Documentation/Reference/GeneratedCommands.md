@@ -224,11 +224,75 @@ OPTIONS:
 ## spook image pull
 
 ```text
-OVERVIEW: Download and verify the latest compatible macOS image.
+OVERVIEW: Cache a registry template, or fetch Apple's latest compatible restore image.
 
-USAGE: spook image pull
+USAGE: spook image pull [<reference>]
+
+ARGUMENTS:
+  <reference>             Spooktacular registry image with a tag or sha256 digest. Omit to fetch an
+                          IPSW.
 
 OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image push
+
+```text
+OVERVIEW: Publish an existing VM template to an OCI registry using ORAS.
+
+USAGE: spook image push <template> <reference> [--allow-prepared]
+
+ARGUMENTS:
+  <template>              Local template from spook template list.
+  <reference>             Destination with a tag, such as ghcr.io/team/builder:v1.
+
+OPTIONS:
+  --allow-prepared        Confirm you checked the guest disk for secrets before publishing a
+                          prepared or legacy template.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image inspect
+
+```text
+OVERVIEW: Read an OCI template manifest and config without downloading the disk.
+
+USAGE: spook image inspect <reference>
+
+ARGUMENTS:
+  <reference>             Registry image with a tag or sha256 digest.
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image cache
+
+```text
+OVERVIEW: Show local OCI layer count, bytes and cache limit.
+
+USAGE: spook image cache
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook image prune
+
+```text
+OVERVIEW: Preview or remove cached OCI layers. Keeps templates, VMs and IPSWs.
+
+USAGE: spook image prune [--older-than-days <older-than-days>] [--yes]
+
+OPTIONS:
+  --older-than-days <older-than-days>
+                          Only include layers unused for this many days.
+  --yes                   Remove the selected layers.
   --version               Show the version.
   -h, --help              Show help information.
 ```
@@ -468,7 +532,7 @@ OPTIONS:
   --os <os>               macos (default) or linux.
   --user-data <user-data> Stage a first-boot Bash script as guest root (fresh macOS only).
   --image <image>         Installed ARM64 EFI raw disk.
-  --from <from>           Source template.
+  --from <from>           Local template or registry image with a tag or sha256 digest.
   --if-source-instance <if-source-instance>
                           Require the source VM UUID recorded in the template.
   --full-name <full-name> First administrator's display name.
