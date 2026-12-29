@@ -178,7 +178,7 @@ export async function handbook(base, sequence) {
     canonical: 'docs/',
     pageTitle: 'Documentation · Spooktacular Docs',
     description:
-      'Install Spooktacular, prepare a guest before first boot and manage its storage on Apple Silicon.',
+      'Run a VM on Apple Silicon, share a template through an OCI registry and manage multiple Macs with the Server and Desktop previews.',
     kind: 'Start here',
     html: '',
     lead: '',

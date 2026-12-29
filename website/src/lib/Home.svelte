@@ -8,7 +8,7 @@
   import { Separator } from '$lib/components/ui/separator'
   import Topology from './Topology.svelte'
   import Install from './Install.svelte'
-  import { features, downloads, guides, type Release } from './links'
+  import { features, downloads, guides, server, desktop, type Release } from './links'
   let { release }: { release: Release } = $props()
   const choices = [
     {
@@ -21,13 +21,15 @@
       id: 'key',
       label: 'Public key',
       flags: '--ssh-key ~/.ssh/id_ed25519.pub --offline-keys',
-      detail: 'Install a public key on disk. Keep the private key on the host and verify the guest fingerprint on first login.',
+      detail:
+        'Install a public key on disk. Keep the private key on the host and verify the guest fingerprint on first login.',
     },
     {
       id: 'both',
       label: 'Both',
       flags: '--user-data ./setup.sh --ssh-key ~/.ssh/id_ed25519.pub --offline-keys',
-      detail: 'Run the script once as guest root and keep the public key for later SSH sessions. Verify the guest fingerprint on first login.',
+      detail:
+        'Run the script once as guest root and keep the public key for later SSH sessions. Verify the guest fingerprint on first login.',
     },
   ]
   let selected = $state('script')
@@ -65,8 +67,8 @@
     </a>
     <h1>Run two macOS VMs<br />on one Mac<span class="text-signal">.</span></h1>
     <p>
-      Keep one virtual machine for development and use a fresh one for each build.
-      Manage both from the terminal on your Mac or an EC2 Mac instance.
+      Keep one virtual machine for development and use a fresh one for each build. Manage both from
+      the terminal on your Mac or an EC2 Mac instance.
     </p>
     <div class="actions mt-8 flex flex-wrap gap-2.5">
       <Button href="#install" size="lg" class="h-11 gap-2.5 text-[15px]">
@@ -80,7 +82,7 @@
       Apple Silicon <span>·</span> macOS 27+ <span>·</span> Open source (MIT)
     </div>
   </div>
-  <div class="hero-art">
+  <div class="hero-art" id="dashboard">
     <Topology />
   </div>
 </section>
@@ -93,7 +95,8 @@
     <p class="eyebrow">First boot</p>
     <h2 class="section-title">What goes on the guest disk?</h2>
     <p class="section-lead mt-4">
-      Choose what to install before boot. Authorize the write on the host, then set a separate guest password at startup.
+      Choose what to install before boot. Authorize the write on the host, then set a separate guest
+      password at startup.
     </p>
     <Tabs.Root bind:value={selected} class="mt-5 gap-4">
       <Tabs.List variant="line" aria-label="First-boot files" class="border-b">
@@ -154,6 +157,32 @@
     <a class="sub-link mt-6" href={guides + 'aws/'}>
       Compare EBS layouts and access checks <ArrowRight aria-hidden="true" />
     </a>
+  </div>
+</section>
+<Separator />
+<section class="shell section-pad grid gap-8 lg:grid-cols-2 lg:gap-20">
+  <div>
+    <p class="eyebrow">Multiple Macs</p>
+    <h2 class="section-title">Use the same build image on every Mac.</h2>
+    <p class="section-lead mt-4">
+      Publish a clean macOS or ARM64 Linux template to your private OCI registry. Pin its digest so
+      every clone starts from the same disk image and gets its own VM identity.
+    </p>
+    <a class="sub-link mt-5" href={guides + 'registry/'}>
+      Share a template with the CLI <ArrowRight />
+    </a>
+  </div>
+  <div>
+    <p class="eyebrow">Private previews</p>
+    <h2 class="section-title">Choose where the next VM runs.</h2>
+    <p class="section-lead mt-4">
+      Connect your Macs to Server. In Desktop, select the hosts you want to use, preview a launch
+      and follow each guest as it starts.
+    </p>
+    <div class="flex gap-5 flex-wrap mt-5">
+      <a class="sub-link" href={server}>Explore Server <ArrowRight /></a>
+      <a class="sub-link" href={desktop}>Explore Desktop <ArrowRight /></a>
+    </div>
   </div>
 </section>
 <Separator />

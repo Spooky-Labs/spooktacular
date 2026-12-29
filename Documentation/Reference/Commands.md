@@ -10,6 +10,10 @@ Check `spook config list` on the operator account. For creation settings, explic
 
 `--dry-run` previews supported changes. It does not reserve space or prove service access to a volume. For example, `spook --dry-run create dev` checks client arguments, while a storage move preview also queries the daemon. See [Deploy on AWS EC2 Mac](../Guides/AWS.md) for the checks to run before using a separate volume.
 
+## Use a second Mac
+
+Use [registry commands](../Guides/Registry.md) to distribute a VM template without a server. For the private [Server preview](../Guides/Server.md), `spook connect` streams inventory and handles approved work. CLI creation profiles supply defaults for local commands. The connector’s [launch profiles](../Guides/LaunchTemplates.md) separately authorize specific templates on that Mac.
+
 ## Match the installed CLI
 
 ```sh

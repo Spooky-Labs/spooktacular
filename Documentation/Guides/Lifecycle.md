@@ -29,6 +29,10 @@ A `stop submitted` event records the request. A `runtime stopped` event records 
 - `spook restart dev` stops a persistent guest and boots it again. A successful restart confirms VM startup. Verify workload readiness separately.
 - `spook stop dev --force` cuts power immediately and can lose data. Use it only when you accept that risk.
 
+## Pause scheduling during maintenance
+
+In [Desktop](Desktop.md), pausing scheduling on a Mac blocks new assignments. Existing guests continue running. This differs from `spook pause`, which suspends one VM. Before maintenance, check active jobs and `spook ps -a` on the host. Disconnecting the connector leaves the daemon and its guests running.
+
 ## Shut down from CI
 
 Drain the job before requesting shutdown. If a desktop prompt could block the request, have your guest workflow initiate an orderly shutdown after reporting its result. Monitor `spook ps -a` from the host. Check the final state before retrying or detaching storage. A normal shutdown removes an ephemeral guest and its snapshots. Export artifacts and the job result before shutdown. For a persistent VM, [take a snapshot](Storage.md) only once the guest has stopped.

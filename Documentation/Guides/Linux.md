@@ -29,6 +29,10 @@ spook ip ci-linux
 
 The address is a reservation. If SSH is enabled in the image, verify the server fingerprint independently and connect with your own client. Check the job through your runner or deployment system. Linux VMs share CPU, memory and storage with macOS guests and do not use the two macOS guest slots.
 
+## Reuse the disk across Macs
+
+After shutdown, [capture a template](Storage.md) and review the guest’s credentials before [publishing a prepared image](Registry.md#review-prepared-images-before-sharing). The Server preview can schedule Linux clones through a [launch profile](LaunchTemplates.md). A Linux VM uses host resources and counts toward the scheduler’s two-VM placement check for **new macOS requests**, even though it occupies no macOS slot.
+
 ## Share installation files
 
 For a later boot, [stop the guest](Lifecycle.md) and verify its state first. If the operator and service use the same account, `spook run ci-linux --share /absolute/path/to/installers` exposes a read-only VirtioFS share with the tag `spook`. Use a dedicated operator-owned directory outside the VM library. The guest must support VirtioFS. Supply the flag again on subsequent starts that need the share.

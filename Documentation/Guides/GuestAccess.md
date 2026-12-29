@@ -57,6 +57,10 @@ Use `--no-input` and pipe one guest password to `spook run worker --password-std
 
 Have your job report success to CI. For an optional login check after verifying the host key and configuring your own credentials, use `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "builder@$(spook ip worker)" true`. Set a deadline in your job. A working login alone says nothing about the script result.
 
+## Connect a host to Server
+
+`spook connect` enrolls no guest accounts and opens no shell inside the VM. It connects an enrolled **host** to the [Server preview](Server.md). Desktop shows the reserved address if shared. Continue to verify the guest’s identity and reachability with your own tools.
+
 ## Migrate existing workflows
 
 Follow the [command migration table](Migration.md) and upgrade the CLI and daemon together. This change uses version 2 of the local XPC protocol. Older clients and services cannot be mixed with the new package.

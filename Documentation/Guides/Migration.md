@@ -23,6 +23,12 @@ The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0
 3. Replace `spook environment run` with `spook create build --user-data ./setup.sh` followed by `spook run build`. Move `--password-stdin` and boot attachments to `run`.
 4. Version scripts in your project and verify their origin before staging. Manage OCI publication and signature checks independently if you still need them. For Linux or existing VMs use your own deployment tools.
 
+## Upgrade a connected Mac
+
+If you use the private previews, [check compatible builds](Server.md#choose-a-starting-point) before upgrading. Pause scheduling and wait for work to finish. Upgrade Desktop and Server together. Desktop now uses gRPC over HTTP/2 for commands and launches as well as inventory. Retain the Desktop endpoint and device token. Check certificate trust, streaming and authorization through any proxy.
+
+Keep the Mac’s enrollment and journal together. Stop an older standalone connector before starting `spook connect`. Verify fresh inventory and approved profiles before resuming scheduling.
+
 ## Before switching
 
 1. Inventory guests with `spook ps -a`. Record how each job authenticates and how it detects success. Back up stopped guests before upgrading.

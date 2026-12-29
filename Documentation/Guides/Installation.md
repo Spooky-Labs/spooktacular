@@ -8,6 +8,8 @@ Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign
 
 If you installed from a standalone ZIP, leave it in place and back up stopped VMs. Review the [migration guide](Migration.md#switch-to-the-package-installer) before changing installation methods.
 
+The package includes `spook`, `spookd` and the optional `spook connect` command. If you have private preview access, install [Server](Server.md) separately and [build Desktop](Desktop.md) on your development Mac.
+
 ## Homebrew
 
 Open Terminal as the Mac user who will manage the VMs. Run `brew` as that user. Homebrew calls `sudo` to install the signed package and configure the system service. Keep `sudo` off the `brew` command.

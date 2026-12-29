@@ -31,6 +31,10 @@ A zero means the runner passed its version check. A missing result means setup m
 
 As the initial guest user, run `~/actions-runner/bin/Runner.Listener --version` for GitHub or `~/bin/gitlab-runner --version` for GitLab. Follow the [provider registration instructions](../../examples/README.md) and confirm the runner is online before assigning jobs. Install Xcode separately if your workload requires it.
 
+## Choose who registers the runner
+
+The local scripts install software. Your automation supplies registration and cleanup. The separate [Server pilot](../Testing/ServerTesting.md#plan-a-live-pilot) can request a just-in-time configuration for a trusted GitHub Actions scale set. Keep registration secrets out of the template and use a dedicated runner profile. A general Desktop launch does not register a runner.
+
 ## Migrate an existing job
 
 If you used `spook environment run`, split creation and startup as shown above. Put your install steps and checks in the script. See [the migration guide](Migration.md) for moving off JSON and signed registry references.

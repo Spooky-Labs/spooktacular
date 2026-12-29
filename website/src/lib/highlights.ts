@@ -5,6 +5,7 @@ export type ReleaseEntry = Awaited<ReturnType<typeof releases>>[number]
 
 // Match the release highlights, excluding the install and verification boilerplate.
 const terms: [string, RegExp][] = [
+  ['OCI', /\b(OCI|registry)\b/i],
   ['APFS', /\bAPFS\b/i],
   ['EBS', /\bEBS\b/i],
   ['Snapshots', /\bsnapshots?\b/i],

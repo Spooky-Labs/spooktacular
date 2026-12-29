@@ -7,6 +7,7 @@
     KeyRound,
     Layers3,
     History,
+    Cloud,
     EthernetPort,
   } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
@@ -77,6 +78,25 @@
       note: 'The VM stays up when you disconnect. Run the build in a CI runner or a persistent session inside the guest so it can outlive the shell too.',
       url: 'guestaccess/',
       link: 'Configure SSH for a remote Mac',
+    },
+    {
+      id: 'distribution',
+      figure: 'registry',
+      icon: Cloud,
+      label: 'OCI distribution',
+      title: 'Start from a reviewed image on any compatible Mac',
+      text: 'Push a template to a private OCI registry with ORAS. Share the digest so another Mac can verify the same image even after the tag moves.',
+      task: 'On the publishing Mac, choose a clean template and an unused tag',
+      lines: ['spook image push clean registry.example.org/team/build:v1 --json > image.json'],
+      next: 'On the receiving Mac, use the approved image.json file',
+      more: [
+        'image=$(/usr/bin/plutil -extract reference raw -o - image.json)',
+        'spook image pull "$image" --json',
+        'spook create worker --from "$image" --ephemeral',
+      ],
+      note: 'Verify you have permission to distribute the disk. Anyone with pull access can read its contents. Server preview users can approve the imported template in a local launch profile.',
+      url: 'registry/',
+      link: 'Set up the registry and verify a pull',
     },
   ]
 </script>

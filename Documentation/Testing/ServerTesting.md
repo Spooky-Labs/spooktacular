@@ -65,7 +65,7 @@ Expect inventory, drain and reconnect confirmations. The simulated lifecycle lin
 
 ## Connect an enrolled Mac
 
-Follow the server README to enroll the Mac. As the registered operator, keep `host.pem`, `host.key` and `ca.pem` in `~/.spook-server`. Use mode 0700 for the directory and 0600 for the key. Verify the host certificate fingerprint independently before pinning it on the server. Leave out `profiles.json` for the first test. The server can receive inventory and request drain, but it cannot start a VM.
+Follow [Set up Server](../Guides/Server.md) to enroll the Mac. As the registered operator, keep `host.pem`, `host.key` and `ca.pem` in `~/.spook-server`. Use mode 0700 for the directory and 0600 for the key. Verify the host certificate fingerprint independently before pinning it on the server. Leave out `profiles.json` for the first test. The server can receive inventory and request drain, but it cannot start a VM.
 
 Replace the example origin with the HTTPS endpoint on your private network. Keep this terminal open.
 
@@ -79,7 +79,7 @@ In another terminal, run `spook connect status --json`. Check for an active conn
 
 This optional check requires access to Spooktacular Desktop v1.0.0-beta.2 and the versions listed above. Upgrade Desktop and Server together. All Desktop calls now use gRPC over HTTP/2 and TLS on the existing Desktop port. The Desktop REST endpoints have been removed. The Mac’s separate mutual TLS connection stays on the host port.
 
-Follow the [Desktop listener setup](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/README.md#connect-spooktacular-desktop) and connect Desktop with a viewer token. Check that `Watch` supplies inventory and the app offers no operator actions.
+Follow the [Desktop listener setup](../Guides/Server.md#enable-desktop-access) and [connect Desktop](../Guides/Desktop.md) with a viewer token. Check that `Watch` supplies inventory and the app offers no operator actions.
 
 On a test Mac, start with no `inventory.json` in the enrollment directory. Open the Mac in Desktop. Confirm that hardware and load appear and network sharing is off. All enrolled viewers can read the shared fields. Watch for updates about once a second without refreshing. Return to the gallery and check that reports settle back to five seconds when nobody else has that Mac open.
 
@@ -127,9 +127,11 @@ Include the preview revision, macOS and tool versions, test mode, last successfu
 
 ## Test a launch file
 
-Use the same Desktop preview and Server versions as the inventory check. Connect Desktop with an operator token and follow the [cluster launch guide](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/LAUNCH.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
+Use the same Desktop preview and Server versions as the inventory check. Connect Desktop with an operator token and follow the [launch template guide](../Guides/LaunchTemplates.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
 
 For a simulated check, run `sh test/integration.sh --launch` from the v0.2.0 server checkout after the local suite. It exercises gRPC preview, launch, progress and exact-instance stop with temporary credentials. The simulated guests cover macOS YAML and Linux TOML launches.
+
+From the same checkout, run `sh test/cluster.sh yaml` and `sh test/cluster.sh toml` for a four-Mac simulation with PostgreSQL and the Desktop client code. These checks require the matching Desktop checkout alongside Server. They test placement and replay after restart without creating guests.
 
 - Preview a mixed YAML file, then its TOML equivalent. Check that no VM starts. Confirm a macOS VM fills a Mac with one active VM before using an empty Mac. Verify Linux can still fit when both macOS slots are occupied.
 - Drain a planned target before confirmation. Check that changed placement requires review and no partial launch is queued. Repeat with an oversized request and a script on a profile without permission.

@@ -16,6 +16,20 @@ spook info
 spook ps -a
 ```
 
+## 🖥️ Server and Desktop previews
+
+First confirm the VM state locally using the commands above. Then check `spook connect status --json` as the registered operator.
+
+| Symptom | Next check |
+| --- | --- |
+| Host absent or out of date | Check the outbound [Mac connection](Documentation/Guides/Server.md#verify-the-connection), host certificate pin and report age. An open terminal running `spook connect` must stay open until you install automatic startup. |
+| App cannot connect | Verify the [Desktop listener](Documentation/Guides/Desktop.md#recover-a-connection), trusted hostname and HTTP/2. The Mac connector port uses different credentials. |
+| No launch action | Demo mode and viewer tokens cannot submit launches. Confirm the device has operator access to the intended server. |
+| A free slot cannot take a VM | Check the [placement rules](Documentation/Guides/LaunchTemplates.md#review-placement), the profile on each Mac and the source instance ID after a new pull. |
+| Launch response lost | Check the request ID in inventory before retrying. A new request could start additional guests. |
+
+For a private preview issue, use the support channel from your invitation. Remove tokens, private keys, host identifiers, registry names, user data and logs containing sensitive details from reports.
+
 ## 📦 Install and service
 
 | What you see | What to check |

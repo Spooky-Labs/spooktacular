@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowRight, ArrowUpRight, Package, SquareTerminal, ShieldCheck } from '@lucide/svelte'
-  import { repository, installation, guides, type Release } from './links'
+  import { repository, installation, guides, server, desktop, type Release } from './links'
   import DownloadButton from './DownloadButton.svelte'
   import Commands from './Commands.svelte'
   import { brew, configure } from './setup'
@@ -42,8 +42,8 @@
       <span class="text-sm font-medium text-signal">Recommended</span>
     </div>
     <p class="mt-3 mb-5 leading-relaxed text-muted-foreground">
-      Run this as the Mac user who will manage the VMs. If Terminal asks for a password, enter
-      your Mac login password to install the system service. No signup required.
+      Run this as the Mac user who will manage the VMs. If Terminal asks for a password, enter your
+      Mac login password to install the system service. No signup required.
     </p>
     <Commands lines={[brew]} />
     <div class="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -115,8 +115,9 @@
         {:else}
           <p>
             Get the package and matching checksum from GitHub Releases. Follow the
-            <a href={installation + '#download'} class="underline underline-offset-4">verification guide</a> before
-            opening the installer.
+            <a href={installation + '#download'} class="underline underline-offset-4">
+              verification guide
+            </a> before opening the installer.
           </p>
         {/if}
         <p>
@@ -158,5 +159,17 @@
     <a class="sub-link" href={installation}>
       Installation and upgrades <ArrowRight aria-hidden="true" />
     </a>
+  </section>
+  <section class="border-t py-10">
+    <h2 class="text-2xl font-semibold tracking-tight">Looking for Server or Desktop?</h2>
+    <p class="mt-3 mb-5 text-muted-foreground leading-relaxed">
+      The public package installs the CLI, host service and connector on a Mac. Server runs
+      separately on your private network. Desktop is a native app for Mac, iPad and iPhone. Both
+      require private preview access.
+    </p>
+    <div class="flex flex-wrap gap-5">
+      <a class="sub-link" href={server}>Server preview <ArrowRight /></a>
+      <a class="sub-link" href={desktop}>Desktop source preview <ArrowRight /></a>
+    </div>
   </section>
 </div>

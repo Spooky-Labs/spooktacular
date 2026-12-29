@@ -12,6 +12,9 @@
     Terminal,
     HardDrive,
     Network,
+    Server,
+    Monitor,
+    FileCode,
     Layers,
     Power,
     Box,
@@ -64,7 +67,7 @@
         { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: 'stage' },
         { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
         { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
-        { name: 'OCI registry', icon: Cloud, path: guide + 'registry', art: '' },
+        { name: 'OCI registry', icon: Cloud, path: guide + 'registry', art: 'registry' },
         {
           name: 'Independent disks',
           icon: HardDrive,
@@ -72,6 +75,14 @@
           art: 'disks',
         },
         { name: 'Runner setup', icon: Box, path: guide + 'environments', art: '' },
+      ],
+    },
+    {
+      title: 'Server and Desktop · Preview',
+      items: [
+        { name: 'Set up Server', icon: Server, path: guide + 'server', art: '' },
+        { name: 'Use Desktop', icon: Monitor, path: guide + 'desktop', art: '' },
+        { name: 'Launch templates', icon: FileCode, path: guide + 'launchtemplates', art: '' },
       ],
     },
     {
@@ -159,8 +170,8 @@
           <div class="eyebrow">Spooktacular</div>
           <h1>Documentation<span class="text-signal">.</span></h1>
           <p class="lead">
-            Run two macOS guests on one Apple Silicon Mac. Give a new guest a first-boot script,
-            install a public key on disk or sign in interactively.
+            Start on one Apple Silicon Mac, distribute a VM template through a registry or connect
+            multiple Macs with the Server and Desktop previews.
           </p>
           <div class="mt-6 flex flex-wrap gap-2">
             <Button href={url(guide + 'installation')}>
@@ -174,10 +185,13 @@
       <section class="start">
         <h2>Start your first VM</h2>
         <p>
-          Check <code>spook --version</code> against the
-          <a href={repository + '/releases/latest'}>latest release notes</a>. If your automation
-          uses <code>spook wait</code> or <code>spook exec</code>,
-          <a href={url(guide + 'migration')}>review the migration steps</a> before upgrading.
+          These steps create a macOS guest using Homebrew. For Linux, <a
+            href={url(guide + 'linux')}
+          >
+            import an installed ARM64 disk
+          </a>. If Spooktacular is already installed, compare <code>spook --version</code> with the
+          <a href={repository + '/releases/latest'}>latest release</a>
+          and <a href={url(guide + 'migration')}>review migration steps</a> before upgrading.
         </p>
         <p>
           On an Apple Silicon Mac running macOS 27 or later, open Terminal or SSH into the host.
@@ -206,6 +220,18 @@
             <p>{route.detail}</p>
           </a>
         {/each}
+      </section>
+      <section class="start">
+        <h2>Use more than one Mac</h2>
+        <p>
+          <a href={url(guide + 'registry')}>Publish a template to an OCI registry</a> and create independent
+          VMs on other Macs with the public CLI.
+        </p>
+        <p>
+          With private preview access, <a href={url(guide + 'server')}>set up Server</a> and
+          <a href={url(guide + 'desktop')}>connect Desktop</a>. Then
+          <a href={url(guide + 'launchtemplates')}>preview a group of VMs</a> before starting them.
+        </p>
       </section>
     {:else}
       <div class="crumbs">

@@ -16,7 +16,7 @@ entries = {
 text = <<~TEXT
   # Spooktacular
 
-  > Run macOS VMs on Apple Silicon. The tagged references below describe spook v#{version} on macOS 27 or later. Check the installed version before choosing a workflow.
+  > Run macOS and ARM64 Linux VMs on Apple Silicon. The tagged references below describe spook v#{version} on macOS 27 or later. Check the installed version before choosing a workflow.
 
   Use at most two active macOS guests. Use --user-data for a trusted first-boot script or --offline-keys with --ssh-key for a public key on a fresh macOS disk. Use your own client and verify the guest fingerprint for remote access.
   User data runs as root in the guest. Review scripts and keep credentials separate.
@@ -40,6 +40,10 @@ text << "- [Deploy on AWS EC2 Mac](#{site}/docs/documentation/spooktacular/aws/)
 text << "- [EC2 Mac test checklist](#{site}/docs/documentation/spooktacular/ec2-retest/)\n"
 text << "- [Test EBS recovery](#{site}/docs/documentation/spooktacular/ec2-storage/)\n"
 text << "- [Benchmark on AWS](#{site}/docs/documentation/spooktacular/benchmarking/)\n"
+text << "- [Share VM templates through OCI](#{site}/docs/documentation/spooktacular/registry/)\n"
+text << "- [Set up Server (private preview)](#{site}/docs/documentation/spooktacular/server/)\n"
+text << "- [Use Desktop (private preview)](#{site}/docs/documentation/spooktacular/desktop/)\n"
+text << "- [Launch templates (private preview)](#{site}/docs/documentation/spooktacular/launchtemplates/)\n"
 path = "website/static/llms.txt"
 if ARGV.include?("--check")
   abort "Run ruby #{$PROGRAM_NAME} and commit #{path}" unless File.read(path) == text

@@ -5,6 +5,10 @@ export const origin = 'https://spooktacular.io/'
 export const cards = {
   home: ['macOS VMs on\nApple Silicon', 'host'],
   features: ['Prepare a Mac\nbefore boot', 'stage'],
+  server: ['Spooktacular\nServer', 'network'],
+  desktop: ['Spooktacular\nDesktop', 'host'],
+  launchtemplates: ['Launch a group\nof VMs', 'branch'],
+  registry: ['Share a VM\ntemplate', 'registry'],
   downloads: ['Install\nSpooktacular', 'install'],
   roadmap: ['Roadmap', 'branch'],
   changelog: ['Changelog', 'stack'],

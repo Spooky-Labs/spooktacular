@@ -102,16 +102,26 @@
         {#each ['M96 48h36l47 23v58l34 17', 'M108 152h38l38 19h31'] as path, i}
           <path d={path} stroke="var(--edge)" stroke-dasharray="2 5" />
           {#if files === 'both' || files === (i ? 'key' : 'script')}
-            <path d={path} class="deposit" pathLength="1" stroke="var(--signal)"
-              stroke-width="3" style:animation-delay={i * 0.45 + 's'} />
+            <path
+              d={path}
+              class="deposit"
+              pathLength="1"
+              stroke="var(--signal)"
+              stroke-width="3"
+              style:animation-delay={i * 0.45 + 's'}
+            />
           {/if}
         {/each}
       </g>
       <g transform="translate(309 153) scale(.73)">
         {#each [16, 0] as offset}
           <g transform={'translate(0 ' + offset + ')'}>
-            <use href={'#' + prefix + 'mini-lid'} stroke="var(--signal)" stroke-width="2"
-              fill="var(--background)" />
+            <use
+              href={'#' + prefix + 'mini-lid'}
+              stroke="var(--signal)"
+              stroke-width="2"
+              fill="var(--background)"
+            />
             <use href={'#' + prefix + 'mini-lid'} fill={'url(#' + prefix + 'wire-grid)'} />
           </g>
         {/each}
@@ -119,6 +129,27 @@
       {@render unit(309, 64, 0.73, 'staged-guest')}
       <text x="309" y="189" class="arrive">Data</text>
     {/key}
+  {:else if name === 'registry'}
+    {@render link('M76 131V98L173 53')}
+    {@render link('M268 53L364 98V131')}
+    <g transform="translate(220 31)">
+      {#each [30, 15, 0] as y}
+        <g transform={'translate(0 ' + y + ') scale(.34)'}>
+          <use
+            href={'#' + prefix + 'mini-lid'}
+            fill="var(--background)"
+            stroke="var(--bright)"
+            stroke-width="4"
+          />
+          <use href={'#' + prefix + 'mini-lid'} fill={'url(#' + prefix + 'wire-grid)'} />
+        </g>
+      {/each}
+    </g>
+    <text x="220" y="115">Registry</text>
+    {@render unit(76, 142, 0.48, 'base', false)}
+    {@render unit(364, 142, 0.48, 'arrive', false)}
+    <text x="76" y="225">Push</text>
+    <text x="364" y="225">Pull</text>
   {:else if name === 'branch'}
     {@render link('M220 81V91L98 151M220 91L342 151')}
     <g transform="translate(220 49) scale(.47)">

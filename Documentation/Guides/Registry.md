@@ -70,7 +70,7 @@ On each eligible Mac, run `spook image pull "$image" --json` with the same appro
 2. Give the launch profile the same name on every Mac. Set `os` and `diskGiB` to match the template. For macOS, use an unbooted template. Leave `allowUserData` off unless you prepared the guest to read launch scripts from a share.
 3. Restart the connector after updating its profiles. Preview a launch with one VM and check placement before expanding the pool.
 
-Removing and pulling a template again gives it a new local UUID, even for the same digest. Review the replacement and update the profile before launching again. See [Server testing](../Testing/ServerTesting.md) for enrollment and launch checks.
+Removing and pulling a template again gives it a new local UUID, even for the same digest. Review the replacement and update the profile before launching again. See [Server enrollment](Server.md), [launch profile examples](LaunchTemplates.md) and [integration checks](../Testing/ServerTesting.md).
 
 ## Check an image before a large download
 

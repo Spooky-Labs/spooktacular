@@ -2,7 +2,7 @@
   import { ArrowUpRight, Check, Copy, Download, FileText } from '@lucide/svelte'
   import { Button } from './components/ui/button'
   import * as Tabs from './components/ui/tabs'
-  import { home, license, repository, changelog } from './links'
+  import { home, license, server, desktop, repository, changelog } from './links'
   import { product, company, brands, layouts, palette } from './press.mjs'
   const kit = home + 'press-kit/'
   let layout = $state('horizontal')
@@ -116,6 +116,13 @@
   <section class="section-pad grid gap-10 border-b lg:grid-cols-[1fr_2fr]">
     <div>
       <h2 class="section-title">In brief</h2>
+      <p class="mt-4 text-muted-foreground leading-relaxed">
+        The press kit describes the public Mac package. <a class="underline" href={server}>
+          Spooktacular Server
+        </a>
+        coordinates multiple Macs. <a class="underline" href={desktop}>Spooktacular Desktop</a> manages
+        them from Mac, iPad or iPhone. Both are private previews.
+      </p>
       <div class="mt-6 flex flex-col items-start gap-3 text-sm">
         {#each [['Spooky Labs Inc.', 'https://spookylabs.ai/'], ['GitHub', repository], ['Release history', changelog], ['MIT License', license]] as [name, url]}
           <a class="flex items-center gap-1 underline-offset-4 hover:underline" href={url}>

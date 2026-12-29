@@ -7,6 +7,7 @@
   import Press from './lib/Press.svelte'
   import License from '$lib/License.svelte'
   import Home from '$lib/Home.svelte'
+  import Product from './lib/Product.svelte'
   import Features from '$lib/Features.svelte'
   import Downloads from '$lib/Downloads.svelte'
   import { pages, type SitePage } from '$lib/pages'
@@ -41,6 +42,8 @@
 <main id="main">
   {#if Project && (page === 'roadmap' || page === 'changelog')}
     <Project {page} />
+  {:else if page === 'server' || page === 'desktop'}
+    <Product {page} />
   {:else if page === 'features'}
     <Features />
   {:else if page === 'downloads'}

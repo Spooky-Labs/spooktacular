@@ -4,6 +4,10 @@
 
 The homepage, Features, Downloads, Roadmap, Changelog and License are prerendered with Svelte 5 and hydrated in the browser. The same site renders Markdown guides and tutorials to HTML at build time. The static build includes public Markdown guides, the domain file, and the agent index. It uses the neutral shadcn-svelte components in `src/lib/components/ui`. The ghost comes from the project's existing brand kit. Green marks status, connections, and focus.
 
+## Product pages
+
+The [Server](https://spooktacular.io/server/) and [Desktop](https://spooktacular.io/desktop/) pages use the shared Product view. Placement and Inventory are local examples. They never contact a preview server. Keep release compatibility in the [setup guide](../Documentation/Guides/Server.md) and link from there to the matching private builds. The public Downloads and Changelog pages track the Mac package.
+
 ## Project updates
 
 Edit [ROADMAP.md](../ROADMAP.md) on `main` to update [Roadmap](https://spooktacular.io/roadmap/). Publish or edit [GitHub Releases](https://github.com/Spooky-Labs/spooktacular/releases) to update [Changelog](https://spooktacular.io/changelog/). Published pre-releases are labeled. Drafts stay private. When the GitHub release title is just a version, the timeline uses the first sentence of the notes as the headline. Keep that sentence short. The version number determines the release type. Topic filters match terms in the highlights before the standard installation instructions.

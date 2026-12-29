@@ -2,14 +2,14 @@
 
 # Spooktacular 👻
 
-**Run macOS VMs from the terminal on Apple Silicon.** Keep a development VM running while you create a clean builder for each job. Close the terminal, disconnect from EC2 Mac, then come back to the same running guests.
+**Run macOS and ARM64 Linux VMs from the terminal on Apple Silicon.** Keep a development VM running while you create a clean builder for each job. Close the terminal, disconnect from EC2 Mac, then come back to the same running guests.
 
 [![Latest release](https://img.shields.io/github/v/release/Spooky-Labs/spooktacular?color=006b53)](https://github.com/Spooky-Labs/spooktacular/releases/latest)
 [![Build and Swift tests](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/release.yml?query=branch%3Amain+event%3Apush)
 [![Documentation checks](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/Spooky-Labs/spooktacular/actions/workflows/docs.yml)
 [![MIT license](https://img.shields.io/github/license/Spooky-Labs/spooktacular?color=006b53)](LICENSE)
 
-[Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Commands](#commands) · [Documentation](Documentation/README.md) · [DeepWiki](https://deepwiki.com/Spooky-Labs/spooktacular)
+[Install](#install) · [First VM](#quick-start) · [Clean builds](#workflows) · [First boot](#first-boot) · [EC2 Mac](#storage) · [Multiple Macs](#multiple-macs) · [Commands](#commands) · [Documentation](Documentation/README.md) · [DeepWiki](https://deepwiki.com/Spooky-Labs/spooktacular)
 
 **Upgrading from an older release?** [Check installer and runner changes](Documentation/Guides/Migration.md) before installing the [latest signed package](https://github.com/Spooky-Labs/spooktacular/releases/latest). First-boot setup now uses Bash scripts. You choose how to connect, transfer files and check when a job is ready.
 
@@ -134,6 +134,17 @@ Check each prepared mount with `spook doctor --storage /Volumes/SpookA`, substit
 
 [Deploy on AWS](Documentation/Guides/AWS.md) · [Test separate EBS disks](Documentation/Testing/EC2Storage.md) · [Benchmark your setup](Documentation/Testing/Benchmarking.md) · [Test a candidate build](Documentation/Testing/EC2Retest.md)
 
+<a id="multiple-macs"></a>
+
+## 🖥️ Use more than one Mac
+
+Use the public CLI to [share a VM template through a private OCI registry](Documentation/Guides/Registry.md). Publish once and clone from the approved digest on each compatible Mac. Every clone gets a separate VM identity.
+
+For coordinated scheduling, the public Mac package includes `spook connect`. The two companion products require **private preview access**.
+
+- [Spooktacular Server](https://spooktacular.io/server/) receives inventory and schedules approved VM profiles. [Enroll one Mac](Documentation/Guides/Server.md) before adding more hosts.
+- [Spooktacular Desktop](https://spooktacular.io/desktop/) shows hosts and VMs on Mac, iPad and iPhone. [Connect as a viewer](Documentation/Guides/Desktop.md) or use operator access to [preview a YAML or TOML launch](Documentation/Guides/LaunchTemplates.md).
+
 <a id="architecture"></a>
 
 ## 🧭 How it works
@@ -167,7 +178,7 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 | Task | Commands |
 | --- | --- |
 | Host readiness | [`info`](Documentation/Reference/GeneratedCommands.md#spook-info) · [`doctor`](Documentation/Reference/GeneratedCommands.md#spook-doctor) · [`service status`](Documentation/Reference/GeneratedCommands.md#spook-service-status) |
-| [Server preview](Documentation/Testing/ServerTesting.md) | [`connect run`](Documentation/Reference/GeneratedCommands.md#spook-connect-run) · [`connect install`](Documentation/Reference/GeneratedCommands.md#spook-connect-install) · [`connect status`](Documentation/Reference/GeneratedCommands.md#spook-connect-status) · [`connect uninstall`](Documentation/Reference/GeneratedCommands.md#spook-connect-uninstall) |
+| [Server preview](Documentation/Guides/Server.md) | [`connect run`](Documentation/Reference/GeneratedCommands.md#spook-connect-run) · [`connect install`](Documentation/Reference/GeneratedCommands.md#spook-connect-install) · [`connect status`](Documentation/Reference/GeneratedCommands.md#spook-connect-status) · [`connect uninstall`](Documentation/Reference/GeneratedCommands.md#spook-connect-uninstall) |
 | Defaults and profiles | [`config list`](Documentation/Reference/GeneratedCommands.md#spook-config-list) · [`config set`](Documentation/Reference/GeneratedCommands.md#spook-config-set) · [`config unset`](Documentation/Reference/GeneratedCommands.md#spook-config-unset) |
 | Installation | [`install cancel`](Documentation/Reference/GeneratedCommands.md#spook-install-cancel) |
 | Restore images | [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image list`](Documentation/Reference/GeneratedCommands.md#spook-image-list) · [`image rm`](Documentation/Reference/GeneratedCommands.md#spook-image-rm) |

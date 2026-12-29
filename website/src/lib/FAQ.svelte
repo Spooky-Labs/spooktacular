@@ -4,6 +4,18 @@
   import { docs, guides } from './links'
   const questions = [
     [
+      'Do I need Server to manage more than one Mac?',
+      'You can run the CLI on each Mac and share a VM template through an OCI registry. The optional Server preview coordinates placement across hosts. The Desktop preview gives viewers and operators one place to inspect those Macs.',
+      'Connect your first Mac',
+      'server/',
+    ],
+    [
+      'Is a launch template a disk image?',
+      'A launch template is a YAML or TOML request for disposable VMs. Each entry names a profile approved on the Mac, the number of guests and their resources. The profile points to the local VM template that supplies the disk.',
+      'Preview a launch',
+      'launchtemplates/',
+    ],
+    [
       'What runs on the host?',
       'The spook CLI talks to spookd over local XPC. The daemon runs as a non-root user under launchd and manages guests through Apple’s Virtualization framework. A signed writer uses sudo only for offline file placement. You manage remote sessions with your own client.',
       'Host architecture',
