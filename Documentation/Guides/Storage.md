@@ -41,7 +41,7 @@ Each clone has its own copy of the template files. Later writes go to the cloneâ
 
 To start from the same template on another Mac, [publish it to an OCI registry and pin its digest](Registry.md). To move an existing VM with its identity and snapshots intact, use dedicated storage.
 
-A [launch template](LaunchTemplates.md) in the Desktop preview is a YAML or TOML request. It names approved profiles and guest counts. It contains no disk image. Each selected Mac needs its own copy of the source template.
+A [launch template](LaunchTemplates.md) in Desktop is a YAML or TOML request. It names approved profiles and guest counts. It contains no disk image. Each selected Mac needs its own copy of the source template.
 
 ## Keep one guest on a dedicated volume
 

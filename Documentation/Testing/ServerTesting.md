@@ -1,10 +1,18 @@
 # Test Spooktacular Server
 
-Connect one Mac to a local instance of Spooktacular Server, check its inventory, then revoke and restore the connection. You can run the first test without installing Spooktacular or starting a VM.
+Use the [public Server image](../Guides/Server.md) with the matching CLI and Desktop beta. To test a standalone Mac, use the [EC2 Mac release checklist](EC2Retest.md).
 
-**Preview access.** These commands use the private Spooktacular Server repository. Pair Spooktacular Server v0.2.0 with the Spooktacular v0.10.0 checkout and package. To test a standalone Mac, use the [EC2 Mac release checklist](EC2Retest.md).
+## Test the public downloads
+
+1. Pull Server without a registry login and check its digest. On a trusted test network, configure a viewer, start the container and [enroll one Mac](../Guides/Server.md#verify-the-connection). Keep launch profiles disabled.
+2. Open [Desktop](../Guides/Desktop.md) and explore the demo. Connect with the viewer token. Compare the Mac and its guests with `spook ps -a`. The viewer must have no launch or stop controls.
+3. Quit and reopen Desktop. Confirm the connection returns. Revoke the token on Server. Inventory should clear. Try a second token to confirm only the revoked connection lost access.
+4. Interrupt the test Mac’s foreground connector. Confirm stale inventory stops contributing capacity. Reconnect and wait for fresh reports.
+5. If testing scheduling, use an isolated server and [test a launch file](#test-a-launch-file) with a separate operator token and disposable guests. Stop test workloads before stopping Server.
 
 ## Run the local suite
+
+The source-based integration commands below are for contributors with access to the private Server checkout. Users of the public image can skip to [Desktop inventory](#check-inventory-in-desktop).
 
 Use an Apple Silicon Mac with macOS 27 or later, Xcode and Swift 6.2 or later. Install Go 1.27.5, Buf, protoc, protoc-gen-go v1.36.11, protoc-gen-go-grpc v1.6.2, OpenSSL 3 or later, jq, curl, Python 3 and PostgreSQL command-line tools. Run as a regular user. The first build needs internet access to fetch dependencies.
 
@@ -75,9 +83,9 @@ spook connect https://control.example.org:7443
 
 In another terminal, run `spook connect status --json`. Check for an active connection and a recent endpoint, then confirm the host appears in server inventory. The CLI opens an outbound mutual TLS stream and uses the same authenticated XPC connection to `spookd` as local VM commands. You manage guest SSH separately.
 
-### Check inventory in the Desktop preview
+### Check inventory in Desktop
 
-This optional check requires access to Spooktacular Desktop v1.0.0-beta.2 and the versions listed above. Upgrade Desktop and Server together. All Desktop calls now use gRPC over HTTP/2 and TLS on the existing Desktop port. The Desktop REST endpoints have been removed. The Mac’s separate mutual TLS connection stays on the host port.
+Use the [compatible releases](../Guides/Server.md#choose-a-starting-point). Upgrade Desktop and Server together. All Desktop calls now use gRPC over HTTP/2 and TLS on the existing Desktop port. The Desktop REST endpoints have been removed. The Mac’s separate mutual TLS connection stays on the host port.
 
 Follow the [Desktop listener setup](../Guides/Server.md#enable-desktop-access) and [connect Desktop](../Guides/Desktop.md) with a viewer token. Check that `Watch` supplies inventory and the app offers no operator actions.
 
@@ -122,12 +130,12 @@ If the connection drops during a launch, check the guest and any runner registra
 
 ## Report a failure
 
-Include the preview revision, macOS and tool versions, test mode, last successful step and a redacted error message. Distinguish a simulation from a live guest. Omit keys, enrollment files, runner configuration, host identifiers and raw logs. Report suspected vulnerabilities through the [private security channel](https://github.com/Spooky-Labs/spooktacular/security/policy).
+Include the product versions, macOS and tool versions, test mode, last successful step and a redacted error message. Distinguish a simulation from a live guest. Omit keys, enrollment files, runner configuration, host identifiers and raw logs. Report suspected vulnerabilities through the [private security channel](https://github.com/Spooky-Labs/spooktacular/security/policy).
 
 
 ## Test a launch file
 
-Use the same Desktop preview and Server versions as the inventory check. Connect Desktop with an operator token and follow the [launch template guide](../Guides/LaunchTemplates.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
+Use the same Desktop beta and Server versions as the inventory check. Connect Desktop with an operator token and follow the [launch template guide](../Guides/LaunchTemplates.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
 
 For a simulated check, run `sh test/integration.sh --launch` from the v0.2.0 server checkout after the local suite. It exercises gRPC preview, launch, progress and exact-instance stop with temporary credentials. The simulated guests cover macOS YAML and Linux TOML launches.
 

@@ -1,12 +1,18 @@
 # Set up Spooktacular Server
 
-Connect one Mac, confirm its inventory in Desktop and decide which VMs the server may start. The public Mac package includes the connector. Running Server and Desktop requires private preview access.
+Connect one Mac, confirm its inventory in Desktop and decide which VMs the server may start. The public Mac package includes the connector.
 
 ## Choose a starting point
 
 - **One Mac.** [Install Spooktacular](Installation.md) and work locally. No server, enrollment or device token is required.
 - **Explore the app.** [Run Desktop in demo mode](Desktop.md) with sample Macs. You can leave your hosts untouched.
-- **Connect real Macs.** Use Server v0.2.0 with Spooktacular v0.10.0 on each host and Desktop v1.0.0-beta.2. Preview members can download [Server for Linux amd64 or arm64](https://github.com/Spooky-Labs/spooktacular-server/releases/tag/v0.2.0). Check the archive against the release’s SHA256SUMS before extracting it.
+- **Connect real Macs.** Use Server v0.2.0 with Spooktacular v0.10.0 on each host and [Desktop for Mac](https://spooktacular.io/desktop/) v1.0.0-beta.3. Download the Server container on a Linux arm64 or amd64 system with Docker. Pulling the public image requires no account.
+
+```sh
+docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0
+```
+
+Check the reported multi-platform digest against `sha256:6d8f3f12a3c0c037f7d1ba4e31f679aa144d37c757ceb213edf424c18c90db2d`. To pin this build, replace `:v0.2.0` with `@sha256:6d8f3f12a3c0c037f7d1ba4e31f679aa144d37c757ceb213edf424c18c90db2d` in both Docker commands.
 
 The Mac opens an outbound gRPC stream to Server using mutual TLS. The connector talks to the Mac’s local `spookd` over authenticated XPC. Desktop opens a separate gRPC connection to Server. No guest SSH credentials are involved.
 
@@ -14,8 +20,8 @@ The Mac opens an outbound gRPC stream to Server using mutual TLS. The connector 
 
 Use one active server on a trusted network. Choose a private DNS name reachable from the Macs and devices. The examples use `control.example.org` at `10.0.0.5`. Substitute your own name and private interface address. Limit the host port to enrolled Macs and the Desktop port to trusted devices or your VPN.
 
-1. Create a private working directory for the server account. Inside it, create `server/hosts/` and a writable `run/` directory for the administrative socket. Restrict both trees to the server account.
-2. Use your private certificate authority to issue a server certificate with the endpoint’s DNS name and server authentication usage. Place `server.pem`, `server.key` and `ca.pem` in `server/`. Protect private keys with mode 0600. Keep the CA signing key offline.
+1. Create a private working directory for the server account. As that non-root user, run `umask 077` and then `mkdir -p config/hosts` there. Only the contents of `config/` will be mounted in the container.
+2. Use your private certificate authority to issue a server certificate with the endpoint’s DNS name and server authentication usage. Place `server.pem`, `server.key` and `ca.pem` in `config/`. Protect private keys with mode 0600. Keep the CA signing key offline.
 3. On the first Mac, generate a separate key and request a client certificate with client authentication usage and a single lowercase DNS name such as `mac-one`. Use a unique identity per Mac. Use leaf certificates signed directly by the trusted CA.
 4. As the [registered Mac operator](Installation.md), put `host.pem`, `host.key` and `ca.pem` in `~/.spook-server/`. Set the directory mode to 0700 and key mode to 0600. Leave out `profiles.json` for now. This lets Server read inventory and pause scheduling without permission to start VMs.
 
@@ -23,20 +29,18 @@ Verify the Mac’s public certificate through an independent channel. Copy only 
 
 ```sh
 openssl x509 -in mac-one.pem -outform DER -out mac-one.der &&
-  openssl dgst -sha256 -r mac-one.der | cut -d' ' -f1 > server/hosts/mac-one.sha256
+  openssl dgst -sha256 -r mac-one.der | cut -d' ' -f1 > config/hosts/mac-one.sha256
 ```
 
-Save this as `server.json` in the working directory. Add the optional Desktop settings below before starting if you plan to use the app.
+Save this as `config/server.json` in the working directory. Add the optional Desktop settings below before starting if you plan to use the app.
 
 ```json
 {
-  "Listen": "10.0.0.5:7443",
-  "Directory": "./server",
-  "Socket": "./run/server.sock"
+  "Listen": ":7443",
+  "Directory": "/config",
+  "Socket": "/run/spook/server.sock"
 }
 ```
-
-Run `./spooktacular-server -config server.json` from that directory with the extracted binary. The minimal configuration keeps reservations in memory. A restart loses them, even if guests keep running. Before assigning work that has to survive a restart, configure PostgreSQL. Preview members can follow the [database guide](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/deploy/README.md) for a local sidecar, RDS or Aurora with IAM, or Cloud SQL through its Auth Proxy.
 
 ## Enable Desktop access
 
@@ -44,17 +48,17 @@ Leave out `Desktop` to keep the listener disabled. To try it, issue one **viewer
 
 ```sh
 umask 077
-openssl rand -hex 32 > phone.token
-tr -d '\n' < phone.token | openssl dgst -sha256 -r | cut -d' ' -f1 >> desktop.sha256
+openssl rand -hex 32 > viewer.token
+tr -d '\n' < viewer.token | openssl dgst -sha256 -r | cut -d' ' -f1 >> config/desktop.sha256
 ```
 
-Put the digest list in a protected file readable only by the server account. Merge this top-level field into `server.json`, keeping the host settings above. Restart the idle test server to load configuration changes.
+Put the digest list in a protected file readable only by the server account. Merge this top-level field into `config/server.json`, keeping the host settings above. Restart the idle test server to load configuration changes.
 
 ```json
 {
   "Desktop": {
-    "Listen": "10.0.0.5:9443",
-    "TokenHashesFile": "/etc/spooktacular/desktop.sha256"
+    "Listen": ":9443",
+    "TokenHashesFile": "/config/desktop.sha256"
   }
 }
 ```
@@ -62,6 +66,33 @@ Put the digest list in a protected file readable only by the server account. Mer
 Allow HTTP/2 and TLS 1.3. Preserve gRPC streams and authorization metadata through any proxy. The device must trust the server certificate and use its matching DNS name. Deliver the original token securely to that device and remove the plaintext copy after enrollment. Keep host keys off the device.
 
 **Operator access** applies to the whole server. Issue a different token and put its digest in a separate mode 0600 file. Set `OperatorTokenHashesFile` to its absolute path inside `Desktop`. Operators can pause scheduling, run approved workloads and stop eligible instances, including another operator’s workloads. If a token appears in both lists it gets viewer access only.
+
+## Start the container
+
+Run from the working directory as the same non-root user on a Linux host with a standard Docker Engine. Replace `10.0.0.5` with the private address on that host. Omit the second port mapping if you left Desktop disabled. The container listens on its internal interfaces. Restrict access from other containers and enforce network policy on both published ports.
+
+```sh
+docker run -d --name spooktacular-server \
+  --user "$(id -u):$(id -g)" --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --tmpfs "/run/spook:rw,nosuid,nodev,noexec,uid=$(id -u),gid=$(id -g),mode=0700" \
+  --mount "type=bind,src=$PWD/config,dst=/config,readonly" \
+  -p 10.0.0.5:7443:7443 -p 10.0.0.5:9443:9443 \
+  ghcr.io/spooky-labs/spooktacular-server:v0.2.0
+docker logs spooktacular-server
+```
+
+The image runs as UID 65532 by default. The example overrides that UID so the process can read the server account’s files. Keep the administrative Unix socket inside the container. Check `docker ps` and resolve any startup errors before enrolling hosts.
+
+## Keep reservations across restarts
+
+The minimal setup keeps reservations in memory. Restarting loses them while VMs can keep running. Reconcile the Macs before scheduling more work. For persistent operation, configure PostgreSQL before assigning work. Add one of these settings at the top level of `config/server.json`.
+
+- **PostgreSQL**. Set `"DatabaseFile": "/config/postgres.dsn"`. Give the service its own login and database. Keep the pgx connection string in a mode 0600 file. For a remote database, use `sslmode=verify-full`, the provider hostname and a trusted CA file mounted under `/config`.
+- **RDS or Aurora**. Use `Database.Auth` set to `aws-iam` with the AWS role of the server and the actual instance or writer endpoint.
+- **Cloud SQL**. Use `Database.Auth` set to `cloud-sql-proxy` with the Cloud SQL Auth Proxy and a private connection to the proxy.
+
+Keep database credentials on Server. Check the startup log for `postgres=true`. Only run one active Server per database.
 
 ## Verify the connection
 

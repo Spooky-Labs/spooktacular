@@ -1,7 +1,7 @@
 import { marked } from 'marked'
 import { diagram } from '../src/lib/diagram.mjs'
 import { published, releases } from '../src/lib/project.mjs'
-import { api, installer, repository } from '../src/lib/release.mjs'
+import { api, installer, repository, desktopInstaller } from '../src/lib/release.mjs'
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import downloads from './downloads.json' with { type: 'json' }
@@ -29,7 +29,7 @@ await writeFile('src/lib/generated/releases.json', JSON.stringify(history) + '\n
 
 async function github(path) {
   if (process.env.SITE_METADATA_DIR) {
-    const file = path ? 'release.json' : 'repo.json'
+    const file = path.startsWith('/releases/tags/') ? 'desktop.json' : path ? 'release.json' : 'repo.json'
     return JSON.parse(await readFile(join(process.env.SITE_METADATA_DIR, file), 'utf8'))
   }
   try {
@@ -44,7 +44,10 @@ const release = await github('/releases/latest')
 // The release is a single unit. Never pair a new label with a cached installer.
 const stars = Number.isSafeInteger(repo?.stargazers_count) ? repo.stargazers_count : null
 const snapshot = installer(release)
-await writeFile('src/lib/generated/repository.json', JSON.stringify({ stars, snapshot }) + '\n')
+const beta = history.find((r) => r.prerelease && /^desktop-v\d+\.\d+\.\d+-beta\.\d+$/.test(r.tag))
+const desktop = beta ? desktopInstaller(await github('/releases/tags/' + beta.tag)) : null
+if (process.env.SITE_METADATA_DIR && beta && !desktop) throw Error('Incomplete Desktop release')
+await writeFile('src/lib/generated/repository.json', JSON.stringify({ stars, snapshot, desktop }) + '\n')
 // Keep the public download URLs independent of the source tree.
 await rm('static/assets', { recursive: true, force: true })
 await cp('../Documentation/Assets', 'static/assets', { recursive: true })

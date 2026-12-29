@@ -20,7 +20,7 @@ export const cards = {
   commands: ['Command\nreference', 'network'],
   aws: ['Deploy on\nAWS EC2 Mac', 'host'],
   benchmarking: ['Benchmark on\nAWS EC2 Mac', 'benchmark'],
-  servertesting: ['Spooktacular\nServer preview', 'network'],
+  servertesting: ['Spooktacular\nServer testing', 'network'],
   architecture: ['Inside a VM’s\nfirst boot', 'stage'],
   environments: ['Install a runner\nat first boot', 'stage'],
   guestaccess: ['Install keys\nbefore boot', 'stage'],

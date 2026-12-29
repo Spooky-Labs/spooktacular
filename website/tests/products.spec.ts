@@ -15,6 +15,7 @@ test('Server explains capacity and rejects a group that will not fit', async ({ 
   const panel = page.getByRole('tabpanel')
   await expect(panel).toContainText('two on Birch')
   const three = page.getByRole('tab', { name: '3', exact: true })
+  await expect(three).toBeEnabled()
   await three.press('ArrowRight')
   await expect(panel).toContainText('refuse the entire group')
   await expect(panel.locator('.wire')).toHaveCount(1)
@@ -40,7 +41,7 @@ test('Desktop links to launch guidance from mobile and reports a paused Mac with
     .getByRole('navigation', { name: 'Mobile navigation' })
     .getByRole('link', { name: 'Desktop', exact: true })
     .click()
-  await expect(page.locator('main')).toContainText('Private source preview')
+  await expect(page.locator('main')).toContainText('Signed and notarized')
   const panel = page.getByRole('tabpanel')
   await expect(panel).toContainText('Stopped')
   await page.getByRole('tab', { name: 'Hemlock' }).click()
@@ -53,7 +54,7 @@ test('Desktop links to launch guidance from mobile and reports a paused Mac with
   await expect(page.locator('article')).toContainText('profile: mac-ci')
 })
 
-test('the handbook indexes launch placement and both previews', async ({ page }) => {
+test('the handbook indexes launch placement and both products', async ({ page }) => {
   await page.goto('docs/')
   await page.getByRole('searchbox').fill('Review placement')
   await page.locator('#matches a').filter({ hasText: 'Review placement' }).first().click()
@@ -81,7 +82,9 @@ test('product access and guidance survive a narrow screen without JavaScript', a
   })
   for (const path of ['server', 'desktop']) {
     await p.goto(path + '/')
-    await expect(p.locator('main')).toContainText('Preview access')
+    await expect(p.locator('main')).toContainText(
+      path === 'server' ? 'docker pull ghcr.io/' : 'Apple Silicon',
+    )
     const broken = await p
       .locator('main svg.mini-art')
       .evaluateAll((figures) =>
@@ -92,10 +95,12 @@ test('product access and guidance survive a narrow screen without JavaScript', a
           .filter((id) => document.querySelectorAll(id).length !== 1),
       )
     expect(broken).toEqual([])
-    await expect(p.locator('main a').first()).toHaveAttribute(
-      'href',
-      new RegExp('/docs/documentation/spooktacular/' + path + '/$'),
-    )
+    await expect(
+      p.getByRole('link', {
+        name: path === 'server' ? 'Set up Server' : 'Installation guide',
+        exact: true,
+      }),
+    ).toHaveAttribute('href', new RegExp('/docs/documentation/spooktacular/' + path + '/$'))
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   }
   await p.close()

@@ -2,14 +2,18 @@
 
 Find a VM, inspect the Mac running it and decide whether the host has room for another guest. Start with the demo or connect to a private Server with a viewer token.
 
+## Install the Mac beta
+
+[Download Spooktacular Desktop](https://spooktacular.io/desktop/) on an Apple Silicon Mac running macOS 27 or later. The signed and notarized disk image includes the app. You can try the demo without the CLI, Xcode or a server. This beta is distributed directly for macOS. There is no iPhone or iPad download yet.
+
+1. For an integrity check, save the DMG and its matching SHA-256 file in the same folder. Run `shasum -a 256 -c` followed by the checksum filename there. Stop if the result is anything other than `OK`.
+2. Open the DMG and drag **Spooktacular Desktop** to **Applications**. Eject the disk image and open the app from Applications.
+3. Updates are manual. Quit the app and repeat the installation with a new beta. Check the [beta notes and testing checklist](https://github.com/Spooky-Labs/spooktacular/releases?q=desktop-v) for compatibility.
+
 ## Open the demo
 
-Desktop v1.0.0-beta.2 is a private source preview for Mac, iPad and iPhone. Preview members can open the [Desktop source](https://github.com/Spooky-Labs/spooktacular-desktop/tree/v1.0.0-beta.2). The public Mac installer contains the command-line tools and service only.
-
-1. Open `Spooktacular Desktop.xcodeproj` in Xcode 27.3. Select the **Spooktacular Desktop** scheme.
-2. Choose My Mac on macOS 27 or later, or an iOS or iPadOS 27 simulator. Press Command-R.
-3. Open **Virtual Machines** and select **pi-workspace**. Choose **cedar** to inspect the physical host. Go back to see the same filter and list.
-4. In **Macs**, open **cedar** and pause scheduling. Its running guest stays up. Resume scheduling when you finish, or choose **Reset Demo**.
+1. Open **Virtual Machines** and select **pi-workspace**. Choose **cedar** to inspect the physical host. Go back to see the same filter and list.
+2. In **Macs**, open **cedar** and pause scheduling. Its running guest stays up. Resume scheduling when you finish, or choose **Reset Demo**.
 
 On first launch, the demo has four Macs with five registered VMs. Four guests are running and one is stopped. **spruce** is online with scheduling paused. One of its slots is in use and one is held. Across the four Macs, three macOS slots are free. Demo commands stay local. To preview real placement, connect as an operator.
 
@@ -21,7 +25,7 @@ Ask the administrator for a [Desktop endpoint and device token](Server.md#enable
 2. Enter the Desktop origin, such as `https://control.example.org:9443`, and the 64-character token. Use the port for Desktop. The Mac connector uses a different listener.
 3. Choose **Connect**. Approve Local Network access if the device asks. Expand the server and choose **Macs** or **Virtual Machines**. Repeat with separate tokens for other servers.
 
-A viewer sees all hosts and guests reporting to that server. Operator access adds scheduling controls, approved starts, eligible stops and [group launches](LaunchTemplates.md). Tokens use the device Keychain. A Mac debug build without the Keychain entitlement indicates when a token lasts only for the current session.
+A viewer sees all hosts and guests reporting to that server. Operator access adds scheduling controls, approved starts, eligible stops and [group launches](LaunchTemplates.md). Tokens use the device Keychain. Quit and reopen Desktop to verify the connection returns.
 
 ## Read capacity and activity
 
@@ -47,3 +51,11 @@ On an EC2 Mac, enable `ec2` to include instance details through IMDSv2. Enable b
 Refresh the selected server with Command-R on Mac or pull to refresh. Inactive windows stop watching when the last window becomes inactive. If a stream is silent for 15 seconds, the app marks readings out of date and reconnects. If access is denied, it clears the affected inventory. Check the Desktop port, certificate trust, HTTP/2 and token with the administrator.
 
 Use the server icon or Command-K to replace a token or choose **Forget Server**. Forgetting the last server returns you to the demo. Ask the administrator to revoke the old token on Server as well.
+
+## Privacy
+
+Desktop keeps each server address and token in the device Keychain. Credentials do not sync through iCloud. Inventory and charts stay in memory. The app includes no advertising, tracking or third-party analytics.
+
+Only connect to servers you trust. Each server receives its own token, requests for detailed host readings and any commands you confirm. Previewing a launch sends the current template, including scripts and selected hosts, to that server. Keep secrets out of templates. Ask the operator about access logs and retention policies.
+
+[Report a problem](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) with your build, OS version and steps to reproduce. Remove tokens, addresses, names and scripts. [Report security issues privately](https://github.com/Spooky-Labs/spooktacular/security/advisories/new).

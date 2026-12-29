@@ -59,7 +59,7 @@ Have your job report success to CI. For an optional login check after verifying 
 
 ## Connect a host to Server
 
-`spook connect` enrolls no guest accounts and opens no shell inside the VM. It connects an enrolled **host** to the [Server preview](Server.md). Desktop shows the reserved address if shared. Continue to verify the guest’s identity and reachability with your own tools.
+`spook connect` enrolls no guest accounts and opens no shell inside the VM. It connects an enrolled **host** to [Server](Server.md). Desktop shows the reserved address if shared. Continue to verify the guest’s identity and reachability with your own tools.
 
 ## Migrate existing workflows
 

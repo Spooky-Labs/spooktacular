@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  let ready = $state(false)
+  onMount(() => {
+    ready = true
+  })
+
   import { mini, definitions } from './Machines.svelte'
   import * as Tabs from '$lib/components/ui/tabs'
 
@@ -34,7 +40,9 @@
       <span class="font-mono text-sm">macOS VMs</span>
       <Tabs.List aria-label="Requested macOS VMs">
         {#each plans as plan}
-          <Tabs.Trigger value={plan.count} class="min-w-8">{plan.count}</Tabs.Trigger>
+          <Tabs.Trigger disabled={!ready} value={plan.count} class="min-w-8">
+            {plan.count}
+          </Tabs.Trigger>
         {/each}
       </Tabs.List>
     </div>

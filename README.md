@@ -140,10 +140,10 @@ Check each prepared mount with `spook doctor --storage /Volumes/SpookA`, substit
 
 Use the public CLI to [share a VM template through a private OCI registry](Documentation/Guides/Registry.md). Publish once and clone from the approved digest on each compatible Mac. Every clone gets a separate VM identity.
 
-For coordinated scheduling, the public Mac package includes `spook connect`. The two companion products require **private preview access**.
+For coordinated scheduling, the public Mac package includes `spook connect`. Get both companion products from [Downloads](https://spooktacular.io/downloads/).
 
-- [Spooktacular Server](https://spooktacular.io/server/) receives inventory and schedules approved VM profiles. [Enroll one Mac](Documentation/Guides/Server.md) before adding more hosts.
-- [Spooktacular Desktop](https://spooktacular.io/desktop/) shows hosts and VMs on Mac, iPad and iPhone. [Connect as a viewer](Documentation/Guides/Desktop.md) or use operator access to [preview a YAML or TOML launch](Documentation/Guides/LaunchTemplates.md).
+- [Spooktacular Server](https://spooktacular.io/server/) runs on Linux arm64 or amd64. Pull it with `docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0`. [Enroll one Mac](Documentation/Guides/Server.md) before adding more hosts.
+- [Spooktacular Desktop](https://spooktacular.io/desktop/) is a signed and notarized beta for Apple Silicon Macs. Open it to try the offline demo. [Connect as a viewer](Documentation/Guides/Desktop.md) or use operator access to [preview a YAML or TOML launch](Documentation/Guides/LaunchTemplates.md).
 
 <a id="architecture"></a>
 
@@ -178,7 +178,7 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 | Task | Commands |
 | --- | --- |
 | Host readiness | [`info`](Documentation/Reference/GeneratedCommands.md#spook-info) · [`doctor`](Documentation/Reference/GeneratedCommands.md#spook-doctor) · [`service status`](Documentation/Reference/GeneratedCommands.md#spook-service-status) |
-| [Server preview](Documentation/Guides/Server.md) | [`connect run`](Documentation/Reference/GeneratedCommands.md#spook-connect-run) · [`connect install`](Documentation/Reference/GeneratedCommands.md#spook-connect-install) · [`connect status`](Documentation/Reference/GeneratedCommands.md#spook-connect-status) · [`connect uninstall`](Documentation/Reference/GeneratedCommands.md#spook-connect-uninstall) |
+| [Server](Documentation/Guides/Server.md) | [`connect run`](Documentation/Reference/GeneratedCommands.md#spook-connect-run) · [`connect install`](Documentation/Reference/GeneratedCommands.md#spook-connect-install) · [`connect status`](Documentation/Reference/GeneratedCommands.md#spook-connect-status) · [`connect uninstall`](Documentation/Reference/GeneratedCommands.md#spook-connect-uninstall) |
 | Defaults and profiles | [`config list`](Documentation/Reference/GeneratedCommands.md#spook-config-list) · [`config set`](Documentation/Reference/GeneratedCommands.md#spook-config-set) · [`config unset`](Documentation/Reference/GeneratedCommands.md#spook-config-unset) |
 | Installation | [`install cancel`](Documentation/Reference/GeneratedCommands.md#spook-install-cancel) |
 | Restore images | [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image list`](Documentation/Reference/GeneratedCommands.md#spook-image-list) · [`image rm`](Documentation/Reference/GeneratedCommands.md#spook-image-rm) |

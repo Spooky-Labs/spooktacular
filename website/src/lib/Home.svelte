@@ -173,7 +173,7 @@
     </a>
   </div>
   <div>
-    <p class="eyebrow">Private previews</p>
+    <p class="eyebrow">Server and Desktop</p>
     <h2 class="section-title">Choose where the next VM runs.</h2>
     <p class="section-lead mt-4">
       Connect your Macs to Server. In Desktop, select the hosts you want to use, preview a launch

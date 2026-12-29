@@ -121,7 +121,7 @@
           Spooktacular Server
         </a>
         coordinates multiple Macs. <a class="underline" href={desktop}>Spooktacular Desktop</a> manages
-        them from Mac, iPad or iPhone. Both are private previews.
+        them from a Mac. Server ships as a Linux container and Desktop is available as a macOS beta.
       </p>
       <div class="mt-6 flex flex-col items-start gap-3 text-sm">
         {#each [['Spooky Labs Inc.', 'https://spookylabs.ai/'], ['GitHub', repository], ['Release history', changelog], ['MIT License', license]] as [name, url]}

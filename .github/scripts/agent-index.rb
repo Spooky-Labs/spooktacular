@@ -32,7 +32,8 @@ entries.each do |title, path|
 end
 text << "\n## Current guides\n\n"
 text << "The development branch may include unreleased behavior. Check the release tag for compatibility.\n\n"
-text << "- [Latest stable downloads](https://github.com/Spooky-Labs/spooktacular/releases/latest)\n"
+text << "- [CLI, Desktop and Server downloads](#{site}/downloads/)\n"
+text << "- [Latest stable CLI package](https://github.com/Spooky-Labs/spooktacular/releases/latest)\n"
 text << "- [Guest accounts and access](#{site}/docs/documentation/spooktacular/guestaccess/)\n"
 text << "- [Guest access migration](#{site}/docs/documentation/spooktacular/migration/)\n"
 text << "- [Host control and guest provisioning](#{site}/docs/documentation/spooktacular/architecture/)\n"
@@ -41,9 +42,9 @@ text << "- [EC2 Mac test checklist](#{site}/docs/documentation/spooktacular/ec2-
 text << "- [Test EBS recovery](#{site}/docs/documentation/spooktacular/ec2-storage/)\n"
 text << "- [Benchmark on AWS](#{site}/docs/documentation/spooktacular/benchmarking/)\n"
 text << "- [Share VM templates through OCI](#{site}/docs/documentation/spooktacular/registry/)\n"
-text << "- [Set up Server (private preview)](#{site}/docs/documentation/spooktacular/server/)\n"
-text << "- [Use Desktop (private preview)](#{site}/docs/documentation/spooktacular/desktop/)\n"
-text << "- [Launch templates (private preview)](#{site}/docs/documentation/spooktacular/launchtemplates/)\n"
+text << "- [Set up Server](#{site}/docs/documentation/spooktacular/server/)\n"
+text << "- [Use Desktop](#{site}/docs/documentation/spooktacular/desktop/)\n"
+text << "- [Launch templates](#{site}/docs/documentation/spooktacular/launchtemplates/)\n"
 path = "website/static/llms.txt"
 if ARGV.include?("--check")
   abort "Run ruby #{$PROGRAM_NAME} and commit #{path}" unless File.read(path) == text

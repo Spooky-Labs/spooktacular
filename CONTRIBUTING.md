@@ -69,7 +69,7 @@ SPOOK_TEST_SEED=444 swift test --sanitize=address --filter ParserPropertyTests
 
 Follow the [website guide](website/README.md) to build the Svelte site, Markdown guides, first-boot diagrams and interactive VM layout. Check keyboard navigation, both color schemes, reduced motion and narrow screens. A verified release triggers a site rebuild. Keep the installer version, package and checksum sourced from the same GitHub release.
 
-For changes to `spook connect`, check the [preview compatibility and enrollment guide](Documentation/Guides/Server.md) and [integration checklist](Documentation/Testing/ServerTesting.md). Keep examples runnable without private credentials. Separate local CLI behavior from features that require preview access.
+For changes to `spook connect`, check the [version compatibility and enrollment guide](Documentation/Guides/Server.md) and [integration checklist](Documentation/Testing/ServerTesting.md). Keep examples runnable without private credentials. Separate local CLI behavior from features that require Server.
 
 Run `bash .github/scripts/check-contributor.sh` to check local links, forms, command coverage, artwork and runner examples together. GitHub form illustrations are short, decorative animations. Keep all instructions in selectable text and test with motion disabled.
 
