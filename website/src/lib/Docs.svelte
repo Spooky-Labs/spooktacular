@@ -64,7 +64,7 @@
         { name: 'SSH and CI', icon: KeyRound, path: guide + 'guestaccess', art: 'stage' },
         { name: 'Shutdown and restart', icon: Power, path: guide + 'lifecycle', art: '' },
         { name: 'Snapshots and templates', icon: Layers, path: guide + 'storage', art: 'stack' },
-        { name: 'OCI registry (preview)', icon: Cloud, path: guide + 'registry', art: '' },
+        { name: 'OCI registry', icon: Cloud, path: guide + 'registry', art: '' },
         {
           name: 'Independent disks',
           icon: HardDrive,

@@ -52,7 +52,7 @@ spook create worker --from "$image" --ephemeral
 spook inspect worker
 ```
 
-Check that `machine.imageDigest` matches the publisher’s `digest` and that the VM is stopped. Each clone gets its own instance ID, MAC address and network reservation. A macOS clone also gets a new virtual Mac identifier. Start it with `spook run worker` and set the initial password. Collect any output before shutting it down. Stopping this ephemeral guest removes its local data.
+Check that `machine.imageDigest` matches the publisher’s `digest` and that the VM is stopped. Each clone gets its own instance ID, MAC address and network reservation. A macOS clone also gets a new virtual Mac identifier. Start it with `spook run worker` and set the initial password. Collect any output before shutting it down. Run `spook stop worker` to request shutdown. macOS may ask you to confirm inside the guest. Check `spook ps -a` again after shutdown completes. The ephemeral guest and its local data disappear, and the imported template remains available.
 
 You can skip the separate pull. For example, `spook create dev --from "$image"` downloads the template if necessary and creates a persistent guest. Use `--dry-run` to check command arguments without contacting the registry. For a fresh macOS template, add [first-boot files](GuestAccess.md) when creating the clone.
 

@@ -76,7 +76,7 @@ Collect the build output before you run `spook stop job`. Shutdown deletes the e
 
 [Keep data across rebuilds](Documentation/Guides/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Guides/Storage.md) · [Import an ARM64 Linux disk](Documentation/Guides/Linux.md)
 
-**In development.** [Share a template through an OCI registry](Documentation/Guides/Registry.md) to give multiple Macs the same starting disk. Pin the digest in CI so builds keep using the approved image even if someone moves the tag.
+**New in v0.10.0.** [Share a template through an OCI registry](Documentation/Guides/Registry.md) to give multiple Macs the same starting disk. Pin the digest in CI so builds keep using the approved image even if someone moves the tag.
 
 <a id="first-boot"></a>
 

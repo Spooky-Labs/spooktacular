@@ -19,10 +19,11 @@ For the [registry walkthrough](https://github.com/Spooky-Labs/spooktacular/blob/
 | Scenario | Try this | Expected result |
 | --- | --- | --- |
 | Two physical Macs | Publish a full-size template. On a second Mac with an empty cache, inspect and pull the trusted digest, then create and boot the disposable clone in the walkthrough. | The first pull reports `cached: false`. The clone has the approved `machine.imageDigest` and its own instance ID and MAC address. |
-| Graceful shutdown | Save your test output. Run `spook stop worker` on the ephemeral clone without forcing it, then check `spook ps -a`. | The guest shuts down and disappears. The imported template remains. Report a timeout separately from a transfer failure. |
+| Graceful shutdown | Save your work. Run `spook stop worker` without `--force`. Check for a prompt inside macOS and follow `spook ps -a` until shutdown completes. | The command acknowledges the request. Record whether confirmation was needed. After shutdown, the ephemeral clone disappears and the imported template remains. |
 | Interrupted download | On a fresh receiver, interrupt a pull after several layers complete. Check `spook image cache`, then retry the same digest. | No partial template is registered. Retained layers are verified and reused. The completed clone boots. |
 | Pin versus tag | After import, disconnect from the registry. Repeat the pinned pull with `--json`, then try its tag. | The pin reports `cached: true`. The tag needs the registry to resolve its current digest. |
 | Transfer limits | Compare equivalent cold pulls with `SPOOK_OCI_CONCURRENCY` set to 1, 2 and 4. Try 0 separately. | All valid settings produce the same digest. The CLI rejects 0. Record wall time separately from logical archive throughput. |
+| Image safety | Try publishing a disposable template with a recorded offline SSH key to a new private test tag. Use a throwaway public key. | Export is refused even with `--allow-prepared`. No tag appears. |
 | Cleanup | Preview `spook image prune`. Add `--yes` only on a disposable cache. | Selected chunks disappear. Imported templates, clones and Apple restore images remain. |
 | Upgrade | Compare `spook ps -a` and the service account before and after the upgrade. | Guests and account settings are preserved. Standalone Macs stay unenrolled. |
 
