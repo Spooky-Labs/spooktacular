@@ -1,20 +1,25 @@
-name: Notarize Desktop beta
+name: Prepare Desktop beta
 on:
   workflow_dispatch:
     inputs:
+      task:
+        type: choice
+        description: Prepare the app profile or notarize a signed disk image
+        options: [profile, notarize]
+        required: true
       version:
-        description: Desktop beta version, e.g. 1.0.0-beta.2
+        description: Desktop beta version, e.g. 1.0.0-beta.3
         required: true
         type: string
       sha256:
         description: SHA-256 of the Developer ID signed candidate disk image
-        required: true
+        required: false
         type: string
 
 permissions: {}
 
 jobs:
-  notarize:
+  desktop:
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 30
@@ -28,27 +33,44 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
-      - name: Fetch the exact candidate from the unpublished Desktop release
+      - name: Check the draft and fetch the signed candidate for notarization
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
           DIGEST: ${{ inputs.sha256 }}
+          TASK: ${{ inputs.task }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           cd "$RUNNER_TEMP"
           tag="desktop-v$VERSION"
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          if [[ "$TASK" == profile ]]; then exit 0; fi
+          [[ "$TASK" == notarize && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           gh release download "$tag" --pattern "Desktop-$VERSION-candidate.dmg" --output candidate.dmg
           echo "$DIGEST  candidate.dmg" | shasum -a 256 -c -
-      - name: Verify Developer ID and submit to Apple
+      - name: Prepare the profile or verify Developer ID and submit to Apple
         env:
           DESKTOP_CANDIDATE: ${{ runner.temp }}/candidate.dmg
           DESKTOP_SHA256: ${{ inputs.sha256 }}
+          TASK: ${{ inputs.task }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           FASTLANE_OPT_OUT_USAGE: '1'
-        run: bundle exec fastlane mac notarize_desktop
+        run: |
+          if [[ "$TASK" == profile ]]; then
+            bundle exec fastlane mac desktop_profile
+          else
+            bundle exec fastlane mac notarize_desktop
+          fi
+      - name: Return the provisioning profile through the private draft
+        if: inputs.task == 'profile'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view "desktop-v$VERSION" --json isDraft --jq .isDraft)" = true
+          gh release upload "desktop-v$VERSION" "$RUNNER_TEMP/Desktop.provisionprofile"
