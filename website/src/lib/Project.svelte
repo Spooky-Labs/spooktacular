@@ -3,7 +3,7 @@
   import { marked, type Token } from 'marked'
   import { ArrowUpRight } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
-  import { repository } from './links'
+  import { repository, guides } from './links'
   import { roadmap, releases } from './project.mjs'
   import initialRoadmap from './generated/roadmap.md?raw'
   import initialReleases from './generated/releases.json'
@@ -103,6 +103,14 @@
       <div class="hidden w-1/3 max-w-80 sm:block"><Study name="stack" {title} /></div>
     {/if}
   </header>
+  <p class="mb-7 max-w-3xl text-muted-foreground leading-relaxed">
+    {plan
+      ? 'The roadmap tracks work on the public Mac package.'
+      : 'These release notes cover the Mac installer, CLI and host service.'}
+    For compatible preview versions, see
+    <a class="underline" href={guides + 'server/'}>Server setup</a>
+    and <a class="underline" href={guides + 'desktop/'}>Desktop setup</a>.
+  </p>
   {#if failed}
     <div role="status" class="mb-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
       Couldn’t refresh from GitHub.{plan || history.length ? ' Showing the last site build.' : ''}

@@ -9,6 +9,8 @@ test('footer credits and license work across the site and handbook', async ({ pa
   for (const route of [
     './',
     'features/',
+    'server/',
+    'desktop/',
     'downloads/',
     'docs/documentation/spooktacular/installation/',
   ]) {
@@ -90,6 +92,8 @@ test('published Markdown links and prerendered page assets resolve in the Pages 
     'downloads/',
     'license/',
     'features/',
+    'server/',
+    'desktop/',
     'roadmap/',
     'changelog/',
     'press/',
@@ -121,6 +125,10 @@ test('published downloads and links within them survive source moves', () => {
   const prefix = repository + '/blob/main/'
   for (const name of [
     'commands.md',
+    'desktop.md',
+    'registry.md',
+    'launch-templates.md',
+    'server.md',
     'ec2-retest.md',
     'ec2-storage.md',
     'homebrew.md',

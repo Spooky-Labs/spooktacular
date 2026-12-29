@@ -207,6 +207,12 @@ If installation stalls, check `df -h` on the library and destination, `spook sys
 
 Plan for a native shutdown confirmation dialog. For unattended jobs, have the guest report completion and shut itself down after the job drains. See [Stop and restart a guest safely](Lifecycle.md).
 
+## Add EC2 Macs to a cluster
+
+Verify each host independently before [enrolling it in Server](Server.md). The connector runs as the registered operator, including when installed for startup at boot. Keep administrative credentials and device tokens out of EC2 user data. Verify the host reports fresh inventory after reboot and that its VM storage is available before resuming assignments.
+
+[Desktop inventory](Desktop.md#share-network-and-ec2-details) can include EC2 and network details when explicitly enabled. To prepare identical builders, [pull the same approved digest](Registry.md) on each Mac and pin each host’s own template UUID in its [launch profile](LaunchTemplates.md).
+
 ## Prove recovery before scaling
 
 Use the [EC2 recovery test](../Testing/EC2Storage.md#prove-isolation-and-recover-a) on disposable guests. Stop A cleanly and unmount its dedicated filesystem before [taking an EBS snapshot](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html). Keep B running and check its marker hash throughout. Restore A with the original disk offline. Verify its identity, SSH fingerprint, marker hash and local snapshots. A restored filesystem may retain its original UUID. Check the EBS ID separately.

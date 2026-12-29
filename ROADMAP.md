@@ -4,7 +4,7 @@ We want one headless Apple Silicon Mac to run two independent builders. If a job
 
 ## Priorities through December 2027
 
-Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](Documentation/Compliance/Silver.md). Keep the daemon local and unprivileged. The [Spooktacular Server preview](Documentation/Testing/ServerTesting.md) is a separate project. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](Documentation/Compliance/Silver.md). Keep the daemon local and unprivileged. The optional [Server](Documentation/Guides/Server.md) and [Desktop](Documentation/Guides/Desktop.md) previews schedule and inspect workloads across Macs. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities
 
@@ -125,7 +125,8 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 - [x] Place each persistent guest and its snapshots on a dedicated APFS mount. Support offline moves, detachment and registration.
 - [ ] Verify [independent EBS recovery on EC2 Mac](Documentation/Testing/EC2Storage.md) while a second guest stays available.
 
-- [x] Capture stopped machines with `spook template create TEMPLATE --from NAME`. Preserve the disk, auxiliary storage or EFI variables, and hardware model. Assign a fresh Mac hardware identifier, MAC address, SSH alias and subnet to each child.
+- [x] [Distribute VM templates through OCI registries](Documentation/Guides/Registry.md). Support digest-pinned clones, verified local layer reuse and inspection before download.
+- [x] Capture stopped machines with `spook template create TEMPLATE --from NAME`. Preserve the disk, auxiliary storage or EFI variables, and hardware model. Assign a fresh Mac hardware identifier, MAC address and subnet to each child.
 - [x] Create disposable children with `--from TEMPLATE --ephemeral`. Keep templates independent of the source and allow removing them while children exist.
 - [x] Implement named offline snapshots, listing, atomic restore and removal. A rollback covers VM files and configuration. It excludes RAM and host shares.
 - [ ] Boot two children from the same fresh template and verify separate writes. Repeat with a prepared Xcode image. Document sanitization of guest SSH host keys, authorized keys, signing keychains, Apple IDs and CI secrets before reuse.
@@ -147,6 +148,8 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 ## Declarative configuration
 
+The private previews already support [YAML and TOML group launches](Documentation/Guides/LaunchTemplates.md) through Desktop and Server. The following items cover the standalone CLI.
+
 - [ ] Add `spook create --file spook.yaml` and a dry-run validator. Include template or image, CPU, memory, disk, initial account, public key paths, network rules, shares, setup and lifecycle. Reject unknown fields, conflicting flags and plaintext passwords. Keep stdin compatible with secret managers.
 - [ ] Document a reproducible two-builder example with distinct subnets and writable outputs.
 
@@ -158,7 +161,7 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 - [ ] Validate resource headroom with two busy builders on M4 and M4 Pro hosts.
 - [x] Select a dedicated APFS folder using `spook config set storage.path /Volumes/VMs/Library` and check the volume identity.
 - [ ] Verify mount and encryption behavior on EBS before recommending an EC2 storage layout.
-- [ ] `--autostart` restores selected machines on host restart after storage is mounted. Skip disposable and unprovisioned guests. Respect the two-Mac limit and use bounded retries.
+- [ ] `--autostart` restores selected machines on host restart after storage is mounted. Skip disposable and unprovisioned guests. Respect the two-macOS-guest limit and use bounded retries.
 - [ ] `spook system df` distinguishes logical size, allocated blocks and shared APFS extents. `spook system prune` previews candidates and requires confirmation. Protect active machines, templates and snapshots.
 - [ ] Run the first-boot, storage, reboot, network and operator-managed guest access checks on an approved [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html). Record AMI, instance type, EBS settings and timings. No EC2 allocation is part of local testing.
 

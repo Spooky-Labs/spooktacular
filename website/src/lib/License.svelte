@@ -15,6 +15,10 @@
         <p>{paragraph}</p>
       {/each}
     </div>
+    <p class="mb-6 leading-relaxed">
+      This license covers the public Spooktacular repository. Check the terms in each private
+      preview repository before redistributing its code or builds.
+    </p>
     <Button href={repository + '/blob/main/LICENSE'} variant="outline">
       View license on GitHub <ArrowUpRight data-icon="inline-end" />
     </Button>

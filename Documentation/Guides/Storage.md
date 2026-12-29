@@ -41,6 +41,8 @@ Each clone has its own copy of the template files. Later writes go to the cloneâ
 
 To start from the same template on another Mac, [publish it to an OCI registry and pin its digest](Registry.md). To move an existing VM with its identity and snapshots intact, use dedicated storage.
 
+A [launch template](LaunchTemplates.md) in the Desktop preview is a YAML or TOML request. It names approved profiles and guest counts. It contains no disk image. Each selected Mac needs its own copy of the source template.
+
 ## Keep one guest on a dedicated volume
 
 Choose a mounted APFS volume with a separate storage directory as described in [One disk per guest](IndependentStorage.md). To place a **new** persistent guest there, use `spook create dev --storage /Volumes/Dev` with an unused name. For an **existing** stopped, persistent library VM, preview `spook --dry-run storage move dev --storage /Volumes/Dev` and follow the [migration checklist](../Testing/EC2Storage.md#move-an-existing-vm-instead). Check available space there with `df -h /Volumes/Dev`. Its boot disk, overlays, platform identity and snapshots travel together. Templates, named data disks, shared folders and SSH trust remain on the host. Copying between volumes can take time and consume extra space.

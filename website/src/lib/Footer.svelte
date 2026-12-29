@@ -1,6 +1,16 @@
 <script lang="ts">
   import Brand from './Brand.svelte'
-  import { features, downloads, docs, guides, installation, repository, press } from './links'
+  import {
+    features,
+    server,
+    desktop,
+    downloads,
+    docs,
+    guides,
+    installation,
+    repository,
+    press,
+  } from './links'
   import { copyright, title } from './license'
   import { license, roadmap, changelog } from './links'
   const groups = [
@@ -8,6 +18,8 @@
       name: 'Spooktacular',
       links: [
         ['Features', features],
+        ['Server', server],
+        ['Desktop', desktop],
         ['Downloads', downloads],
         ['Roadmap', roadmap],
         ['Changelog', changelog],
@@ -22,6 +34,7 @@
         ['Command reference', guides + 'commands/'],
         ['Deploy on AWS', guides + 'aws/'],
         ['Benchmarking', guides + 'benchmarking/'],
+        ['Launch templates', guides + 'launchtemplates/'],
         ['All docs', docs],
       ],
     },
@@ -50,7 +63,8 @@
           <Brand company />
         </a>
         <p class="mt-4 max-w-68 text-sm leading-relaxed text-muted-foreground">
-          We maintain Spooktacular, an open source CLI for running macOS VMs on Apple Silicon.
+          We build Spooktacular for running macOS and Linux VMs on Apple Silicon, from a single Mac
+          to a cluster.
         </p>
       </div>
       <nav

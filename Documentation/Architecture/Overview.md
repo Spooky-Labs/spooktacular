@@ -47,6 +47,12 @@ For remote access, use `spook ip dev` and your own SSH client. For automation, h
 
 The guest starts `--user-data` as root with `SPOOK_GUEST_USER` set to the initial login name. The [runner examples](../Guides/RunnerSetup.md) switch to that account before installing tools. A custom script controls its own privileges.
 
+## How a cluster request reaches the same daemon
+
+The optional [Server preview](../Guides/Server.md) uses two gRPC connections. Each enrolled Mac opens a mutual TLS stream to Server. [Desktop](../Guides/Desktop.md) watches Server with a device token on a separate listener. Inventory, commands, previews and launch progress all use gRPC. The host daemon continues to accept local XPC requests only.
+
+For a [group launch](../Guides/LaunchTemplates.md), Server checks placement and reserves the group. Each connector checks its local profile and requests a clone pinned to the source instance. The daemon owns the guest after startup. Losing a Desktop window or server connection does not stop it. Check inventory before repeating a request.
+
 ## 6. Verify a change
 
 See the [implementation guide](SpookCore.md) for the files and tests behind each step. Change the argument declarations and their documentation together. Use the Swift Testing fixtures to exercise the CLI and an anonymous XPC listener. Run `swift test` and `bundle exec ruby .github/scripts/check-docs.rb` from the checkout. Reserve live tests for disposable guests on a signed installation.

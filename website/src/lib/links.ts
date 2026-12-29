@@ -1,4 +1,7 @@
 import {
+  Server,
+  Monitor,
+  Layers3,
   BookOpen,
   Cloud,
   Gauge,
@@ -16,6 +19,8 @@ export { repository } from './release.mjs'
 export type Release = ReturnType<typeof installer>
 export const home = import.meta.env.BASE_URL
 export const features = home + pages.features.path
+export const server = home + pages.server.path
+export const desktop = home + pages.desktop.path
 export const downloads = home + pages.downloads.path
 export const roadmap = home + pages.roadmap.path
 export const changelog = home + pages.changelog.path
@@ -25,7 +30,12 @@ export const docs = import.meta.env.BASE_URL + 'docs/'
 export const guides = docs + 'documentation/spooktacular/'
 export const installation = guides + 'installation/'
 export const links = [
-  { title: 'Documentation', url: docs, note: 'Guides, operations and Swift internals', icon: BookOpen },
+  {
+    title: 'Documentation',
+    url: docs,
+    note: 'Guides, operations and Swift internals',
+    icon: BookOpen,
+  },
   {
     title: 'Installation',
     url: installation,
@@ -49,6 +59,19 @@ export const links = [
     url: guides + 'aws/',
     note: 'EC2 Mac, EBS and storage permissions',
     icon: Cloud,
+  },
+  {
+    title: 'OCI registry',
+    url: guides + 'registry/',
+    note: 'Share a template between Macs',
+    icon: Layers3,
+  },
+  { title: 'Server setup', url: guides + 'server/', note: 'Enroll your first Mac', icon: Server },
+  {
+    title: 'Desktop guide',
+    url: guides + 'desktop/',
+    note: 'Connect a viewer or operator',
+    icon: Monitor,
   },
   {
     title: 'Benchmarking',

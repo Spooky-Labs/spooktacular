@@ -1,6 +1,10 @@
 {
   "ThirdPartyNotices.txt": "Installer/Resources/ThirdPartyNotices.txt",
   "commands.md": "Documentation/Reference/GeneratedCommands.md",
+  "desktop.md": "Documentation/Guides/Desktop.md",
+  "launch-templates.md": "Documentation/Guides/LaunchTemplates.md",
+  "registry.md": "Documentation/Guides/Registry.md",
+  "server.md": "Documentation/Guides/Server.md",
   "ec2-retest.md": "Documentation/Testing/EC2Retest.md",
   "ec2-storage.md": "Documentation/Testing/EC2Storage.md",
   "homebrew.md": "Documentation/Reference/Homebrew.md",

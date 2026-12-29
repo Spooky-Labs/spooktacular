@@ -86,7 +86,6 @@
       />
       <g transform="matrix(1 .5 -1 .5 0 0)">
         <path
-          id={prefix + 'host-logo'}
           d={siApple.path}
           transform="scale(2.15) translate(-12 -12)"
           fill="#202020"
