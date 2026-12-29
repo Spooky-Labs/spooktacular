@@ -208,6 +208,48 @@ platform :mac do
     end
   end
 
+  private_lane :desktop_api do
+    key = ENV.delete("APPLE_API_KEY_P8").to_s
+    UI.user_error!("Missing App Store Connect key") if key.empty?
+    app_store_connect_api_key(key_id: ENV.fetch("APPLE_API_KEY_ID"), issuer_id: ENV.fetch("APPLE_API_ISSUER_ID"),
+                              key_content: key, is_key_content_base64: !key.include?("BEGIN PRIVATE KEY"))
+  end
+
+  desc "Create or reuse Desktop's Developer ID profile for the current signing certificate"
+  lane :desktop_profile do
+    desktop_api
+    api = Spaceship::ConnectAPI
+    identifier = "ai.spookylabs.spooktacular.desktop"
+    # Pin the existing public certificate. Never create, renew or revoke signing keys.
+    certificate = api::Certificate.all.find do |cert|
+      Digest::SHA256.hexdigest(Base64.decode64(cert.certificate_content.to_s)) ==
+        "549be73a98d9f707689ea7ca50893e4380abe5d90b269401a1a65b6f2913d57a"
+    end
+    UI.user_error!("Desktop signing certificate not found") unless certificate
+    bundle = api::BundleId.find(identifier) ||
+             api::BundleId.create(identifier: identifier, name: "Spooktacular Desktop", platform: "MAC_OS")
+    type = api::Profile::ProfileType::MAC_APP_DIRECT
+    profile = api::Profile.all(filter: { profileType: type }, includes: "bundleId,certificates").find do |p|
+      p.valid? && p.bundle_id&.identifier == identifier && p.certificates.any? { |c| c.id == certificate.id }
+    end
+    profile ||= api::Profile.create(name: "Spooktacular Desktop Developer ID", profile_type: type,
+                                    bundle_id_id: bundle.id, certificate_ids: [certificate.id])
+    UI.user_error!("Invalid Desktop profile") unless profile.valid? && profile.profile_type == type
+    File.binwrite(File.join(ENV.fetch("RUNNER_TEMP"), "Desktop.provisionprofile"), Base64.decode64(profile.profile_content))
+  end
+
+  desc "Verify a signed Desktop disk image and request its ticket without publishing it"
+  lane :notarize_desktop do
+    image = File.realpath(ENV.fetch("DESKTOP_CANDIDATE"))
+    UI.user_error!("Desktop image mismatch") unless File.extname(image) == ".dmg" &&
+      Digest::SHA256.file(image).hexdigest == ENV.fetch("DESKTOP_SHA256")
+    rule = 'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and ' \
+           'certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "4AM5US9G8B" and ' \
+           'identifier "ai.spookylabs.spooktacular.desktop.dmg"'
+    sh("codesign", "--verify", "--strict", "-R=#{rule}", image)
+    notarize(package: image, skip_stapling: true, api_key: desktop_api)
+  end
+
   desc "Export with Match or Xcode, notarize, staple and package"
   lane :release do
     version = release_version
