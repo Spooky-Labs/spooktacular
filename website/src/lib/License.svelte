@@ -16,8 +16,7 @@
       {/each}
     </div>
     <p class="mb-6 leading-relaxed">
-      This license covers the public Spooktacular repository. Check the terms in each private
-      preview repository before redistributing its code or builds.
+      This license covers the public Spooktacular repository. The Server image includes its license and dependency notices. This page does not grant redistribution rights for Desktop.
     </p>
     <Button href={repository + '/blob/main/LICENSE'} variant="outline">
       View license on GitHub <ArrowUpRight data-icon="inline-end" />

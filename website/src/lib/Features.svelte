@@ -94,7 +94,7 @@
         'spook image pull "$image" --json',
         'spook create worker --from "$image" --ephemeral',
       ],
-      note: 'Verify you have permission to distribute the disk. Anyone with pull access can read its contents. Server preview users can approve the imported template in a local launch profile.',
+      note: 'Verify you have permission to distribute the disk. Anyone with pull access can read its contents. Server users can approve the imported template in a local launch profile.',
       url: 'registry/',
       link: 'Set up the registry and verify a pull',
     },

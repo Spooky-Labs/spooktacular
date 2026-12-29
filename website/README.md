@@ -6,7 +6,9 @@ The homepage, Features, Downloads, Roadmap, Changelog and License are prerendere
 
 ## Product pages
 
-The [Server](https://spooktacular.io/server/) and [Desktop](https://spooktacular.io/desktop/) pages use the shared Product view. Placement and Inventory are local examples. They never contact a preview server. Keep release compatibility in the [setup guide](../Documentation/Guides/Server.md) and link from there to the matching private builds. The public Downloads and Changelog pages track the Mac package.
+The [Server](https://spooktacular.io/server/) and [Desktop](https://spooktacular.io/desktop/) pages use the shared Product view. Placement and Inventory are local examples. They never contact a live server. Keep release compatibility in the [setup guide](../Documentation/Guides/Server.md). Update the verified Linux tag and multi-platform digest in `src/lib/companions.ts` and the guide together. Check anonymous pulls before changing either.
+
+Downloads and Desktop share one validated disk image. Publish the signed, stapled DMG and matching checksum as a Desktop prerelease tagged `desktop-vX.Y.Z-beta.N`. Leave GitHub’s latest stable release pointing to the CLI. Dispatch Website on main after publishing. The build reads the newest published Desktop beta and checks the exact tag, asset names, digest and URLs. It excludes drafts, source archives and temporary files.
 
 ## Project updates
 

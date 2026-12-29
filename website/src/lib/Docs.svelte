@@ -78,7 +78,7 @@
       ],
     },
     {
-      title: 'Server and Desktop · Preview',
+      title: 'Server and Desktop',
       items: [
         { name: 'Set up Server', icon: Server, path: guide + 'server', art: '' },
         { name: 'Use Desktop', icon: Monitor, path: guide + 'desktop', art: '' },
@@ -90,7 +90,7 @@
       items: [
         { name: 'EC2 Mac checklist', icon: Cloud, path: guide + 'ec2-retest', art: '' },
         { name: 'EBS recovery', icon: HardDrive, path: guide + 'ec2-storage', art: '' },
-        { name: 'Server testing (preview)', icon: Network, path: guide + 'servertesting', art: '' },
+        { name: 'Server testing', icon: Network, path: guide + 'servertesting', art: '' },
       ],
     },
     {
@@ -171,7 +171,7 @@
           <h1>Documentation<span class="text-signal">.</span></h1>
           <p class="lead">
             Start on one Apple Silicon Mac, distribute a VM template through a registry or connect
-            multiple Macs with the Server and Desktop previews.
+            multiple Macs with Server and Desktop.
           </p>
           <div class="mt-6 flex flex-wrap gap-2">
             <Button href={url(guide + 'installation')}>
@@ -228,7 +228,7 @@
           VMs on other Macs with the public CLI.
         </p>
         <p>
-          With private preview access, <a href={url(guide + 'server')}>set up Server</a> and
+          <a href={url(guide + 'server')}>Set up Server</a> and
           <a href={url(guide + 'desktop')}>connect Desktop</a>. Then
           <a href={url(guide + 'launchtemplates')}>preview a group of VMs</a> before starting them.
         </p>

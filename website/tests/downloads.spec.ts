@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { api, installer, repository } from '../src/lib/release.mjs'
+import { api, installer, desktopInstaller, repository } from '../src/lib/release.mjs'
 
 import metadata from '../src/lib/generated/repository.json' with { type: 'json' }
 
@@ -68,7 +68,7 @@ test('version, package, notes, and verification commands follow the same new rel
     'Download ' + version + ' for macOS on Apple Silicon (.pkg, 6.7 MB)',
   )
   await expect(main.locator('time')).toHaveText('December 14, 2026')
-  await main.locator('summary').click()
+  await main.getByRole('region', { name: 'macOS installer' }).locator('summary').click()
   await expect(main).toContainText('shasum -a 256 -c ' + name + '.sha256')
   await expect(main).toContainText('pkgutil --check-signature ' + name)
   await expect(main).toContainText('f'.repeat(64))
@@ -83,32 +83,38 @@ test('version, package, notes, and verification commands follow the same new rel
   expect(request.isNavigationRequest()).toBe(true)
 })
 
-test('static downloads use a single release or GitHub without JavaScript', async ({ browser, baseURL }) => {
+test('static downloads use a single release or GitHub without JavaScript', async ({
+  browser,
+  baseURL,
+}) => {
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
   try {
     await page.goto('downloads/')
     const main = page.getByRole('main')
     await expect(main.getByText(/brew install --cask/)).toBeVisible()
-    await main.locator('summary').click()
+    await main.getByRole('region', { name: 'macOS installer' }).locator('summary').click()
     await expect(main.getByText(/sudo .*service-control configure/)).toBeVisible()
     await expect(main.getByRole('button', { name: /^Copy / })).toHaveCount(0)
     const snapshot = metadata.snapshot as ReturnType<typeof installer>
     if (snapshot) {
       await expect(main.getByText('pkgutil --check-signature ' + snapshot.name)).toBeVisible()
-      await expect(main.getByRole('link', { name: 'Download ' + snapshot.version })).toHaveAttribute(
-        'href', snapshot.url,
-      )
+      await expect(
+        main.getByRole('link', { name: 'Download ' + snapshot.version }),
+      ).toHaveAttribute('href', snapshot.url)
       await expect(main.getByRole('link', { name: 'Download checksum' })).toHaveAttribute(
-        'href', snapshot.checksum,
+        'href',
+        snapshot.checksum,
       )
       await expect(main.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
-        'href', snapshot.notes,
+        'href',
+        snapshot.notes,
       )
     } else {
       await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
-        'href', repository + '/releases/latest',
+        'href',
+        repository + '/releases/latest',
       )
-      await expect(main.locator('a[href*="/releases/download/"]')).toHaveCount(0)
+      await expect(main.locator('a[href*="/releases/download/"][href*=".pkg"]')).toHaveCount(0)
       await main.getByRole('link', { name: 'verification guide' }).click()
       await expect(page).toHaveURL(/installation\/#download$/)
       await expect(page.locator('h2:target')).toHaveText('Download')
@@ -127,8 +133,11 @@ test('an incomplete latest release clears stale versioned links', async ({ page 
   await page.goto('downloads/')
   const main = page.getByRole('main')
   for (const name of ['Download on GitHub', 'Release notes'])
-    await expect(main.getByRole('link', { name })).toHaveAttribute('href', repository + '/releases/latest')
-  await expect(main.locator('a[href*="/releases/download/"]')).toHaveCount(0)
+    await expect(main.getByRole('link', { name })).toHaveAttribute(
+      'href',
+      repository + '/releases/latest',
+    )
+  await expect(main.locator('a[href*="/releases/download/"][href*=".pkg"]')).toHaveCount(0)
   await expect(main.locator('code').filter({ hasText: /pkgutil --check-signature/ })).toHaveCount(0)
 })
 
@@ -137,7 +146,8 @@ test('the installation guide leads to first boot and back to Downloads', async (
   await page.goto('downloads/')
   const main = page.getByRole('main')
   await expect(main.getByRole('link', { name: 'Download on GitHub' })).toHaveAttribute(
-    'href', repository + '/releases/latest',
+    'href',
+    repository + '/releases/latest',
   )
   await expect(main.getByRole('link', { name: 'Download checksum' })).toHaveCount(0)
   await main.getByRole('link', { name: 'Installation and upgrades' }).click()
@@ -192,7 +202,7 @@ test('direct page loads have unique metadata, anchor links and no horizontal scr
     })
     await expect(footer.getByRole('link', { name: 'Installation' })).toBeVisible()
     await footer.getByRole('link', { name: 'Press kit' }).click()
-    await expect(page.getByRole('heading',{level:1})).toHaveText('Press kit')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Press kit')
   }
 })
 
@@ -205,7 +215,7 @@ test('Homebrew is first and direct setup is clearly separated on mobile', async 
   await expect(brew.getByRole('button', { name: /Copy brew install/ })).toBeInViewport()
   await expect(brew).toContainText('No signup required')
   await expect(brew).not.toContainText('sudo')
-  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('Homebrew')
+  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('CLI & service')
   await expect(main).not.toContainText('register your account')
   const pkg = main.getByRole('region', { name: 'macOS installer' })
   const details = pkg.locator('summary')
@@ -217,4 +227,72 @@ test('Homebrew is first and direct setup is clearly separated on mobile', async 
   }
   await main.getByRole('link', { name: 'Upgrading?' }).click()
   await expect(main.getByRole('heading', { name: 'Upgrade Spooktacular' })).toBeInViewport()
+})
+
+test('only a published Desktop beta with both matching attachments can be offered', () => {
+  const tag = 'desktop-v1.0.0-beta.99'
+  const name = 'Spooktacular-Desktop-1.0.0-beta.99-macos-arm64.dmg'
+  const url = repository + '/releases/download/' + tag + '/' + name
+  const beta = {
+    ...release,
+    tag_name: tag,
+    draft: false,
+    prerelease: true,
+    assets: release.assets.map((a, i) => ({
+      ...a,
+      name: name + (i ? '.sha256' : ''),
+      browser_download_url: url + (i ? '.sha256' : ''),
+    })),
+  }
+  expect(desktopInstaller(beta)).toMatchObject({
+    url,
+    checksum: url + '.sha256',
+    version: '1.0.0-beta.99',
+  })
+  expect(installer(beta)).toBeNull()
+  for (const change of [
+    { draft: true },
+    { prerelease: false },
+    { tag_name: 'desktop-v1.0.0-beta.98' },
+    { assets: beta.assets.slice(0, 1) },
+    { assets: beta.assets.map((a) => ({ ...a, digest: null })) },
+    {
+      assets: [
+        beta.assets[0],
+        { ...beta.assets[1], browser_download_url: 'https://example.org/beta.sha256' },
+      ],
+    },
+  ])
+    expect(desktopInstaller({ ...beta, ...change })).toBeNull()
+})
+
+test('the product pages and hub offer identical public artifacts without JavaScript', async ({
+  browser,
+  baseURL,
+}) => {
+  const p = await browser.newPage({ baseURL, javaScriptEnabled: false })
+  const beta = metadata.desktop as ReturnType<typeof desktopInstaller>
+  for (const route of ['downloads/', 'desktop/', 'server/']) {
+    await p.goto(route)
+    const main = p.getByRole('main')
+    if (route !== 'desktop/') {
+      await expect(
+        main.getByText('docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0', {
+          exact: true,
+        }),
+      ).toBeVisible()
+    }
+    if (route !== 'server/') {
+      if (beta) {
+        await expect(main.getByRole('link', { name: /Download for Mac/ })).toHaveAttribute(
+          'href',
+          beta.url,
+        )
+        await expect(main.locator('a[href$=".dmg.sha256"]')).toHaveAttribute('href', beta.checksum)
+      } else {
+        await expect(main.getByRole('link', { name: 'Find Desktop on GitHub' })).toBeVisible()
+      }
+    }
+  }
+  await p.close()
 })

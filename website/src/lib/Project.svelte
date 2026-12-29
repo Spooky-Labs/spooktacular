@@ -106,8 +106,8 @@
   <p class="mb-7 max-w-3xl text-muted-foreground leading-relaxed">
     {plan
       ? 'The roadmap tracks work on the public Mac package.'
-      : 'These release notes cover the Mac installer, CLI and host service.'}
-    For compatible preview versions, see
+      : 'These release notes cover the Mac installer, CLI, host service and Desktop betas.'}
+    For compatible versions, see
     <a class="underline" href={guides + 'server/'}>Server setup</a>
     and <a class="underline" href={guides + 'desktop/'}>Desktop setup</a>.
   </p>

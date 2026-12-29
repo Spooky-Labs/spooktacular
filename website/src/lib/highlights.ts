@@ -76,6 +76,7 @@ export function highlights(entry: ReleaseEntry) {
   const prose = lines.join(' ')
   const text = plain(marked.Lexer.lexInline(prose))
   const topics = terms.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
+  if (entry.tag.startsWith('desktop-v')) topics.unshift('Desktop')
   const title = entry.name.replace(/^Spooktacular\s+/i, '').trim()
   const descriptive = title && title !== entry.tag && title !== entry.tag.replace(/^v/, '')
   const compare = text.match(

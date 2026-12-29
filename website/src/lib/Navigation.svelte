@@ -42,7 +42,7 @@
   >
     {item.title}
     {#if item.key === 'downloads' && version}
-      <span class="rounded border px-1.5 py-0.5 font-mono text-[11px] leading-4 text-signal">
+      <span title="Latest CLI version" class="rounded border px-1.5 py-0.5 font-mono text-[11px] leading-4 text-signal">
         {version}
       </span>
     {/if}

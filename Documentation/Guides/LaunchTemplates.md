@@ -81,4 +81,9 @@ Keep the review open to follow progress. If the connection drops, search **Virtu
 
 The optional `user_data` field holds up to 64 KiB of Bash per entry. This requires an approved profile with `allowUserData` enabled, a prepared guest and the same account for the service and operator. Only enable it for trusted operators. Every operator on that server can submit code to an enabled profile.
 
-Unlike the local [first-boot script](GuestAccess.md), the launch payload travels in a read-only VirtioFS share. The prepared macOS guest runs it as `developer` on first boot. The Linux example runs as `builder` on every boot. Preview members should follow the [guest preparation steps](https://github.com/Spooky-Labs/spooktacular-server/blob/v0.2.0/LAUNCH.md#optional-guest-scripts) before enabling scripts. A running VM says nothing about the script’s outcome. Have the guest report completion separately.
+The connector presents `user-data.sh` on a read-only VirtioFS share tagged `spook`. Prepare a dedicated template with a trusted startup script before enabling payloads. A stock guest will not run a file just because it appears on the share.
+
+- **macOS**. Install a fixed [first-boot script](GuestAccess.md) on the unbooted seed. Have it wait for the shared volume under `/Volumes` with a timeout. Validate the source and open the regular file without following symlinks. Drop privileges to the guest user before running the payload with Bash. Capture the template before first boot.
+- **Linux**. Include VirtioFS support, Bash and a dedicated non-root user in the disk. Use a boot service to mount the `spook` share read-only with `nosuid,nodev,noexec` at a private mount point. Pass the validated script to Bash running as the guest user. This service can run again on reboot. Make the script safe to repeat.
+
+Test first with a script that writes a marker inside a disposable guest. A running VM says nothing about the script’s outcome. Have the guest report completion separately.

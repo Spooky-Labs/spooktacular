@@ -2,6 +2,9 @@
   import { ArrowRight } from '@lucide/svelte'
   import { Button } from '$lib/components/ui/button'
   import { server, desktop, guides, downloads } from './links'
+  import { beta, pull, registry, serverVersion } from './companions'
+  import DesktopDownload from './DesktopDownload.svelte'
+  import Commands from './Commands.svelte'
   import Inventory from './Inventory.svelte'
   import Placement from './Placement.svelte'
 
@@ -32,7 +35,7 @@
       : [
           {
             title: 'Start with the demo',
-            text: 'Open the project in Xcode and run the sample cluster on your Mac or a simulator. Pick a VM, jump to its physical Mac and see which other guests share the host.',
+            text: 'Open the app to explore four sample Macs offline. Pick a VM, jump to its physical Mac and see which other guests share the host.',
             url: guides + 'desktop/',
             link: 'Try the demo',
           },
@@ -53,24 +56,49 @@
 </script>
 
 <section class="shell section-pad grid items-center gap-10 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
-  <div>
-    <p class="eyebrow">Private {isServer ? 'preview' : 'source preview'}</p>
+  <div class="min-w-0">
+    <p class="eyebrow">
+      {isServer
+        ? 'Linux container · ' + serverVersion
+        : 'Mac beta' + (beta ? ' · ' + beta.version : '')}
+    </p>
     <h1 class="page-heading">
       Spooktacular {isServer ? 'Server' : 'Desktop'}<span class="text-signal">.</span>
     </h1>
     <p class="section-lead mt-5 max-w-lg">
       {isServer
         ? 'Request a group of VMs across your Macs. Server finds room for each guest and shows you where it will run before you launch.'
-        : 'Find the Mac behind any VM. Check host capacity, inspect running guests and launch a group of VMs from your Mac, iPad or iPhone.'}
+        : 'Find the Mac behind any VM. Check host capacity, inspect running guests and launch a group of VMs from your Mac. Start with the offline demo.'}
     </p>
-    <div class="mt-7 flex flex-wrap gap-3">
-      <Button href={guides + page + '/'}>
-        {isServer ? 'Set up Server' : 'Try Desktop'}<ArrowRight data-icon="inline-end" />
-      </Button>
-      <Button href={isServer ? desktop : server} variant="outline">
-        {isServer ? 'Explore Desktop' : 'Explore Server'}
-      </Button>
-    </div>
+    {#if isServer}
+      <div class="mt-6"><Commands lines={[pull]} /></div>
+      <p class="mt-3 text-sm text-muted-foreground">
+        Linux arm64 and amd64 · No registry login required
+      </p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <Button href={guides + 'server/'}>
+          Set up Server <ArrowRight data-icon="inline-end" />
+        </Button>
+        <Button href={registry} variant="outline">View on GHCR</Button>
+      </div>
+    {:else}
+      <div class="mt-7 flex flex-wrap gap-3">
+        <DesktopDownload />
+        <Button href={guides + 'desktop/'} variant="outline" class="h-11">
+          Installation guide
+        </Button>
+      </div>
+      <p class="mt-4 text-sm leading-6 text-muted-foreground">
+        macOS 27+ · Apple Silicon · Signed and notarized
+      </p>
+      <div class="mt-3 flex flex-wrap gap-x-5 gap-y-3">
+        {#if beta}
+          <a class="sub-link" href={beta.notes}>Beta notes</a>
+          <a class="sub-link" href={beta.checksum}>SHA-256</a>
+        {/if}
+        <a class="sub-link" href={guides + 'desktop/#privacy'}>Privacy</a>
+      </div>
+    {/if}
   </div>
   <figure class="w-full max-w-xl min-w-0 mx-auto">
     {#if isServer}<Placement />{:else}<Inventory />{/if}
@@ -126,17 +154,22 @@
   </section>
 </div>
 <section class="shell section-pad grid md:grid-cols-[2fr_3fr] gap-6">
-  <h2 class="section-title">Preview access</h2>
+  <h2 class="section-title">{isServer ? 'Check your setup' : 'Connect your first Mac'}</h2>
   <div class="grid gap-4 justify-items-start">
     <p class="section-lead">
       {isServer
-        ? 'Preview members can download Linux builds for arm64 and amd64. Run one active server. Add PostgreSQL to keep scheduling records across restarts.'
-        : 'Preview members build Desktop from source with Xcode 27.3. The app runs on macOS, iOS and iPadOS 27 or later. There’s no public App Store build yet.'}
+        ? 'Run one active Server. Add PostgreSQL to keep reservations across restarts. Use a viewer token in Desktop to compare the inventory with what you see on each Mac.'
+        : 'Install the CLI and service on the Mac that will run VMs. Connect that Mac to Server, then add the server in Desktop. A Mac you use only for Desktop needs just the app.'}
     </p>
-    <p class="section-lead">
-      The public Mac installer includes the CLI, the local service and the connector. You can run
-      VMs on one Mac without either preview.
-    </p>
-    <a class="sub-link" href={downloads}>Get the Mac installer <ArrowRight /></a>
+    <div class="flex flex-wrap gap-5">
+      <a class="sub-link" href={downloads}>All downloads <ArrowRight /></a>
+      <a class="sub-link" href={isServer ? desktop : server}>
+        Explore {isServer ? 'Desktop' : 'Server'}
+        <ArrowRight />
+      </a>
+      {#if isServer}<a class="sub-link" href={guides + 'servertesting/'}>
+          Test your setup <ArrowRight />
+        </a>{/if}
+    </div>
   </div>
 </section>

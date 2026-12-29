@@ -21,7 +21,8 @@ Get permission before deleting machines, volumes, snapshots or templates.
 
 The development branch may include unreleased behavior. Check the release tag for compatibility.
 
-- [Latest stable downloads](https://github.com/Spooky-Labs/spooktacular/releases/latest)
+- [CLI, Desktop and Server downloads](https://spooktacular.io/downloads/)
+- [Latest stable CLI package](https://github.com/Spooky-Labs/spooktacular/releases/latest)
 - [Guest accounts and access](https://spooktacular.io/docs/documentation/spooktacular/guestaccess/)
 - [Guest access migration](https://spooktacular.io/docs/documentation/spooktacular/migration/)
 - [Host control and guest provisioning](https://spooktacular.io/docs/documentation/spooktacular/architecture/)
@@ -30,6 +31,6 @@ The development branch may include unreleased behavior. Check the release tag fo
 - [Test EBS recovery](https://spooktacular.io/docs/documentation/spooktacular/ec2-storage/)
 - [Benchmark on AWS](https://spooktacular.io/docs/documentation/spooktacular/benchmarking/)
 - [Share VM templates through OCI](https://spooktacular.io/docs/documentation/spooktacular/registry/)
-- [Set up Server (private preview)](https://spooktacular.io/docs/documentation/spooktacular/server/)
-- [Use Desktop (private preview)](https://spooktacular.io/docs/documentation/spooktacular/desktop/)
-- [Launch templates (private preview)](https://spooktacular.io/docs/documentation/spooktacular/launchtemplates/)
+- [Set up Server](https://spooktacular.io/docs/documentation/spooktacular/server/)
+- [Use Desktop](https://spooktacular.io/docs/documentation/spooktacular/desktop/)
+- [Launch templates](https://spooktacular.io/docs/documentation/spooktacular/launchtemplates/)

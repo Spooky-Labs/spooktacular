@@ -8,7 +8,7 @@ Spooktacular uses an existing macOS user to manage VMs. You don’t need to sign
 
 If you installed from a standalone ZIP, leave it in place and back up stopped VMs. Review the [migration guide](Migration.md#switch-to-the-package-installer) before changing installation methods.
 
-The package includes `spook`, `spookd` and the optional `spook connect` command. If you have private preview access, install [Server](Server.md) separately and [build Desktop](Desktop.md) on your development Mac.
+The package includes `spook`, `spookd` and the optional `spook connect` command. For multiple Macs, [run Server](Server.md) on Linux and [download Desktop](Desktop.md) separately. The Desktop demo also works on its own.
 
 ## Homebrew
 

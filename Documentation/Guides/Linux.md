@@ -31,7 +31,7 @@ The address is a reservation. If SSH is enabled in the image, verify the server 
 
 ## Reuse the disk across Macs
 
-After shutdown, [capture a template](Storage.md) and review the guest’s credentials before [publishing a prepared image](Registry.md#review-prepared-images-before-sharing). The Server preview can schedule Linux clones through a [launch profile](LaunchTemplates.md). A Linux VM uses host resources and counts toward the scheduler’s two-VM placement check for **new macOS requests**, even though it occupies no macOS slot.
+After shutdown, [capture a template](Storage.md) and review the guest’s credentials before [publishing a prepared image](Registry.md#review-prepared-images-before-sharing). Server can schedule Linux clones through a [launch profile](LaunchTemplates.md). A Linux VM uses host resources and counts toward the scheduler’s two-VM placement check for **new macOS requests**, even though it occupies no macOS slot.
 
 ## Share installation files
 

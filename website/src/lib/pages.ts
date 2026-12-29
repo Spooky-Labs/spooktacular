@@ -15,13 +15,13 @@ export const pages = {
     path: 'server/',
     title: 'Spooktacular Server — Schedule VMs across Macs',
     description:
-      'Connect Apple Silicon hosts, approve local VM profiles and preview placement for macOS and Linux guests. Learn how the private Server preview works.',
+      'Connect Apple Silicon hosts, approve local VM profiles and preview placement for macOS and Linux guests. Pull the Linux image from GHCR.',
   },
   desktop: {
     path: 'desktop/',
     title: 'Spooktacular Desktop — Manage Macs and VMs',
     description:
-      'Explore host capacity, find a VM and review launches from Mac, iPad or iPhone. See what you can do in the private Spooktacular Desktop preview.',
+      'Download the signed Desktop beta for Apple Silicon. Explore a demo offline or connect to Server to inspect Macs, find VMs and preview launches.',
   },
   roadmap: {
     path: 'roadmap/',
@@ -50,7 +50,7 @@ export const pages = {
     path: 'downloads/',
     title: 'Downloads — Spooktacular',
     description:
-      'Install Spooktacular with Homebrew or the signed macOS installer. Check your Mac and start your first VM on Apple Silicon.',
+      'Install the CLI on Apple Silicon, download the Desktop beta for Mac or pull the Linux Server image from GitHub Container Registry.',
   },
 } as const
 export type SitePage = keyof typeof pages

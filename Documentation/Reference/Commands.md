@@ -12,7 +12,7 @@ Check `spook config list` on the operator account. For creation settings, explic
 
 ## Use a second Mac
 
-Use [registry commands](../Guides/Registry.md) to distribute a VM template without a server. For the private [Server preview](../Guides/Server.md), `spook connect` streams inventory and handles approved work. CLI creation profiles supply defaults for local commands. The connector’s [launch profiles](../Guides/LaunchTemplates.md) separately authorize specific templates on that Mac.
+Use [registry commands](../Guides/Registry.md) to distribute a VM template without a server. For [Server](../Guides/Server.md), `spook connect` streams inventory and handles approved work. CLI creation profiles supply defaults for local commands. The connector’s [launch profiles](../Guides/LaunchTemplates.md) separately authorize specific templates on that Mac.
 
 ## Match the installed CLI
 

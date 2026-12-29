@@ -16,7 +16,7 @@ spook info
 spook ps -a
 ```
 
-## 🖥️ Server and Desktop previews
+## 🖥️ Server and Desktop
 
 First confirm the VM state locally using the commands above. Then check `spook connect status --json` as the registered operator.
 
@@ -28,7 +28,7 @@ First confirm the VM state locally using the commands above. Then check `spook c
 | A free slot cannot take a VM | Check the [placement rules](Documentation/Guides/LaunchTemplates.md#review-placement), the profile on each Mac and the source instance ID after a new pull. |
 | Launch response lost | Check the request ID in inventory before retrying. A new request could start additional guests. |
 
-For a private preview issue, use the support channel from your invitation. Remove tokens, private keys, host identifiers, registry names, user data and logs containing sensitive details from reports.
+For a Server or Desktop problem, [file an issue](https://github.com/Spooky-Labs/spooktacular/issues/new/choose) with the product, versions and steps to reproduce. Remove tokens, private keys, host identifiers, registry names, user data and logs containing sensitive details from reports.
 
 ## 📦 Install and service
 

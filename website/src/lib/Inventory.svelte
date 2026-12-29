@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  let ready = $state(false)
+  onMount(() => {
+    ready = true
+  })
+
   import { Layers, Server, PauseCircle, CircleCheck } from '@lucide/svelte'
   import { mini, definitions } from './Machines.svelte'
   import * as Tabs from '$lib/components/ui/tabs'
@@ -23,7 +29,7 @@
   <Tabs.Root bind:value={selected} class="gap-0">
     <Tabs.List variant="line" class="w-full pt-2 px-3" aria-label="Inspect a sample Mac">
       {#each macs as mac}
-        <Tabs.Trigger value={mac.name} class="max-sm:px-0.5 max-sm:text-xs">
+        <Tabs.Trigger disabled={!ready} value={mac.name} class="max-sm:px-0.5 max-sm:text-xs">
           {mac.name}
         </Tabs.Trigger>
       {/each}

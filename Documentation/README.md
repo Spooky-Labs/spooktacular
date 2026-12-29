@@ -13,9 +13,9 @@ Choose a task below or [search the handbook](https://spooktacular.io/docs/). The
 | 💾 Protect a VM | [Shutdown and restart](Guides/Lifecycle.md) · [Snapshots and templates](Guides/Storage.md) · [Dedicated disks](Guides/IndependentStorage.md) |
 | 📦 Share a template across Macs | [Publish and pin an OCI image](Guides/Registry.md) |
 | ☁️ Operate EC2 Mac | [Deploy](Guides/AWS.md) · [Test recovery](Testing/EC2Storage.md) · [Benchmark](Testing/Benchmarking.md) · [Check a release](Testing/EC2Retest.md) |
-| 🖥️ Connect multiple Macs (private preview) | [Set up Server](Guides/Server.md) → [Connect Desktop](Guides/Desktop.md) |
-| 📋 Schedule a group of VMs (private preview) | [Prepare profiles and preview YAML or TOML](Guides/LaunchTemplates.md) |
-| 🧪 Check the previews | [Server integration checks](Testing/ServerTesting.md) |
+| 🖥️ Connect multiple Macs | [Set up Server](Guides/Server.md) → [Connect Desktop](Guides/Desktop.md) |
+| 📋 Schedule a group of VMs | [Prepare profiles and preview YAML or TOML](Guides/LaunchTemplates.md) |
+| 🧪 Test a connected Mac | [Server integration checks](Testing/ServerTesting.md) |
 | 📖 Look up a command | [Defaults and previews](Reference/Commands.md) · [Generated help](Reference/GeneratedCommands.md) · [Manual](../Installer/Resources/spook.1) |
 | 🔍 Trace a request | [Architecture](Architecture/Overview.md) · [Swift implementation](Architecture/SpookCore.md) · [Concurrency](Architecture/SwiftConcurrency.md) |
 

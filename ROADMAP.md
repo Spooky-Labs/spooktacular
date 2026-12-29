@@ -4,7 +4,7 @@ We want one headless Apple Silicon Mac to run two independent builders. If a job
 
 ## Priorities through December 2027
 
-Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](Documentation/Compliance/Silver.md). Keep the daemon local and unprivileged. The optional [Server](Documentation/Guides/Server.md) and [Desktop](Documentation/Guides/Desktop.md) previews schedule and inspect workloads across Macs. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
+Focus on safe single-host operation, reliable guest provisioning, bounded concurrency and verifiable releases. Track security work in the [Silver review](Documentation/Compliance/Silver.md). Keep the daemon local and unprivileged. The optional [Server](Documentation/Guides/Server.md) and [Desktop](Documentation/Guides/Desktop.md) schedule and inspect workloads across Macs. Keep the host daemon on local XPC and require operators to review user-data scripts. Revisit priorities with maintainers before changing those trust boundaries.
 
 ## Next release priorities
 
@@ -148,7 +148,7 @@ Apple evaluates [guest provisioning](https://developer.apple.com/documentation/v
 
 ## Declarative configuration
 
-The private previews already support [YAML and TOML group launches](Documentation/Guides/LaunchTemplates.md) through Desktop and Server. The following items cover the standalone CLI.
+You can already submit [YAML and TOML group launches](Documentation/Guides/LaunchTemplates.md) through Desktop and Server. The following items cover the standalone CLI.
 
 - [ ] Add `spook create --file spook.yaml` and a dry-run validator. Include template or image, CPU, memory, disk, initial account, public key paths, network rules, shares, setup and lifecycle. Reject unknown fields, conflicting flags and plaintext passwords. Keep stdin compatible with secret managers.
 - [ ] Document a reproducible two-builder example with distinct subnets and writable outputs.

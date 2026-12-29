@@ -25,7 +25,7 @@ The `environment` commands and `run oci://…` shortcut were removed. The [0.6.0
 
 ## Upgrade a connected Mac
 
-If you use the private previews, [check compatible builds](Server.md#choose-a-starting-point) before upgrading. Pause scheduling and wait for work to finish. Upgrade Desktop and Server together. Desktop now uses gRPC over HTTP/2 for commands and launches as well as inventory. Retain the Desktop endpoint and device token. Check certificate trust, streaming and authorization through any proxy.
+If you use Server and Desktop, [check compatible builds](Server.md#choose-a-starting-point) before upgrading. Pause scheduling and wait for work to finish. Upgrade Desktop and Server together. Desktop now uses gRPC over HTTP/2 for commands and launches as well as inventory. Retain the Desktop endpoint and device token. Check certificate trust, streaming and authorization through any proxy.
 
 Keep the Mac’s enrollment and journal together. Stop an older standalone connector before starting `spook connect`. Verify fresh inventory and approved profiles before resuming scheduling.
 
