@@ -1,6 +1,6 @@
 ## Spooktacular 0.11.1 for Apple Silicon
 
-**Suspend warning. Use `spook suspend` only on disposable test guests.** On macOS 27.3, the VM process can exit unexpectedly during suspend and lose unsaved work. This release adds checks and diagnostics. The cause remains under investigation.
+**Use disk suspend only on disposable test guests**. On macOS 27.3, the VM process can exit unexpectedly during suspend and lose unsaved work. This release adds checks and diagnostics. The cause remains under investigation.
 
 For a short break, use `spook pause NAME`. The guest keeps its memory and slot. To free capacity, save your work inside the guest, run `spook stop NAME` and confirm `stopped` in `spook ps -a`.
 
