@@ -2,11 +2,15 @@
 
 Use one YAML or TOML file to request disposable VMs across a pool of Macs. Each count applies to the whole pool. Start with one VM and check its placement before increasing the count.
 
+## Select a group of Macs
+
+Desktop lists a profile’s pool when an administrator has reserved Macs for it. Put `pool: tools` and, optionally, `selector: {chip: m4}` directly in a YAML machine entry. In TOML use `pool = "tools"` and `selector = { chip = "m4" }`. All labels must match. The selection in Desktop further narrows the eligible Macs. Leaving `pool` out selects only unpooled hosts.
+
 ## Decide what each Mac may run
 
 A **VM template** is a local disk and configuration. A **launch profile** gives the connector permission to clone a specific template. A **launch template** is the file you edit in Desktop to request VMs from those profiles.
 
-[Enroll a test Mac](Server.md), enable an operator token and [connect Desktop](Desktop.md). On each eligible Mac, prepare a stopped [macOS template](Storage.md) captured before first boot or a prepared [ARM64 Linux template](Linux.md). If the image comes from an [OCI registry](Registry.md#use-the-image-in-a-server-launch-profile), pull the approved digest on each Mac first. The server never downloads the image for you.
+[Enroll a test Mac](Server.md), enable an operator token and [connect Desktop](Desktop.md). On each eligible Mac, prepare a stopped [macOS template](Storage.md) captured before first boot or a prepared [ARM64 Linux template](Linux.md). If the image comes from an [OCI registry](Registry.md#use-the-image-in-a-server-launch-profile), pin the approved digest in the Mac’s profile or pull it on each Mac first.
 
 For a new local macOS source, use unused names and leave the seed unbooted. Record the seed’s `machine.instanceID`.
 
@@ -60,6 +64,32 @@ disk_gib = 64
 ```
 
 Use one UTF-8 document up to 256 KiB. The total count must be 1–256. Add another entry for Linux with `os: linux` and a matching profile. Use whole numbers. Each macOS VM needs at least two vCPUs and 4 GiB of RAM. Linux needs at least one vCPU and 1 GiB. The image can require more. Match `disk_gib` to the template’s exact virtual disk capacity.
+
+## Match the network to the profile
+
+Use Server v0.3.0, Desktop Beta 5 and Spooktacular v0.11.0. Omit `network` for the current shared NAT default. An explicit setting requires a Mac advertising `network-v1` and a matching launch profile. A mismatched profile fails placement. Explicit network settings apply only to `launch` profiles.
+
+For a guest that needs the Mac but no vmnet NAT, add `"networkMode": "host-only"` to the chosen entry in `profiles.json` on each eligible Mac. Restart the connector while idle. In Desktop, put the following inside that machine entry, alongside `profile` and `disk_gib`. Use one format.
+
+```yaml
+network:
+  mode: host-only
+```
+
+```toml
+[machines.network]
+mode = "host-only"
+```
+
+Place the TOML table after all other settings for that machine. Use `shared` for NAT, `host-only` for a link to the Mac or `dual` for both adapters on separate subnets. For `dual`, set `"networkMode": "dual"` in the Mac profile and `mode: dual` in the launch file. Enable DHCP on both adapters in the guest and check the default route. Use `none` only when the guest can run without Ethernet. Hosted runners and jobs that must send results need connectivity.
+
+Review the network mode, group and policy for each guest in the preview. If the Mac administrator changes a profile, reconnect and generate a new preview. The launch document selects a policy by name. Only the Mac administrator defines its permissions.
+
+For a filtered VM, set `"networkMode": "restricted"` and put the [policy object](GuestAccess.md#restrict-a-local-guest) in `networkPolicy` on the Mac. Request `network: {mode: restricted, policy: agent}` in YAML, or set `mode = "restricted"` and `policy = "agent"` under `[machines.network]` in TOML. Reserve a different host port per concurrent service on a Mac. Profiles with a fixed port cannot share it.
+
+For trusted peers, set `"networkMode": "private"` and `"networkGroup": "lab"` in each approved profile. Use `network: {mode: private, group: lab}` in the launch document. Server keeps members of the same group in this request together on one Mac. A managed group reserves up to 16 local leases. Use a separate name from manually created private groups. Other launch requests can land on another Mac and won’t share the same network.
+
+Preview shows the selected group or policy. With network reporting enabled, Desktop shows per-boot counters for restricted guests and links between members of a private group. Listener status only confirms a bound host port. Verify the guest application before sending work.
 
 ## Review placement
 

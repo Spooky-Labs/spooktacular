@@ -8,6 +8,20 @@ Closing the terminal leaves an installation running in the service. Run `spook i
 
 The service checks the VM destination and, for automatic restore image retrieval, the image cache and temporary filesystem. At 1 GiB or less free it requests cancellation. This is an emergency stop threshold. Plan for the restore image, expanding VM disk and other writes before starting. A rapid burst of writes can still exhaust free space between checks.
 
+## Release a slot without quitting applications
+
+Spooktacular can save the memory of a running, persistent macOS VM on its original Mac. Use the default local library, shared or disabled networking, and no additional volumes or shares. Leave enough free space for guest memory and protect the library like a credentials store.
+
+```sh
+spook suspend dev
+spook ps -a
+spook resume dev
+```
+
+Look for `suspended` before reusing the slot. `spook pause` keeps memory and the slot reserved. A snapshot captures disks after shutdown. Suspended memory belongs to that particular VM and Mac. Resume and shut down before moving, changing networking, capturing a template or updating macOS.
+
+Apple can reject a saved state after a host update. Check the error and restore the original conditions first. Only if you accept losing unsaved work, run `spook suspend dev --discard` and cold boot with `spook run dev`.
+
 ## Request a native shutdown
 
 Run `spook stop dev`. The service checks whether the VM can receive a request and calls `GuestRuntime.requestStop()`. The framework can accept the request while macOS is still running. The CLI polls for up to 120 seconds. If the wait expires, the guest can still shut down later. Recheck state before issuing another command.

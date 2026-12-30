@@ -3,12 +3,15 @@ import Foundation
 /// The launchd Mach service name shared by the client and daemon.
 let serviceName = "com.spooktacular.app.daemon"
 /// The version string reported by this build of the CLI.
-let spookVersion = "0.10.0"
+let spookVersion = "0.11.0"
 
 /// Version 2 removes online key delivery and guest probes. Reject older requests before changing a VM.
 let spookProtocolVersion = 2
 /// Only guarded requests use version 3 so a version 2 service cannot silently ignore the UUID.
 let guardedRequestVersion = 3
+/// A daemon unaware of network intent must refuse even an otherwise valid guarded clone.
+let networkRequestVersion = 4
+let managedNetworkVersion = 5
 
 /// Builds the signing requirement for a trusted Spooky Labs component.
 ///
@@ -78,12 +81,14 @@ struct Request: Codable {
         /// Read the inventory including stopped VMs.
         case ps
         /// Fetch one machine and its runtime state.
+        case networkSet
         case inspect
         /// Request guest shutdown, or cut power only with explicit force.
         case stop
         /// Suspend execution while retaining the machine's memory.
         case pause
-        /// Continue a paused VM.
+        case suspend, discardState
+        /// Continue a paused or suspended VM.
         case resume
         /// Remove a stopped machine and its snapshot history.
         case rm
@@ -154,6 +159,12 @@ struct Request: Codable {
     var source: String?
     /// Account preferences for a newly created macOS VM.
     var account: Account?
+    var network: GuestNetwork?
+    var requiredVersion: Int {
+        if command == .networkSet || network?.address != nil || network?.policy != nil || network?.pooled != nil { return managedNetworkVersion }
+        if network != nil { return networkRequestVersion }
+        return expectedInstance == nil ? spookProtocolVersion : guardedRequestVersion
+    }
     /// Whether to discard the machine on a successful stop.
     var ephemeral: Bool?
     /// Explicit confirmation for destructive operations, including immediate power-off.
@@ -217,6 +228,7 @@ struct Response: Codable {
     var virtualizationEntitled: Bool?
     /// Whether the running service has the vmnet entitlement.
     var vmnetEntitled: Bool?
+    var networkModes: [String]?
     /// The operator can offer a private read-only folder to this service account.
     var canShareOperatorDirectory: Bool?
     /// Current reasons the installer cannot detach the service. Absent on older services.

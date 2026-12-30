@@ -1,6 +1,6 @@
 # Share a VM template through an OCI registry
 
-Publish one template, then use its digest to create independent VMs on other Macs. Use matching v0.10.0 builds of `spook` and `spookd` on each host.
+Publish one template, then use its digest to create independent VMs on other Macs. Use matching v0.11.0 builds of `spook` and `spookd` on each host.
 
 ## Prepare the hosts
 
@@ -52,7 +52,7 @@ spook create worker --from "$image" --ephemeral
 spook inspect worker
 ```
 
-Check that `machine.imageDigest` matches the publisher’s `digest` and that the VM is stopped. Each clone gets its own instance ID, MAC address and network reservation. A macOS clone also gets a new virtual Mac identifier. Start it with `spook run worker` and set the initial password. Collect any output before shutting it down. Run `spook stop worker` to request shutdown. macOS may ask you to confirm inside the guest. Check `spook ps -a` again after shutdown completes. The ephemeral guest and its local data disappear, and the imported template remains available.
+Check that `machine.imageDigest` matches the publisher’s `digest` and that the VM is stopped. A default shared clone gets its own instance ID, MAC address and network reservation. OCI templates carry no network grants. Choose the [network mode](GuestAccess.md#choose-a-guest-network) on the destination Mac. A macOS clone also gets a new virtual Mac identifier. Start it with `spook run worker` and set the initial password. Collect any output before shutting it down. Run `spook stop worker` to request shutdown. macOS may ask you to confirm inside the guest. Check `spook ps -a` again after shutdown completes. The ephemeral guest and its local data disappear, and the imported template remains available.
 
 You can skip the separate pull. For example, `spook create dev --from "$image"` downloads the template if necessary and creates a persistent guest. Use `--dry-run` to check command arguments without contacting the registry. For a fresh macOS template, add [first-boot files](GuestAccess.md) when creating the clone.
 
@@ -64,13 +64,20 @@ You can skip the separate pull. For example, `spook create dev --from "$image"` 
 
 ## Use the image in a Server launch profile
 
-On each eligible Mac, run `spook image pull "$image" --json` with the same approved digest. The connector only launches templates that the operator has approved locally. It does not pull images on demand.
+Spooktacular can populate the template cache when `spook connect` starts. In the Mac operator’s `profiles.json`, use `image` instead of `source` and `instance`. Replace the example digest with the exact `reference` from your build. Match the guest OS and disk capacity.
 
-1. Check that the returned `digest` matches the approved build. Use that Mac’s `template` as `source` and its `instanceID` as `instance` in the connector’s `profiles.json`.
-2. Give the launch profile the same name on every Mac. Set `os` and `diskGiB` to match the template. For macOS, use an unbooted template. Leave `allowUserData` off unless you prepared the guest to read launch scripts from a share.
-3. Restart the connector after updating its profiles. Preview a launch with one VM and check placement before expanding the pool.
+```json
+{
+  "mac-ci": {
+    "kind": "launch", "os": "macos", "diskGiB": 64,
+    "image": "registry.example.org/team/build@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
 
-Removing and pulling a template again gives it a new local UUID, even for the same digest. Review the replacement and update the profile before launching again. See [Server enrollment](Server.md), [launch profile examples](LaunchTemplates.md) and [integration checks](../Testing/ServerTesting.md).
+Restart the idle connector after changing the file. It resolves each digest once before advertising capacity. An uncached image requires ORAS and registry access in the connector’s environment. A failed import blocks startup. Check storage, credentials and the digest before retrying. An existing verified template works offline. A replacement gets a new local instance ID, so restart the connector before cloning it.
+
+For a manual import, run `spook image pull "$image" --json`. Set `source` to `template` and `instance` to `instanceID` from that Mac. This remains the way to use an explicitly selected local copy. Agent profiles always refer to an existing VM. See [launch profiles](LaunchTemplates.md).
 
 ## Check an image before a large download
 

@@ -36,7 +36,7 @@ struct VMArchiveTests {
             try VMArchive.write(machine: machine, directory: source, to: file)
             let archive = try #require(try file.readToEnd())
             #expect(archive.starts(with: Data("SPOOKVM1".utf8)))
-            for excluded in [machine.name, machine.mac, machine.subnet, "machine-identifier", "config.json", "debug.log"] {
+            for excluded in [machine.name, machine.mac, try #require(machine.subnet), "machine-identifier", "config.json", "debug.log"] {
                 #expect(archive.range(of: Data(excluded.utf8)) == nil)
             }
             machine.instanceID = UUID()

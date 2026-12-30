@@ -6,13 +6,13 @@ Connect one Mac, confirm its inventory in Desktop and decide which VMs the serve
 
 - **One Mac.** [Install Spooktacular](Installation.md) and work locally. No server, enrollment or device token is required.
 - **Explore the app.** [Run Desktop in demo mode](Desktop.md) with sample Macs. You can leave your hosts untouched.
-- **Connect real Macs.** Use Server v0.2.0 with Spooktacular v0.10.0 on each host and [Desktop for Mac](https://spooktacular.io/desktop/) 1.0 Beta 4. If you already use Beta 3, the same endpoint and token work with Beta 4. Download the Server container on a Linux arm64 or amd64 system with Docker. Pulling the public image requires no account.
+- **Connect real Macs.** Use Server v0.3.0 with Spooktacular v0.11.0 on each host and [Desktop for Mac](https://spooktacular.io/desktop/) 1.0 Beta 5. For an upgrade, drain the Macs and back up PostgreSQL, then update Server before the connectors and Desktop. Download the Server container on a Linux arm64 or amd64 system with Docker. Pulling the public image requires no account.
 
 ```sh
-docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0
+docker pull ghcr.io/spooky-labs/spooktacular-server:v0.3.0
 ```
 
-Check the reported multi-platform digest against `sha256:6d8f3f12a3c0c037f7d1ba4e31f679aa144d37c757ceb213edf424c18c90db2d`. To pin this build, replace `:v0.2.0` with `@sha256:6d8f3f12a3c0c037f7d1ba4e31f679aa144d37c757ceb213edf424c18c90db2d` in both Docker commands.
+Check the reported multi-platform digest against `sha256:41cd5afd92e5b9540386f071642849aceb8a3ef259ee92db40db3bfeb778905d`. To pin this build, replace `:v0.3.0` with `@sha256:41cd5afd92e5b9540386f071642849aceb8a3ef259ee92db40db3bfeb778905d` in both Docker commands.
 
 The Mac opens an outbound gRPC stream to Server using mutual TLS. The connector talks to the Mac’s local `spookd` over authenticated XPC. Desktop opens a separate gRPC connection to Server. No guest SSH credentials are involved.
 
@@ -67,6 +67,21 @@ Allow HTTP/2 and TLS 1.3. Preserve gRPC streams and authorization metadata throu
 
 **Operator access** applies to the whole server. Issue a different token and put its digest in a separate mode 0600 file. Set `OperatorTokenHashesFile` to its absolute path inside `Desktop`. Operators can pause scheduling, run approved workloads and stop eligible instances, including another operator’s workloads. If a token appears in both lists it gets viewer access only.
 
+## Reserve Macs for a workload
+
+To keep a CI Mac out of general placement, add a top-level `Hosts` object to the configuration before startup. Use each Mac’s pinned identity. This example reserves one Mac for the runner pilot and assigns another to a pool named `tools`.
+
+```json
+{
+  "Hosts": {
+    "mac-ci": {"Kind": "runner"},
+    "mac-one": {"Pool": "tools", "Labels": {"chip": "m4"}}
+  }
+}
+```
+
+The reservation alone does not register a runner. The Mac also needs a locally approved profile and the [GitHub scale set pilot](../Testing/ServerTesting.md#plan-a-live-pilot). Include `pool: tools` in a [launch request](LaunchTemplates.md) for the second Mac. An unpooled request cannot use it.
+
 ## Start the container
 
 Run from the working directory as the same non-root user on a Linux host with a standard Docker Engine. Replace `10.0.0.5` with the private address on that host. Omit the second port mapping if you left Desktop disabled. The container listens on its internal interfaces. Restrict access from other containers and enforce network policy on both published ports.
@@ -78,7 +93,7 @@ docker run -d --name spooktacular-server \
   --tmpfs "/run/spook:rw,nosuid,nodev,noexec,uid=$(id -u),gid=$(id -g),mode=0700" \
   --mount "type=bind,src=$PWD/config,dst=/config,readonly" \
   -p 10.0.0.5:7443:7443 -p 10.0.0.5:9443:9443 \
-  ghcr.io/spooky-labs/spooktacular-server:v0.2.0
+  ghcr.io/spooky-labs/spooktacular-server:v0.3.0
 docker logs spooktacular-server
 ```
 
@@ -93,6 +108,10 @@ The minimal setup keeps reservations in memory. Restarting loses them while VMs 
 - **Cloud SQL**. Use `Database.Auth` set to `cloud-sql-proxy` with the Cloud SQL Auth Proxy and a private connection to the proxy.
 
 Keep database credentials on Server. Check the startup log for `postgres=true`. Only run one active Server per database.
+
+Server v0.3.0 keeps settled reservations in PostgreSQL and looks them up when needed. If you read the private `GET /v1/inventory` endpoint, follow the response’s `next` cursor with `?after=<next>` until empty. The default page contains up to 256 reservations. The host list repeats on each page.
+
+Saved job output has no expiry by default. Set `JobOutputRetentionDays` to a positive number of days only if you want Server to permanently remove eligible output from settled jobs. It keeps the reservation IDs for retries.
 
 ## Verify the connection
 

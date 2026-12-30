@@ -45,6 +45,7 @@ struct ORASTransportTests {
     @Test func privateUploadsAllowSkippedBlobs() async throws {
         try await withORAS("""
         [ "$#" -eq 8 ]
+        echo "$1" >> "$0.calls"
         [ "$(/usr/bin/stat -f '%Lp %l')" = '600 0' ]
         case "$*" in
           "manifest push --media-type application/vnd.oci.image.manifest.v1+json --plain-http=false -- \(repository):v1 -")
@@ -57,6 +58,8 @@ struct ORASTransportTests {
             let transport = try ORASTransport(plaintextForLoopback: false, path: path)
             try await transport.pushManifest(Data(#"{"schemaVersion":2}"#.utf8), to: "\(repository):v1")
             try await transport.pushBlob(Data(count: 1_048_576), digest: digest, repository: repository)
+            let calls = try String(contentsOfFile: path + ".calls", encoding: .utf8)
+            #expect(calls.split(separator: "\n") == ["manifest", "blob"])
         }
     }
 
@@ -72,13 +75,15 @@ struct ORASTransportTests {
         }
     }
 
-    @Test func rejectsTruncatedOversizedAndInvalidLengths() async throws {
+    @Test(arguments: [-1, 65_536, 65_537, 65_538, Int.max])
+    func acceptsOnlyExactBlobLength(size: Int) async throws {
         try await withORAS("exec /usr/bin/head -c 65537 /dev/zero") { path in
             let transport = try ORASTransport(plaintextForLoopback: false, path: path)
-            for size in [-1, 65_536, 65_538, Int.max] {
+            if size == 65_537 {
+                #expect(try await transport.fetchBlob(digest, size: size, repository: repository) == Data(count: size))
+            } else {
                 await #expect(throws: Failure.self) { try await transport.fetchBlob(digest, size: size, repository: repository) }
             }
-            #expect(try await transport.fetchBlob(digest, size: 65_537, repository: repository) == Data(count: 65_537))
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftProtobuf
 import Testing
 @testable import SpookCore
 
+@Suite("Inventory sampling", .tags(.concurrency), .timeLimit(.minutes(1)))
 struct ConnectSamplingTests {
   typealias Reply = ConnectService.Method.Connect.Output
 
@@ -89,20 +90,27 @@ struct ConnectSamplingTests {
   }
 
   @Test func disconnectCancelsPendingInventory() async throws {
-    let (messages, input) = AsyncStream<Reply>.makeStream()
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let runtime = ConnectRuntime(root: root) { request, _ in
-      #expect(request.command == .ps)
-      input.finish()
-      try await Task.sleep(for: .seconds(5))
-      Issue.record("Inventory outlived the server stream")
-      return Response()
-    }
-    let control = try ConnectController(runtime: runtime, profiles: [:])
-    let connection = ServerConnection(endpoint: "https://localhost", runtime: runtime)
-    input.yield(.with { $0.welcome.sessionID = "closing"; $0.welcome.snapshotIntervalSeconds = 1 })
-    try await connection.session(messages, control: control, output: ConnectOutput()) { _ in
-      throw ConnectProblem.denied
+    try await confirmation("The outstanding daemon request was cancelled exactly once") { cancelled in
+      let (messages, input) = AsyncStream<Reply>.makeStream()
+      let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      let runtime = ConnectRuntime(root: root) { request, _ in
+        #expect(request.command == .ps)
+        input.finish()
+        do {
+          try await Task.sleep(for: .seconds(5))
+        } catch is CancellationError {
+          cancelled()
+          throw CancellationError()
+        }
+        Issue.record("Inventory outlived the server stream")
+        return Response()
+      }
+      let control = try ConnectController(runtime: runtime, profiles: [:])
+      let connection = ServerConnection(endpoint: "https://localhost", runtime: runtime)
+      input.yield(.with { $0.welcome.sessionID = "closing"; $0.welcome.snapshotIntervalSeconds = 1 })
+      try await connection.session(messages, control: control, output: ConnectOutput()) { _ in
+        throw ConnectProblem.denied
+      }
     }
   }
 

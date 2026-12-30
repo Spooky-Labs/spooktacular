@@ -18,12 +18,13 @@ Reports about the CLI, daemon, installer, guest provisioning, network access, us
 
 ![](.github/art/security.svg)
 
-These boundaries describe v0.10.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
+These boundaries describe v0.11.0. For deployments using v0.7.0, review its [release-specific guidance](https://github.com/Spooky-Labs/spooktacular/blob/v0.7.0/SECURITY.md) before changing guest access. [Plan the migration](Documentation/Guides/Migration.md).
 
 | Boundary | Protection | What the operator must check |
 | --- | --- | --- |
 | Host to service | [XPC](Sources/Daemon/XPCService.swift) checks the operator and CLI signature. The [client](Sources/CLI/XPCClient.swift) checks the service signature. | Protect the operator account and host administrator access. The daemon is unprivileged and uses the configured service account’s file access. |
 | Host to stopped disk | The [signed writer](Sources/CLI/Guest/UserData.swift) checks the mounted device and writes fixed guest paths under sudo. | Review the script as guest root code. Keep private keys and credentials out of the image. Verify the server independently before first login. |
+| Guest networking | Shared NAT is the default. Private groups trust the Mac and peer VMs. Restricted mode filters IPv4 traffic. | Review allowed addresses and ports. Protect any service you expose with authentication. Keep suspended memory as private as the VM disk. |
 | Host to guest | Operators choose and configure their own clients. Spooktacular opens no guest SSH sessions. | Verify the guest fingerprint through an independent trusted channel. Rotate host keys on copies of provisioned guests. A snapshot can restore old credentials. |
 | [OCI registry](Documentation/Guides/Registry.md) | Imports verify image digests. A digest alone cannot authenticate a publisher. | Share approved digests through a trusted channel. Limit access to registry credentials, guest disks and cached chunks. Publish only images you are allowed to distribute. |
 | Desktop to server | The optional Desktop listener authenticates each device. A viewer sees inventory across that server. Operator authority covers every connected Mac. | Keep the listener private. Issue a distinct token per device. Limit shared inventory and revoke compromised tokens on the server. Treat launch scripts as code execution in the guest. See [Desktop access](Documentation/Guides/Server.md#enable-desktop-access). |

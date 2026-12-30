@@ -21,7 +21,7 @@
           },
           {
             title: 'Prepare a pool of hosts',
-            text: 'Put the same template on each eligible Mac. Approve a profile locally and pin it to the source VM on that host. For larger pools, distribute the template through a private OCI registry.',
+            text: 'Approve a local template or pin an OCI image digest in each Mac’s profile. Reserve specific Macs for runners and group the rest by workload or hardware.',
             url: guides + 'registry/',
             link: 'Share a template',
           },
@@ -35,7 +35,7 @@
       : [
           {
             title: 'Start with the demo',
-            text: 'Open the app to explore four sample Macs offline. Pick a VM, jump to its physical Mac and see which other guests share the host.',
+            text: 'Explore four sample Macs offline. Switch to the table, sort by free slots and press Space to inspect a row. Select a VM’s host to see which guests share it.',
             url: guides + 'desktop/',
             link: 'Try the demo',
           },
@@ -47,7 +47,7 @@
           },
           {
             title: 'Plan a launch',
-            text: 'With operator access, select Macs and open a launch template. Edit the file in Desktop, check each proposed placement and follow the VMs as they start. Pause new starts on a Mac before maintenance.',
+            text: 'Select Macs in the table and choose Launch VMs. Edit the template, check where each VM will run and confirm with operator access. Follow each VM as it starts.',
             url: guides + 'launchtemplates/',
             link: 'Preview your first launch',
           },

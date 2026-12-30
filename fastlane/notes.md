@@ -1,39 +1,37 @@
-## Spooktacular 0.10.0 for Apple Silicon
+## Spooktacular 0.11.0 for Apple Silicon
 
-Build a VM template on one Mac, publish it to a private OCI registry and start an independent copy on another Mac. Pin the digest in CI so every job starts from the image you reviewed.
+Give two VMs their own network on one Mac, restrict a build to approved endpoints, or run a guest with no Ethernet adapter. Existing VMs keep their network settings.
 
 ### What’s new
 
-- Use `spook image push`, `image inspect` and `image pull` to publish a template, check its size and import it. Pass the same reference to `spook create --from`.
-- Transfers process two layers at a time by default. A retried pull verifies and reuses completed layers still in the local cache. Use `spook image cache` and `image prune` to manage disk use.
-- Enrolled Macs can report resource usage and optional network and EC2 inventory. Operators can approve local templates for cluster launches.
+- Choose shared, host-only, private, dual, restricted or no networking. Use [the networking guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.11.0/Documentation/Guides/GuestAccess.md#choose-a-guest-network) to pick a mode and inspect it with `spook network list`.
+- Free a macOS slot without closing applications. Use `spook suspend` and `spook resume` on eligible local VMs.
+- Enrolled Macs can prepare a pinned OCI template at connector startup and offer approved TCP services through Server. Standalone use still needs no enrollment.
 
 ### Setup and prerequisites
 
-Use compatible Apple Silicon Macs on macOS 27 or later. Drain enrolled hosts, stop guests and back up their disks. On v0.9.0, run `spook doctor --upgrade` before upgrading. For Homebrew, run `brew update` then `brew upgrade --cask spooktacular`. Check that the CLI and service both report 0.10.0.
+Use an Apple Silicon Mac running macOS 27 or later. Drain enrolled hosts, resume and shut down suspended guests, stop other VMs and back up the library. On v0.10.0 run `spook doctor --upgrade`. Install the signed package or run `brew update` and `brew upgrade --cask spooktacular`. Check that both the CLI and service report 0.11.0.
 
-For the [registry walkthrough](https://github.com/Spooky-Labs/spooktacular/blob/v0.10.0/Documentation/Guides/Registry.md), install ORAS 1.3 or later on both Macs. Give the publisher read/write access and the receiver read access to a private TLS registry. Allow space for the archive and import. Use a clean, unbooted image you have permission to distribute. Leave out credentials, scripts and private data.
+For a cluster, upgrade Server to v0.3.0 first, then the Macs and Desktop 1.0 Beta 5. Use a disposable guest and an isolated network for the following checks.
 
 ### Testing focus areas
 
 | Scenario | Try this | Expected result |
 | --- | --- | --- |
-| Two physical Macs | Publish a full-size template. On a second Mac with an empty cache, inspect and pull the trusted digest, then create and boot the disposable clone in the walkthrough. | The first pull reports `cached: false`. The clone has the approved `machine.imageDigest` and its own instance ID and MAC address. |
-| Graceful shutdown | Save your work. Run `spook stop worker` without `--force`. Check for a prompt inside macOS and follow `spook ps -a` until shutdown completes. | The command acknowledges the request. Record whether confirmation was needed. After shutdown, the ephemeral clone disappears and the imported template remains. |
-| Interrupted download | On a fresh receiver, interrupt a pull after several layers complete. Check `spook image cache`, then retry the same digest. | No partial template is registered. Retained layers are verified and reused. The completed clone boots. |
-| Pin versus tag | After import, disconnect from the registry. Repeat the pinned pull with `--json`, then try its tag. | The pin reports `cached: true`. The tag needs the registry to resolve its current digest. |
-| Transfer limits | Compare equivalent cold pulls with `SPOOK_OCI_CONCURRENCY` set to 1, 2 and 4. Try 0 separately. | All valid settings produce the same digest. The CLI rejects 0. Record wall time separately from logical archive throughput. |
-| Image safety | Try publishing a disposable template with a recorded offline SSH key to a new private test tag. Use a throwaway public key. | Export is refused even with `--allow-prepared`. No tag appears. |
-| Cleanup | Preview `spook image prune`. Add `--yes` only on a disposable cache. | Selected chunks disappear. Imported templates, clones and Apple restore images remain. |
-| Upgrade | Compare `spook ps -a` and the service account before and after the upgrade. | Guests and account settings are preserved. Standalone Macs stay unenrolled. |
+| Upgrade | Compare `spook ps -a` and reservations before and after installing. | Existing guests and addresses remain intact. |
+| No network | Create a VM with `--network none`. Run `spook ip` with its name. | The command exits 3 and network inventory shows no adapter. |
+| Private group | Create two members before booting either one. Start both and test a known service between them. | Both guests have distinct addresses and can reach the service. |
+| Restricted guest | Allow one public IPv4 endpoint. Try that endpoint and a second destination with no matching rule. | Only the approved connection succeeds. Denied packets appear in the counters. |
+| Suspend and resume | Open a document in a persistent local macOS VM with shared NAT. Suspend it, check `spook ps -a`, then resume it. | The suspended guest releases its slot and the document stays open after resume. |
+| Placement | Preview a launch, then pause its only eligible Mac before confirming. | The stale plan cannot start a new guest. |
 
-For the optional [Server preview](https://github.com/Spooky-Labs/spooktacular/blob/v0.10.0/Documentation/Testing/ServerTesting.md), upgrade Server to v0.2.0 first, then connect matching hosts and Desktop. Verify viewer access, review a launch as an operator, then pause a target Mac before submitting. The stale plan should require a new preview.
+See the [EC2 Mac checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.11.0/Documentation/Testing/EC2Retest.md) and [Server test guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.11.0/Documentation/Testing/ServerTesting.md) for recovery and enrollment checks.
 
 ### Known issues
 
-OCI support uses Spooktacular’s VM format. Tart and container images cannot be imported directly. Snapshots, extra data disks and host shares stay on the source Mac. Verify the publisher independently. A digest checks content integrity.
+Bridged networking is unavailable. Private groups trust the Mac and other group members. Restricted mode filters IPv4 addresses and ports and does not inspect application content. Dedicated volumes support shared, host-only or no networking.
 
-The local layer cache defaults to 8 GiB and can contain guest data. Setting `SPOOK_OCI_CACHE_GIB=0` disables reuse and new cache writes. Existing chunks remain until removed. For Server launches, import the pinned template and approve its local identity on every eligible host first.
+Suspend requires the original Mac, local library, shared or disabled networking, and no extra volumes or shares. Resume and shut down before moving the VM or updating the host. Use a backup for recovery.
 
 ### How to report feedback
 
@@ -41,10 +39,10 @@ The local layer cache defaults to 8 GiB and can contain guest data. Setting `SPO
 
 ### Verify a CI-built download
 
-Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.10.0.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
+Use a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). Download the artifact and `Spooktacular-0.11.0.sigstore.json` from the same release into an empty directory. Run this there. No GitHub login or token is required. The public tag lookup and initial trust data download need network access.
 
 ```sh
-version=0.10.0
+version=0.11.0
 commit=$(curl -fsSL -H 'Accept: application/vnd.github.sha' \
   "https://api.github.com/repos/Spooky-Labs/spooktacular/commits/v$version") &&
 gh attestation verify "Spooktacular-$version-macos-arm64.pkg" \
@@ -58,7 +56,7 @@ If you already have an independently trusted full commit SHA, set `commit` to th
 
 ### Install on a clean Mac
 
-Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.10.0/Documentation/Reference/Homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
+Follow the [Homebrew and package guide](https://github.com/Spooky-Labs/spooktacular/blob/v0.11.0/Documentation/Reference/Homebrew.md) for the Spooky Labs tap. For a direct install, download the `.pkg` and its `.pkg.sha256` file into an empty directory. Run the following there and finish the installation in Installer.
 
 ```sh
 shasum -a 256 -c Spooktacular-*.pkg.sha256 && open Spooktacular-*.pkg
@@ -72,4 +70,4 @@ spook service status
 man spook
 ```
 
-[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.10.0#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.10.0/Installer/Resources/spook.1) · [Changes since v0.9.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.9.0...v0.10.0)
+[Quick start](https://github.com/Spooky-Labs/spooktacular/tree/v0.11.0#quick-start) · [Manual](https://github.com/Spooky-Labs/spooktacular/blob/v0.11.0/Installer/Resources/spook.1) · [Changes since v0.9.0](https://github.com/Spooky-Labs/spooktacular/compare/v0.9.0...v0.11.0)

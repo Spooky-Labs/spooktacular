@@ -143,9 +143,17 @@ is optional.
 Store host.pem, host.key, and ca.pem in a private directory
 (default ~/.spook-server).
 Without profiles.json the server receives inventory and cannot start guests.
+At 100,000 journal entries the connector advertises no launch capacity.
+It reserves another 1,024 entries for stops and changes to drain mode.
+A new server session releases old completed and rejected command records.
+Keep the journal intact when reconnecting.
 A launch profile pins a local template and source UUID, guest OS, and exact
 disk capacity in GiB.
 The server assigns disposable clones with the requested CPU and memory.
+For disposable, job, runner and launch profiles, set image to a registry reference
+pinned by SHA-256 instead of source and instance.
+The connector verifies or pulls it on startup before offering the profile.
+Restart the connector after changing profiles.
 Enable allowUserData only for trusted operators and prepared guest images.
 This option requires the operator and service to share an account.
 The guest receives user-data.sh on a read-only share.
@@ -415,6 +423,32 @@ For a registry source, omit this option and pin the manifest digest.
 With
 .Fl -json ,
 return the new clone observation including its instance UUID.
+.It Fl -network Cm shared Ns | Ns Cm restricted Ns | Ns Cm dual Ns | Ns Cm host-only Ns | Ns Cm private Ns | Ns Cm none
+Choose the network at creation, including for a template clone.
+Shared NAT is the default.
+Host-only keeps local DHCP and host access with vmnet NAT and DNS proxy disabled.
+It does not prevent access to host services.
+Private adds same-Mac peers to a host-only network.
+Dual adds a second, host-only adapter to a shared NAT guest in the local library.
+Restricted uses shared networking with a local traffic policy.
+None omits the virtual Ethernet adapter.
+Use
+.Cm service status
+to check which modes the installed daemon supports.
+.It Fl -network-address Ar ipv4
+Reserve a free /24 with the requested guest address in shared, restricted or host-only mode.
+Use the first two octets 192.168, 172.30 or 10.231, a third octet from 64 through 254 and a last octet from 10 through 254.
+.It Fl -network-policy Ar file
+Require restricted mode and a JSON policy containing a name and an allow array.
+Each entry selects a public IPv4 address or canonical public CIDR, port and tcp or udp transport.
+Ranges overlapping private, metadata or reserved addresses are rejected.
+An empty array denies outbound connections.
+Optional services bind on loopback by default.
+These settings apply only to a local library VM.
+.It Fl -network-group Ar group
+Name a private network in the local library.
+Create all members before starting any of them.
+Stop the group before adding members.
 .It Fl -ephemeral
 Delete the VM and its snapshots on normal shutdown or explicit power-off.
 An abnormal exit may require manual cleanup.
@@ -445,7 +479,14 @@ only for the first macOS boot to read the password once from standard input.
 .It Cm pause Ar name
 Suspend execution while retaining memory and the active guest slot.
 .It Cm resume Ar name
-Continue a paused guest.
+Continue a paused guest or restore a suspended guest on the same Mac.
+.It Cm suspend Ar name Op Fl -discard
+Save a running macOS guest to disk and release its slot.
+Use a persistent guest in the local library with shared or no networking and no extra disks or shares.
+A host update can invalidate saved state.
+Use
+.Fl -discard
+to delete saved memory and permit a cold boot, losing unsaved work.
 .It Cm stop Ar name Op Fl -force
 Request shutdown using Apple's Virtualization framework.
 Resume a paused VM first.
@@ -505,17 +546,24 @@ Both commands accept durations such as 30s, 15m, 1h and 2d.
 .It Cm inspect Ar name
 Print one JSON status record with the machine configuration, current state
 and last error if available.
+.It Cm network set Ar name Fl -network Ar mode Op Fl -network-policy Ar file Op Fl -network-address Ar ipv4 Op Fl -network-group Ar group
+Replace network settings for a stopped, persistent library VM without snapshots.
+The daemon checks the instance identity before saving the change.
 .It Cm network list Op Fl -json
-Show each VM's shared network, subnet, reserved address and MAC address,
+Show each VM's network mode and any subnet, reserved address and MAC address,
 including stopped VMs.
 The JSON form returns the same status records as
 .Cm ps Fl a Fl -json .
 .It Cm ip Ar name
-Print the reserved IPv4 address, even for a stopped machine.
+Print the primary reserved IPv4 address for shared, dual, restricted, host-only and private networking, even for a stopped machine.
+Use
+.Cm network list
+to see the second address on a dual network.
+Exit 3 when the VM has no network adapter.
 An address does not guarantee the guest is reachable.
 .El
 .Pp
-Each guest has a separate private /24 subnet with shared networking
+By default, each guest has a separate private /24 subnet with shared networking
 through vmnet.
 The host can reach guest addresses directly.
 Separate reservations alone do not enforce a firewall policy.

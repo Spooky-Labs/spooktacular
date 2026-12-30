@@ -1,27 +1,74 @@
 {
   "fill-specializations": [
-    { "value": { "solid": "extended-gray:1.00000,1.00000" } },
+    { "value": { "solid": "extended-gray:0.00000,1.00000" } },
     { "appearance": "dark", "value": { "solid": "extended-gray:1.00000,1.00000" } },
     { "appearance": "tinted", "value": { "solid": "extended-gray:0.00000,1.00000" } }
   ],
   "groups": [
     {
-      "name": "Spooktacular",
+      "name": "Glasses",
       "layers": [
         {
-          "name": "Ghost",
-          "image-name": "Ghost.svg",
+          "name": "Glasses",
+          "image-name": "Glasses.svg",
           "glass": false,
           "fill-specializations": [
-            { "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "value": { "solid": "extended-gray:1.00000,1.00000" } },
             { "appearance": "dark", "value": { "solid": "extended-gray:0.00000,1.00000" } },
             { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
           ]
         }
       ],
       "shadow": { "kind": "neutral", "opacity": 0 },
-      "translucency": { "enabled": false, "value": 0.5 },
+      "translucency": { "enabled": false, "value": 0 },
       "specular": false
+    },
+    {
+      "name": "Hat and coat",
+      "layers": [
+        {
+          "name": "Hat",
+          "image-name": "Hat.svg",
+          "glass": true,
+          "fill-specializations": [
+            { "value": { "solid": "extended-gray:1.00000,1.00000" } },
+            { "appearance": "dark", "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        },
+        {
+          "name": "Coat",
+          "image-name": "Coat.svg",
+          "glass": true,
+          "fill-specializations": [
+            { "value": { "solid": "extended-gray:1.00000,1.00000" } },
+            { "appearance": "dark", "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.06 },
+      "translucency": { "enabled": true, "value": 0.055 },
+      "specular": "inside",
+      "refractivity": { "enabled": true, "strength": 0.1, "depth": 0.04 }
+    },
+    {
+      "name": "Ghost",
+      "layers": [
+        {
+          "name": "Ghost",
+          "image-name": "Ghost.svg",
+          "glass": true,
+          "fill-specializations": [
+            { "value": { "solid": "extended-gray:1.00000,1.00000" } },
+            { "appearance": "dark", "value": { "solid": "extended-gray:0.00000,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.045 },
+      "translucency": { "enabled": false, "value": 0 },
+      "specular": true
     }
   ],
   "supported-platforms": { "squares": ["macOS"] }

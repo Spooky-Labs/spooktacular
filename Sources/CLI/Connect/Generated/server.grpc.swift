@@ -33,9 +33,23 @@ public enum Spooktacular_Server_V1alpha1_ServerService: Sendable {
                 type: .bidirectionalStreaming
             )
         }
+        /// Namespace for "Tunnel" metadata.
+        public enum Tunnel: Sendable {
+            /// Request type for "Tunnel".
+            public typealias Input = Spooktacular_Server_V1alpha1_TunnelRequest
+            /// Response type for "Tunnel".
+            public typealias Output = Spooktacular_Server_V1alpha1_TunnelResponse
+            /// Descriptor for "Tunnel".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "spooktacular.server.v1alpha1.ServerService"),
+                method: "Tunnel",
+                type: .bidirectionalStreaming
+            )
+        }
         /// Descriptors for all methods in the "spooktacular.server.v1alpha1.ServerService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
-            Connect.descriptor
+            Connect.descriptor,
+            Tunnel.descriptor
         ]
     }
 }
@@ -76,6 +90,25 @@ extension Spooktacular_Server_V1alpha1_ServerService {
             deserializer: some GRPCCore.MessageDeserializer<Spooktacular_Server_V1alpha1_ConnectResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Spooktacular_Server_V1alpha1_ConnectResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Tunnel" method.
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request producing `Spooktacular_Server_V1alpha1_TunnelRequest` messages.
+        ///   - serializer: A serializer for `Spooktacular_Server_V1alpha1_TunnelRequest` messages.
+        ///   - deserializer: A deserializer for `Spooktacular_Server_V1alpha1_TunnelResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func tunnel<Result>(
+            request: GRPCCore.StreamingClientRequest<Spooktacular_Server_V1alpha1_TunnelRequest>,
+            serializer: some GRPCCore.MessageSerializer<Spooktacular_Server_V1alpha1_TunnelRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Spooktacular_Server_V1alpha1_TunnelResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Spooktacular_Server_V1alpha1_TunnelResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -126,6 +159,34 @@ extension Spooktacular_Server_V1alpha1_ServerService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "Tunnel" method.
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request producing `Spooktacular_Server_V1alpha1_TunnelRequest` messages.
+        ///   - serializer: A serializer for `Spooktacular_Server_V1alpha1_TunnelRequest` messages.
+        ///   - deserializer: A deserializer for `Spooktacular_Server_V1alpha1_TunnelResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func tunnel<Result>(
+            request: GRPCCore.StreamingClientRequest<Spooktacular_Server_V1alpha1_TunnelRequest>,
+            serializer: some GRPCCore.MessageSerializer<Spooktacular_Server_V1alpha1_TunnelRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Spooktacular_Server_V1alpha1_TunnelResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Spooktacular_Server_V1alpha1_TunnelResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.bidirectionalStreaming(
+                request: request,
+                descriptor: Spooktacular_Server_V1alpha1_ServerService.Method.Tunnel.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -150,6 +211,29 @@ extension Spooktacular_Server_V1alpha1_ServerService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Spooktacular_Server_V1alpha1_ConnectRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Spooktacular_Server_V1alpha1_ConnectResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Tunnel" method.
+    ///
+    /// - Parameters:
+    ///   - request: A streaming request producing `Spooktacular_Server_V1alpha1_TunnelRequest` messages.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func tunnel<Result>(
+        request: GRPCCore.StreamingClientRequest<Spooktacular_Server_V1alpha1_TunnelRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Spooktacular_Server_V1alpha1_TunnelResponse>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        try await self.tunnel(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Spooktacular_Server_V1alpha1_TunnelRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Spooktacular_Server_V1alpha1_TunnelResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -181,6 +265,34 @@ extension Spooktacular_Server_V1alpha1_ServerService.ClientProtocol {
             producer: producer
         )
         return try await self.connect(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Tunnel" method.
+    ///
+    /// - Parameters:
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - producer: A closure producing request messages to send to the server. Returning
+    ///       from the closure closes the request stream.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func tunnel<Result>(
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        requestProducer producer: @Sendable @escaping (GRPCCore.RPCWriter<Spooktacular_Server_V1alpha1_TunnelRequest>) async throws -> Void,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Spooktacular_Server_V1alpha1_TunnelResponse>) async throws -> Result
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.StreamingClientRequest<Spooktacular_Server_V1alpha1_TunnelRequest>(
+            metadata: metadata,
+            producer: producer
+        )
+        return try await self.tunnel(
             request: request,
             options: options,
             onResponse: handleResponse

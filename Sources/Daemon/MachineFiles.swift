@@ -55,7 +55,7 @@ enum MachineFiles {
                 try GuestStorage.validateFiles(snap)
                 let saved = try readRecord(snap)
                 guard saved.name == record.name, saved.instanceID == record.instanceID, saved.mac == record.mac,
-                      saved.subnet == record.subnet, saved.guest == record.guest,
+                      saved.sameNetwork(as: record), saved.guest == record.guest,
                       try GuestStorage.validate(saved, folder: snap) == id else { throw Failure("Snapshot identity mismatch.") }
             }
         }
@@ -69,9 +69,11 @@ enum MachineFiles {
         guard restored.name == name, restored.instanceID == machine.instanceID, restored.mac == machine.mac else {
             throw Failure("Snapshot belongs to another VM.")
         }
+        guard restored.sameNetwork(as: machine), restored.guest == machine.guest else {
+            throw Failure("Snapshot networking or guest OS differs from the registered VM.")
+        }
         if let entry = placement {
-            guard restored.subnet == machine.subnet, restored.guest == machine.guest,
-                  try GuestStorage.validate(restored, folder: target) == entry.macIdentifier else {
+            guard try GuestStorage.validate(restored, folder: target) == entry.macIdentifier else {
                 throw Failure("Snapshot identity mismatch.")
             }
         }

@@ -129,7 +129,15 @@ struct OCIIntegrationTests {
         let runtime = ConnectRuntime(root: host.root) { request, deadline in
             try await exchangeAsync(request, over: NSXPCConnection(listenerEndpoint: endpoint), deadline: deadline)
         }
-        let profile = ConnectProfile(kind: .launch, source: image.template, instance: image.instanceID, os: "linux", diskGiB: 1)
+        let enrollment = ServerConnection(endpoint: "https://localhost", runtime: runtime)
+        let config = #"{"ci":{"kind":"launch","image":"\#(pinned.value)","os":"linux","diskGiB":1}}"#
+        try Data(config.utf8).write(to: host.root.appendingPathComponent("profiles.json"))
+        let profiles = try await ServerConnection.materialize(enrollment.profiles()) { @Sendable reference in
+            #expect(reference.digest == digest)
+            return try await pull()
+        }
+        let profile = try #require(profiles["ci"])
+        #expect(profile.instance == image.instanceID)
         var launch = Spooktacular_Server_V1alpha1_LaunchConfiguration()
         launch.os = "linux"
         launch.diskBytes = gib

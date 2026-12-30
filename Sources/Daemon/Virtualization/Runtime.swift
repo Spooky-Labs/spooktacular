@@ -18,6 +18,8 @@ protocol GuestRuntime: AnyObject {
     func boot(delegate: VZVirtualMachineDelegate, setup: VZMacGuestProvisioningOptions?) async throws
     /// Installs macOS from a local restore image.
     func install(from image: URL) async throws
+    func saveMachineStateTo(url: URL) async throws
+    func restore(from url: URL, delegate: VZVirtualMachineDelegate) async throws
     /// Suspends guest execution while retaining memory.
     func pause() async throws
     /// Continues execution from a paused state.
@@ -45,6 +47,11 @@ extension VZVirtualMachine: GuestRuntime {
         } else {
             try await start()
         }
+    }
+
+    func restore(from url: URL, delegate: VZVirtualMachineDelegate) async throws {
+        self.delegate = delegate
+        try await restoreMachineStateFrom(url: url)
     }
 
     /// Runs Apple's macOS installer and reports percentage changes to the current job.
