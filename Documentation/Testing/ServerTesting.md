@@ -63,7 +63,7 @@ For a live test, follow `JOBS.md` in the server checkout. It requires matching s
 
 ## Read inventory from an installed Mac
 
-This optional check requires matching signed v0.11.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
+This optional check requires matching signed v0.11.1 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
 
 ```shell
 /usr/local/bin/spook service status
@@ -137,10 +137,10 @@ Include the product versions, macOS and tool versions, test mode, last successfu
 
 ## Verify guest networking
 
-Use Server v0.3.0, Desktop Beta 5 and the v0.11.0 CLI and daemon. Create disposable guests in an isolated lab. See [guest networking](../Guides/GuestAccess.md#choose-a-guest-network) and [launch profiles](../Guides/LaunchTemplates.md#match-the-network-to-the-profile).
+Use Server v0.3.0, Desktop Beta 5 and the v0.11.1 CLI and daemon. Create disposable guests in an isolated lab. See [guest networking](../Guides/GuestAccess.md#choose-a-guest-network) and [launch profiles](../Guides/LaunchTemplates.md#match-the-network-to-the-profile).
 
 1. Record a shared VM's MAC and reservation before upgrading. Check both after reboot and after restoring its snapshot. An unchanged launch file should still preview shared NAT.
-2. Request `none` on a matching profile. Inside the guest, verify there is no virtual Ethernet device. On the Mac, `spook ip NAME` should exit 3. A preview against a legacy connector or a shared-only profile must refuse the request and queue nothing.
+2. Request `none` on a matching profile. Confirm there is no active Ethernet link, lease or usable route. If the guest lists an interface such as `en0`, record its link status and check reachability to a known working endpoint. An interface name alone is inconclusive. On the Mac, `spook ip NAME` should exit 3. A preview against a legacy connector or a shared-only profile must refuse the request and queue nothing.
 3. Request `host-only`. Verify the reservation and connect to a controlled service on the Mac. Check DNS and IPv4 and IPv6 reachability against test destinations on and off the subnet. Record the host’s firewall, routes and VPN state.
 4. On one Mac, create two local `private` peers before boot. Verify distinct leases, traffic in both directions, refusal of another join while active and removal of the live network after both stop. Repeat with a separate group to check address allocation.
 5. Verify Desktop hides guest network details with reporting off. Turn reporting on and compare attachment state and addresses with `spook network list`. Change an approved profile and restart the idle connector. Confirmation of an old preview should fail.
@@ -151,6 +151,12 @@ Use Server v0.3.0, Desktop Beta 5 and the v0.11.0 CLI and daemon. Create disposa
 10. To test a private service, approve one loopback TCP service with `tunnel` enabled. Connect through the Server forwarder, verify the guest’s TLS identity and make a request. Check that a wrong instance ID, an unknown service and a drained Mac all fail. Stop the VM and verify the stream closes.
 
 Stop and remove only the guests you created. Restore the original sharing settings and profiles.
+
+### Verify the limits of a restricted network
+
+Use two listening guest services. Declare only one. From the Mac, test the forwarder and the guest address on the declared port. Both paths can reach that service. Direct traffic to the undeclared port must fail. Verify the guest cannot initiate a new connection to a listener on the Mac. Use a shared control VM on the same host to confirm each test destination is reachable. If the control cannot reach an IPv6 destination, record the IPv6 check as inconclusive.
+
+On a stopped test VM with a fixed address ending in `.42`, switch between shared, host-only and restricted modes. Supply a policy for restricted mode. Confirm the address remains unchanged, then replace it explicitly. Verify that dedicated storage is rejected during both preview and creation for restricted, private and dual networks. Set a transport to `icmp` in a disposable policy. Expect a usage error with exit status 2 and the affected field.
 
 ## Test a launch file
 

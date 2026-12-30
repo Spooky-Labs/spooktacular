@@ -21,20 +21,23 @@ extension Manager {
         }
         let relay = try record.mode == .restricted ? NetworkRelay(record) : nil
         let hardware = Hardware(folder: folder(name), dataDisks: disks, share: share, networkGroup: group, relay: relay)
-        let vm = try makeGuest(hardware, record)
+        let guest = try makeGuest(hardware, record)
+        let vm = guest.runtime
         // Reserve capacity and volumes together before boot can suspend.
-        let session = GuestSession(runtime: vm, volumes: names, networkGroup: group, relay: relay)
+        let session = GuestSession(guest: guest, volumes: names, networkGroup: group, relay: relay)
         session.hasShare = share != nil
         activate(session, for: name)
         do {
             try await relay?.start()
             guard live[name] === session else { throw Failure("The VM stopped before startup.") }
             if let id = record.savedState {
+                activity.record(name, "resume", "restoring")
                 try await vm.restore(from: stateFile(id, of: record), delegate: self)
                 guard live[name] === session, vm.canResume else { throw Failure("Restore did not pause the VM.") }
                 // Never let a later boot replay memory against a disk that has advanced.
                 do { try consumeState(id, of: record) }
                 catch { try await vm.stop(); throw error }
+                activity.record(name, "resume", "resuming")
                 try await vm.resume()
             } else {
                 try await session.boot(record, password: request.password, delegate: self)
@@ -93,21 +96,37 @@ extension Manager {
               [.shared, .none].contains(record.mode), vm.canPause else {
             throw Failure("Suspend requires a running, persistent macOS VM in the local library with shared or no networking and no extra disks or shares.")
         }
+        if case let .failure(error) = session.saveSupport {
+            activity.record(name, "suspend", "unsupported")
+            throw Failure("Cannot suspend \(name). macOS rejected save and restore for this configuration. \(error.localizedDescription) Use spook pause to keep the VM in memory.")
+        }
         let id = UUID(), file = stateFile(id, of: record)
-        try await vm.pause()
+        activity.record(name, "suspend", "pausing")
         do {
+            try await vm.pause()
+            guard live[name] === session, vm.state == .paused else { throw Failure("VM changed while pausing.") }
+            activity.record(name, "suspend", "saving")
             try await vm.saveMachineStateTo(url: file)
-            guard live[name] === session, vm.canStop else { throw Failure("VM changed while saving.") }
+            guard live[name] === session, vm.state == .paused, vm.canStop else { throw Failure("VM changed while saving.") }
             // Commit the pointer before releasing RAM. A full disk must leave a resumable VM.
+            activity.record(name, "suspend", "committing")
             var saved = record
             saved.savedState = id
             try MachineFiles.save(saved, to: folder(name))
             remember(saved)
         } catch {
             try? FileManager.default.removeItem(at: file)
-            if live[name] === session, vm.canResume { try await vm.resume() }
+            if vm.state == .error { runtimeFailed(vm, error: error) }
+            guard live[name] === session, vm.state != .stopped else {
+                throw Failure("The VM stopped during suspend. No saved state was committed. Check spook inspect \(name) before restarting. \(error.localizedDescription)")
+            }
+            if vm.state == .paused, vm.canResume {
+                activity.record(name, "suspend", "resuming")
+                try await vm.resume()
+            }
             throw error
         }
+        activity.record(name, "suspend", "stopping")
         do {
             try await vm.stop()
             if live[name] === session { try stopped(name) }
@@ -115,6 +134,7 @@ extension Manager {
             // If the paused VM survives a failed stop, prefer that live copy.
             if live[name] === session, vm.canResume {
                 try consumeState(id, of: record)
+                activity.record(name, "suspend", "resuming")
                 try await vm.resume()
             }
             throw error

@@ -17,7 +17,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private var location: LibraryLocation?
     /// Currently selected library directory.
     var root: URL { location?.url ?? home }
-    private let activity: Activity
+    let activity: Activity
     /// Independent data disks in the selected library.
     var volumes: URL { root.appendingPathComponent("volumes") }
     /// Owner allowed to offer a read-only host directory.
@@ -35,7 +35,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     /// Sessions occupying capacity or holding disk attachments.
     private(set) var live = [String: GuestSession]()
     /// Build a runtime for validated hardware and a machine record.
-    let makeGuest: @MainActor (Hardware, Machine) throws -> any GuestRuntime
+    let makeGuest: @MainActor (Hardware, Machine) throws -> PreparedGuest
     private let fetchImage: (URL) async throws -> URL
     /// Host routes excluded from guest subnet allocation.
     let routes: () throws -> [Network.Route]
@@ -67,7 +67,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL, operatorID: uid_t = geteuid(),
-         makeGuest: @escaping @MainActor (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
+         makeGuest: @escaping @MainActor (Hardware, Machine) throws -> PreparedGuest = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
          routes: @escaping () throws -> [Network.Route] = Network.routes,
          resolveMount: @escaping @Sendable (String) throws -> LibraryLocation = GuestStorage.mounted,
@@ -148,7 +148,11 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
                       storageUUID: placement?.mount.volume,
                       networkState: machine.mode == .none ? "disabled" : session.map {
                           $0.networkDisconnected ? "disconnected" : ($0.startedAt == nil ? "starting" : "attached")
-                      } ?? "inactive", traffic: session?.relay?.traffic)
+                      } ?? "inactive", traffic: session?.relay?.traffic,
+                      saveRestoreConfigurationSupported: machine.guest == .macos ? session.map {
+                          if case .success = $0.saveSupport { return true }
+                          return false
+                      } : nil)
     }
 
     /// Count active sessions and the macOS installer against the host limit.
@@ -502,7 +506,12 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
 
     /// Records an abnormal stop and releases the runtime while preserving the machine for diagnosis.
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
-        if let name = live.first(where: { $0.value.runtime === virtualMachine })?.key {
+        runtimeFailed(virtualMachine, error: error)
+    }
+
+    /// The async operation and the delegate can observe a terminal error in either order.
+    func runtimeFailed(_ runtime: any GuestRuntime, error: Error) {
+        if let name = live.first(where: { $0.value.runtime === runtime })?.key {
             activity.record(name, "runtime", "failed")
             errors[name] = error.localizedDescription
             live[name] = nil

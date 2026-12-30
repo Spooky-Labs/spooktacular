@@ -67,7 +67,7 @@ Use one UTF-8 document up to 256 KiB. The total count must be 1–256. Add anoth
 
 ## Match the network to the profile
 
-Use Server v0.3.0, Desktop Beta 5 and Spooktacular v0.11.0. Omit `network` for the current shared NAT default. An explicit setting requires a Mac advertising `network-v1` and a matching launch profile. A mismatched profile fails placement. Explicit network settings apply only to `launch` profiles.
+Use Server v0.3.0, Desktop Beta 5 and Spooktacular v0.11.1. Omit `network` for the current shared NAT default. An explicit setting requires a Mac advertising `network-v1` and a matching launch profile. A mismatched profile fails placement. Explicit network settings apply only to `launch` profiles.
 
 For a guest that needs the Mac but no vmnet NAT, add `"networkMode": "host-only"` to the chosen entry in `profiles.json` on each eligible Mac. Restart the connector while idle. In Desktop, put the following inside that machine entry, alongside `profile` and `disk_gib`. Use one format.
 

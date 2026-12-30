@@ -39,7 +39,7 @@ A guest administrator can inspect `/private/var/tmp/build-os.txt` and `/private/
 
 ## Choose a guest network
 
-Use the v0.11.0 CLI and daemon together. Check `spook service status` for available modes before creating a VM. Existing guests keep their reservations.
+Use the v0.11.1 CLI and daemon together. Check `spook service status` for available modes before creating a VM. Existing guests keep their reservations.
 
 | What the guest needs | At creation | What to expect |
 | --- | --- | --- |
@@ -83,11 +83,13 @@ spook network list --json
 
 Start the VM normally. Configure the guest to serve on its Ethernet address at port 8443. Use `127.0.0.1:9443` on the Mac. A listening port confirms the Mac reserved it. Check the application separately. A port conflict blocks startup. A service can use `udp` or `tcp`. Setting `bind` to a specific private IPv4 address on the Mac can expose the service to other machines. Protect it with application authentication and a host firewall.
 
-The `address` field also accepts canonical public IPv4 ranges such as `1.1.1.0/24`. Use the network address with all host bits clear. A range that covers even one blocked destination, such as a cloud metadata address, invalidates the policy. The Mac’s own addresses stay blocked. A CIDR grants every address in the range the same port access, so prefer one address when possible.
+Treat the Mac as trusted. Declaring a service allows connections from the Mac’s virtual gateway to the matching guest port and protocol. A process on the Mac can also connect directly to that port at the guest IP. The loopback bind limits where the forwarder listens. It cannot enforce exclusive access through that forwarder. Authenticate clients in the guest, and omit any service the Mac should not reach.
+
+The `address` field also accepts canonical public IPv4 ranges such as `1.1.1.0/24`. Use the network address with all host bits clear. A range that covers even one blocked destination, such as a cloud metadata address, invalidates the policy. The guest cannot initiate a connection to the Mac’s own addresses. A CIDR grants every address in the range the same port access, so prefer one address when possible.
 
 Each allow entry needs a public IPv4 `address`, a numeric `port`, and a `transport` of `tcp` or `udp`. Configure DNS in the guest and allow the resolver explicitly if needed. Restricted mode drops IPv6, IP fragments, host and private destinations, and link-local metadata traffic. It permits the ARP and DHCP traffic needed to obtain a lease. It does not inspect names, TLS or content. Check sent and received bytes, denied packets, I/O errors and listeners in JSON inventory. Counters reset at boot.
 
-For shared, host-only or restricted networking, add `--network-address 192.168.90.42` to reserve a particular address. Each VM needs a free /24 within the allocator's pools. The address is a DHCP reservation. A guest with manual network settings may ignore it.
+For shared, host-only or restricted networking, add `--network-address 192.168.90.42` to reserve a particular address. Each VM needs a free /24 within the allocator's pools. The address is a DHCP reservation. A guest with manual network settings may ignore it. When switching between these three modes, `spook network set` retains the reservation unless you specify a replacement. On v0.11.0, repeat the address explicitly to keep its last octet.
 
 ## Check VM state and connect independently
 

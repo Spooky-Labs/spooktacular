@@ -6,7 +6,7 @@ Connect one Mac, confirm its inventory in Desktop and decide which VMs the serve
 
 - **One Mac.** [Install Spooktacular](Installation.md) and work locally. No server, enrollment or device token is required.
 - **Explore the app.** [Run Desktop in demo mode](Desktop.md) with sample Macs. You can leave your hosts untouched.
-- **Connect real Macs.** Use Server v0.3.0 with Spooktacular v0.11.0 on each host and [Desktop for Mac](https://spooktacular.io/desktop/) 1.0 Beta 5. For an upgrade, drain the Macs and back up PostgreSQL, then update Server before the connectors and Desktop. Download the Server container on a Linux arm64 or amd64 system with Docker. Pulling the public image requires no account.
+- **Connect real Macs.** Use Server v0.3.0 with Spooktacular v0.11.1 on each host and [Desktop for Mac](https://spooktacular.io/desktop/) 1.0 Beta 5. For an upgrade, drain the Macs and back up PostgreSQL, then update Server before the connectors and Desktop. Download the Server container on a Linux arm64 or amd64 system with Docker. Pulling the public image requires no account.
 
 ```sh
 docker pull ghcr.io/spooky-labs/spooktacular-server:v0.3.0

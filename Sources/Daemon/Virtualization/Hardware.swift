@@ -35,7 +35,7 @@ struct Hardware {
     ///
     /// - Returns: A configured VM that has not yet started.
     /// - Throws: A configuration, storage, or network error before boot.
-    @MainActor func makeVM(_ machine: Machine) throws -> VZVirtualMachine {
+    @MainActor func makeVM(_ machine: Machine) throws -> PreparedGuest {
         let config = VZVirtualMachineConfiguration()
         config.cpuCount = machine.cpus
         config.memorySize = machine.memory
@@ -83,7 +83,10 @@ struct Hardware {
             config.networkDevices = try Network.devices(for: machine, group: networkGroup, relay: relay)
         }
         try config.validate()
-        if machine.savedState != nil { try config.validateSaveRestoreSupport() }
-        return VZVirtualMachine(configuration: config)
+        let guest = PreparedGuest(VZVirtualMachine(configuration: config)) {
+            try config.validateSaveRestoreSupport()
+        }
+        if machine.savedState != nil { try guest.saveSupport.get() }
+        return guest
     }
 }
