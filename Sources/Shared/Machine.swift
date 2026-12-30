@@ -31,6 +31,14 @@ struct GuestNetwork: Codable, Equatable, Sendable {
     enum Mode: String, Codable, Sendable, CaseIterable {
         case shared, restricted, dual, hostOnly = "host-only", privateLAN = "private", none
 
+        var supportsReservation: Bool { self == .shared || self == .restricted || self == .hostOnly }
+
+        func validateDedicatedStorage() throws {
+            if requiresLocalLibrary {
+                throw Failure("Dual, private and restricted networks require a local library VM.", code: 2)
+            }
+        }
+
         var requiresLocalLibrary: Bool {
             switch self {
             case .dual, .privateLAN, .restricted: true
@@ -62,7 +70,7 @@ struct GuestNetwork: Codable, Equatable, Sendable {
             throw Failure("Choose --network restricted with a --network-policy file.", code: 2)
         }
         try policy?.validate()
-        if address != nil && (reservation == nil || ![.shared, .restricted, .hostOnly].contains(mode)) {
+        if address != nil && (reservation == nil || !mode.supportsReservation) {
             throw Failure("Choose an IPv4 reservation ending in 10 through 254 for shared, restricted or host-only mode.", code: 2)
         }
         if pooled != nil && (pooled != true || mode != .privateLAN) {
@@ -168,6 +176,8 @@ struct Status: Codable {
     /// Network attachment lifecycle only. A guest service can still be unavailable.
     var networkState: String?
     var traffic: NetworkTraffic?
+    /// Apple's configuration check for a live macOS guest, independent of suspend eligibility.
+    var saveRestoreConfigurationSupported: Bool?
 }
 
 /// One file in a validated boot chain or an independent data disk.

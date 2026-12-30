@@ -1,6 +1,19 @@
 import Foundation
 import Virtualization
 
+/// The VM copies its configuration at initialization. Keep the validation result
+/// from that exact configuration without opening the disks or network again.
+@MainActor
+struct PreparedGuest {
+    let runtime: any GuestRuntime
+    let saveSupport: Result<Void, Error>
+
+    init(_ runtime: any GuestRuntime, validateSave: () throws -> Void) {
+        self.runtime = runtime
+        self.saveSupport = Result(catching: validateSave)
+    }
+}
+
 /// The main-actor operations the daemon requires from a real or simulated VM.
 @MainActor
 protocol GuestRuntime: AnyObject {

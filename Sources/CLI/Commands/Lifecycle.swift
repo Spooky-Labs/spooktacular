@@ -26,6 +26,9 @@ extension CLI {
     /// Applies a lifecycle action, requiring confirmation before removal and honoring preview mode.
     func controlMachine(_ command: Request.Command, _ name: String, force: Bool = false, expected: UUID? = nil) throws {
         if dryRun { return try result("Would " + command.rawValue + " " + name) }
+        if command == .suspend {
+            diagnostics?("Warning: Disk suspend can stop the VM unexpectedly and lose unsaved work. Test only on disposable guests.")
+        }
         if command == .stop {
             let outcome = try shutdown(name, force: force, expected: expected)
             if asJSON { try result(outcome) }

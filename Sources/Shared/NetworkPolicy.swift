@@ -78,11 +78,16 @@ struct NetworkPolicy: Codable, Equatable, Sendable {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let data = try file.read(upToCount: 65537) ?? Data()
-        guard data.count <= 65536, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard data.count <= 65536, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure("Use a JSON policy up to 64 KiB.", code: 2)
         }
         try checkKeys(object)
-        let policy = try JSONDecoder().decode(Self.self, from: data)
+        let policy: Self
+        do {
+            policy = try JSONDecoder().decode(Self.self, from: data)
+        } catch is DecodingError {
+            throw Failure("Invalid network policy. Check field types, required fields and numeric ports.", code: 2)
+        }
         try policy.validate()
         return policy
     }
@@ -94,6 +99,13 @@ struct NetworkPolicy: Codable, Equatable, Sendable {
               let services = (object["services"] ?? []) as? [[String: Any]],
               services.allSatisfy({ Set($0.keys).isSubset(of: ["name", "transport", "guestPort", "hostPort", "bind", "tunnel"]) }) else {
             throw Failure("Check the policy fields and specify allow, even when empty.", code: 2)
+        }
+        for (section, rules) in [("allow", entries), ("services", services)] {
+            for (index, rule) in rules.enumerated() {
+                guard let value = rule["transport"] as? String, Transport(rawValue: value) != nil else {
+                    throw Failure("Use tcp or udp for \(section)[\(index)].transport.", code: 2)
+                }
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 # Share a VM template through an OCI registry
 
-Publish one template, then use its digest to create independent VMs on other Macs. Use matching v0.11.0 builds of `spook` and `spookd` on each host.
+Publish one template, then use its digest to create independent VMs on other Macs. Use matching v0.11.1 builds of `spook` and `spookd` on each host.
 
 ## Prepare the hosts
 

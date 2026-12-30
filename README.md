@@ -76,7 +76,9 @@ Collect the build output before you run `spook stop job`. Shutdown deletes the e
 
 [Keep data across rebuilds](Documentation/Guides/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Guides/Storage.md) · [Import an ARM64 Linux disk](Documentation/Guides/Linux.md)
 
-**New in v0.11.0.** [Choose how a VM connects](Documentation/Guides/GuestAccess.md#choose-a-guest-network). Give a test pair a private network, allow specific endpoints for a build or remove the network adapter entirely. On the same Mac, [suspend a compatible guest](Documentation/Guides/Lifecycle.md#release-a-slot-without-quitting-applications) to free its slot without quitting its apps.
+**v0.11.1** keeps custom addresses when you [change network modes](Documentation/Guides/GuestAccess.md#choose-a-guest-network) and checks VM configurations before disk suspend.
+
+**Use disk suspend only on disposable guests.** An unexpected VM exit can lose unsaved work. [Pause or shut down safely](Documentation/Guides/Lifecycle.md) or follow the [isolated suspend test](Documentation/Testing/EC2Retest.md#test-disk-suspend-on-a-disposable-guest).
 
 <a id="first-boot"></a>
 

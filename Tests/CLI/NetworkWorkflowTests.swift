@@ -24,6 +24,39 @@ struct NetworkWorkflowTests {
         #expect(request.protocolVersion == (mode == .restricted ? managedNetworkVersion : networkRequestVersion))
     }
 
+    @Test(arguments: [GuestNetwork.Mode.restricted, .privateLAN, .dual], [true, false])
+    func localOnlyModeRejectsDedicatedVolume(_ mode: GuestNetwork.Mode, preview: Bool) throws {
+        var cli = testCLI()
+        cli.transport = { _, _, _ in Issue.record("Contacted the service"); return Response() }
+        var args = (preview ? ["--dry-run"] : []) + ["create", "worker", "--from", "base",
+            "--storage", "/Volumes/Build", "--network", mode.rawValue]
+        let policy = try temporaryFile(#"{"name":"test","allow":[]}"#)
+        defer { try? FileManager.default.removeItem(at: policy) }
+        if mode == .restricted { args += ["--network-policy", policy.path] }
+        if mode == .privateLAN { args += ["--network-group", "team"] }
+        let error = try #require(throws: Failure.self) { try cli.run(args) }
+        #expect(error.code == 2)
+        #expect(error.localizedDescription.contains("local library"))
+    }
+
+    @Test(arguments: [
+        (#"{"name":"test","allow":[{"address":"1.1.1.1","port":53,"transport":"icmp"}]}"#, "allow[0].transport"),
+        (#"{"name":"test","allow":[],"services":[{"name":"web","hostPort":9443,"guestPort":443,"transport":"icmp"}]}"#, "services[0].transport"),
+        (#"{"name":"test","allow":[{"address":"1.1.1.1","port":"53","transport":"udp"}]}"#, "numeric ports"),
+        ("{", "JSON")
+    ])
+    func policyErrorsAreUsageErrors(_ body: String, field: String) throws {
+        var cli = testCLI()
+        cli.transport = { _, _, _ in Issue.record("Contacted the service"); return Response() }
+        let policy = try temporaryFile(body)
+        defer { try? FileManager.default.removeItem(at: policy) }
+        let error = try #require(throws: Failure.self) {
+            try cli.run(["--dry-run", "create", "dev", "--network", "restricted", "--network-policy", policy.path])
+        }
+        #expect(error.code == 2)
+        #expect(error.localizedDescription.contains(field))
+    }
+
     @Test(arguments: [["--network","restricted"], ["--network","bridged"], ["--network","unsafe"], ["--network", "private"], ["--network-group", "lab"]])
     func reject(_ args: [String]) throws {
         var cli = testCLI()
@@ -48,6 +81,16 @@ struct NetworkWorkflowTests {
         #expect(try profile.network(for: launch) == nil)
         launch.networkMode = "bridged"
         #expect(throws: ConnectProblem.self) { _ = try profile.network(for: launch) }
+    }
+
+    @Test func unsupportedNetworkPreviewNeverSendsAChange() throws {
+        var cli = testCLI()
+        cli.transport = { _, _, _ in Issue.record("Unexpected service call"); return Response() }
+        let failure = try #require(throws: Failure.self) {
+            try cli.run(["--dry-run", "network", "set", "dev", "--network", "host-only"])
+        }
+        #expect(failure.code == 2)
+        #expect(failure.localizedDescription.contains("--dry-run"))
     }
 
     @Test("Missing IP reservations never print a fabricated address")

@@ -5,6 +5,18 @@ import Testing
 
 @Suite("CLI workflows", .timeLimit(.minutes(1)))
 struct WorkflowTests {
+    @Test func suspendWarnsBeforeSendingOnlyForNewSaves() throws {
+        var cli = testCLI()
+        var order: [String] = []
+        cli.diagnostics = { order.append($0) }
+        cli.transport = { request, _, _ in order.append(request.command.rawValue); return Response() }
+        try cli.run(["suspend", "dev"])
+        try cli.run(["suspend", "dev", "--discard"])
+        #expect(order.count == 3)
+        #expect(order.first?.contains("lose unsaved work") == true)
+        #expect(Array(order.dropFirst()) == ["suspend", "discardState"])
+    }
+
     private static func paths(in command: ParsableCommand.Type = Spook.self) -> [String] {
         command.configuration.subcommands.flatMap { child -> [String] in
             let name = child.configuration.commandName ?? ""

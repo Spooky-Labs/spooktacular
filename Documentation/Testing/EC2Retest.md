@@ -1,6 +1,6 @@
 # 🧪 Test operator-managed guest access on EC2 Mac
 
-This checklist covers **v0.11.0**, including [upgrade readiness](#check-upgrade-readiness) and [unattended recovery](#check-unattended-recovery). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
+This checklist covers **v0.11.1**, including [disk suspend](#test-disk-suspend-on-a-disposable-guest), [upgrade readiness](#check-upgrade-readiness) and [unattended recovery](#check-unattended-recovery). Testing an installed release? Start with its [release notes](https://github.com/Spooky-Labs/spooktacular/releases) and use the checklist at that tag. The [v0.5.7 checklist](https://github.com/Spooky-Labs/spooktacular/blob/v0.5.7/docs/ec2-retest.md) expects different SSH behavior.
 
 ![A script and public key are staged on a stopped guest disk before startup.](../Assets/first-boot.svg)
 
@@ -42,7 +42,7 @@ Start with a disposable host that has never run Spooktacular. Check [root user d
 
 For each upgrade baseline (0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.9.0 or 0.10.0), start on a separate clean host that has never had a newer version. Use the direct package and a dedicated service account. Confirm the receipt, app, CLI and running service [agree on the baseline](../Guides/Installation.md#repair-a-version-mismatch). A failed downgrade invalidates the baseline.
 
-Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.11.0, then run all three commands.
+Record the first two values below and the VM inventory. Stop the guests and let pending work finish. Upgrade to 0.11.1, then run all three commands.
 
 ```sh
 job=/Library/LaunchDaemons/com.spooktacular.app.daemon.plist
@@ -51,13 +51,13 @@ plutil -extract UserName raw -o - "$job"
 plutil -extract AssociatedBundleIdentifiers.0 raw -o - "$job"
 ```
 
-The first two values must stay unchanged. On 0.11.0 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
+The first two values must stay unchanged. On 0.11.1 the final command must print `com.spooktacular.app`. Reboot and verify `spook service status` as the original operator before anyone signs in graphically.
 
 Reinstall the same package on the idle host and repeat the checks. To test downgrade refusal, use the 0.10.0 installer only when a newer build is installed on a disposable host. Expect failure before service unload. Confirm the receipt, app, CLI, loaded job and VM inventory are unchanged. Skip this case if a newer build is unavailable. Do not use 0.7.0 or 0.8.0 as the incoming installer.
 
 ## Check upgrade readiness
 
-Use an installed 0.11.0 CLI and service. Run `spook doctor --upgrade --json` as the operator and inspect the `Upgrade readiness` row. Also check that an ordinary `spook doctor` still passes on a healthy host while guests are active.
+Use an installed 0.11.1 CLI and service. Run `spook doctor --upgrade --json` as the operator and inspect the `Upgrade readiness` row. Also check that an ordinary `spook doctor` still passes on a healthy host while guests are active.
 
 | State | What to verify |
 | --- | --- |
@@ -91,6 +91,29 @@ curl -q -fsSIL --proto '=https' --max-time 25 -o /dev/null -w '%{http_code}\n' h
 A successful HEAD request confirms that endpoint answered at the time of the test. If it fails, check the actual download URL and whether the server or proxy accepts HEAD. For internet traffic through a public NAT gateway, [AWS recommends an instance MTU of 1500 or less](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html). Apple's [vmnet MTU setting](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_set_mtu(_:_:)) applies to the VM network. Its default is already 1500. It cannot configure the EC2 uplink.
 
 Keep the existing host settings for the first check. If downloads fail, confirm guest DNS, outbound TCP 443, NAT routing, TLS trust and [path MTU discovery](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network_mtu.html). Ask the host operator to review any interface changes with a recovery path available. A remote network change can interrupt SSH. Spooktacular never changes the host MTU.
+
+## Test disk suspend on a disposable guest
+
+**Disk suspend can terminate the VM and lose unsaved work.** Never run this test on a customer workload. Use an idle test Mac with the matching signed 0.11.1 CLI and system service. Record both OS builds, host model, service account type, login context, VM CPU and memory, disk layout and network mode. Keep names and identifiers private.
+
+Use two disposable persistent macOS guests in the default local library, one at a time. Complete first boot, use shared networking initially, detach all extra volumes and shares, and leave room for guest RAM plus disk writes. Keep the original physical Mac, service user, network and disks throughout each save and restore.
+
+1. Run `spook ps -a`, `spook service status` and `spook inspect NAME`. Substitute the running test guest for `NAME`. Find `saveRestoreConfigurationSupported`. Stop the disk test if false or missing. True means Apple accepts the configuration. It cannot rule out a runtime failure.
+2. In a persistent guest terminal that survives a network disconnect, run `marker=$(uuidgen)` and `echo "$$ $marker"`. Record the shell PID and marker outside the VM. After each resume, run only `echo "$$ $marker"` in that original shell. A fresh login or a responding IP cannot prove continuity.
+3. On the control guest, run `spook pause NAME`. Confirm the paused guest still occupies a slot. Run `spook resume NAME`, check both values, then shut it down cleanly. Confirm it stopped before proceeding.
+4. On the second guest, repeat the eligibility and marker checks. Run `spook suspend NAME` **once**. Record the exit code, `spook ps -a`, `spook inspect NAME` and `spook logs NAME --since 10m`. Expect the stages `pausing`, `saving`, `committing` and `stopping`, a saved-state ID, status `suspended` and a released slot.
+5. Only after success, run `spook resume NAME`. Look for `restoring` and `resuming`, a running guest with the saved-state ID cleared, correct slot usage and the original PID and marker. Shut down cleanly.
+
+**Stop on failure.** Record the time, command exit status, final guest state and last stage before recovery. A returned save error should leave a surviving guest running after the daemon resumes it. A `runtime failed` event indicates an unexpected exit. Keep a matching VM-process crash report from Console or `/Library/Logs/DiagnosticReports` privately for diagnosis. Never upload memory files or raw crash logs. Do not automatically retry, reboot or discard a save.
+
+### Isolate a failure
+
+Start each comparison with fresh disposable guests. Change one variable at a time. After a crash, review the evidence before starting another case.
+
+- Compare shared networking with no NIC. For a disconnected guest use a test script that records a per-boot random marker, process ID and periodic timestamps. Read the log after clean shutdown. If continuity cannot be checked, mark it inconclusive.
+- Compare a layered disk and an independent install of the same guest build. Compare the operator and dedicated service accounts on separately configured hosts with matching hardware and OS where possible.
+- Repeat the narrowed case on a second physical Mac. A new SSH login changes the CLI session. The system daemon still owns the VM. Leave login, keychain and security settings unchanged.
+- For qualification, require ten consecutive successful cycles across at least two disposable guests per proposed configuration. Include one restore after a clean service restart under the original account on an isolated machine. Any unexplained exit, lost marker, stale replay, slot leak or cold boot fails qualification.
 
 ## First boot and native shutdown
 

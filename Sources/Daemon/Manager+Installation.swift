@@ -16,7 +16,7 @@ extension Manager {
 
     func changeNetwork(_ request: Request, record: Machine) throws -> Response {
         let name = record.name
-        guard let spec = request.network, request.expectedInstance != nil, live[name] == nil,
+        guard var spec = request.network, request.expectedInstance != nil, live[name] == nil,
               installing == nil, placements[name] == nil, record.ephemeral != true,
               record.network?.pooled == nil, spec.pooled == nil else {
             throw Failure("Choose a stopped, persistent library VM with a current instance ID and no installation in progress.")
@@ -30,9 +30,12 @@ extension Manager {
             throw Failure("Stop the private group before changing its membership.")
         }
         var updated = record
+        if record.mode.supportsReservation, spec.mode.supportsReservation, spec.address == nil {
+            spec.address = record.network?.address
+        }
         if record.network == spec { return Response(message: "Network unchanged.") }
-        if let prefix = record.prefix, [.shared, .restricted, .hostOnly].contains(record.mode),
-           [.shared, .restricted, .hostOnly].contains(spec.mode), spec.reservation?.prefix ?? prefix == prefix {
+        if let prefix = record.prefix, record.mode.supportsReservation, spec.mode.supportsReservation,
+           (spec.reservation?.prefix ?? prefix) == prefix {
             updated.network = spec
             updated.subnet = spec.mode == .shared ? prefix : nil
             updated.hostOnlySubnet = spec.mode == .shared ? nil : prefix
@@ -93,10 +96,8 @@ extension Manager {
             throw Failure("Machine already exists or another installation is in progress.")
         }
         try request.network?.validate()
-        if request.network?.mode.requiresLocalLibrary == true {
-            guard request.storageMount == nil, request.command != .createPlaced else {
-                throw Failure("Dual, private and restricted networks require a local library VM.")
-            }
+        if request.storageMount != nil || request.command == .createPlaced {
+            try request.network?.mode.validateDedicatedStorage()
         }
         guard validIdentifier(request.user) else { throw Failure("Invalid guest username.") }
         if request.command == .createOfflineKeys || request.account?.offlineKeys == true {
@@ -159,7 +160,7 @@ extension Manager {
         Activity.current?(JobProgress(stage: "Configuring guest network"))
         try reserveNetwork(request.network, for: &record)
         do {
-            let vm = try makeGuest(hardware, record)
+            let vm = try makeGuest(hardware, record).runtime
             if let restore {
                 Activity.current?(JobProgress(stage: "Installing macOS"))
                 try await vm.install(from: restore)

@@ -25,8 +25,19 @@ private final class Runtime: GuestRuntime {
     func install(from image: URL) async throws { throw Failure("Unexpected real installation") }
     func requestStop() throws { stopRequested = true }
     var failSave = false
+    var crashOnSave = false
+    var notifyOnCrash: (@MainActor (Runtime, Error) -> Void)?
+    var failPause = false
+    var pauseCount = 0
     var failStop = false
     func saveMachineStateTo(url: URL) async throws {
+        if crashOnSave {
+            try Data("partial".utf8).write(to: url)
+            state = .error
+            let error = Failure("VM process exited")
+            notifyOnCrash?(self, error)
+            throw error
+        }
         guard state == .paused, !failSave else { throw Failure("Cannot save") }
         try Data("saved".utf8).write(to: url)
     }
@@ -34,7 +45,11 @@ private final class Runtime: GuestRuntime {
         guard state == .stopped, try Data(contentsOf: url) == Data("saved".utf8) else { throw Failure("Bad state") }
         state = .paused
     }
-    func pause() async throws { state = .paused }
+    func pause() async throws {
+        pauseCount += 1
+        if failPause { throw Failure("Cannot pause") }
+        state = .paused
+    }
     func resume() async throws { state = .running }
     func stop() async throws {
         guard !failStop else { throw Failure("Cannot stop") }
@@ -66,7 +81,7 @@ final class Host {
     fileprivate let runtime: Runtime
     let manager: Manager
 
-    init(_ machines: [Machine] = [sample()]) throws {
+    init(_ machines: [Machine] = [sample()], validateSave: @escaping () throws -> Void = {}) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("spook-tests-\(UUID())")
         self.root = root
         for vm in machines {
@@ -79,7 +94,7 @@ final class Host {
         let runtime = Runtime()
         self.runtime = runtime
         manager = try Manager(root: root, makeGuest: { _, vm in
-            vm.name == "dev" ? runtime : Runtime()
+            PreparedGuest(vm.name == "dev" ? runtime : Runtime(), validateSave: validateSave)
         }, fetchImage: { $0.appendingPathComponent("fixture.ipsw") }, routes: { [] })
         endpoint = Endpoint(manager)
         listener.delegate = endpoint
@@ -236,7 +251,7 @@ struct DaemonTests {
         let h = try Host()
         let (started, signal) = AsyncStream<Void>.makeStream()
         let gate = DispatchSemaphore(value: 0)
-        let manager = try Manager(root: h.root, makeGuest: { _, _ in Runtime() }, resolveMount: { _ in
+        let manager = try Manager(root: h.root, makeGuest: { _, _ in PreparedGuest(Runtime()) {} }, resolveMount: { _ in
             signal.yield()
             guard gate.wait(timeout: .now() + 6) == .success else { throw Failure("Blocked the VM actor") }
             throw POSIXError(.EPERM)
@@ -365,14 +380,14 @@ struct DaemonTests {
         try fm.moveItem(at: paths[0], to: absent)
         #expect(try await h.status().state == "unavailable")
         #expect(try await h.status("other").state == "running")
-        let reopened = try Manager(root: h.root, makeGuest: { _,_ in Runtime() }, routes: { [] })
+        let reopened = try Manager(root: h.root, makeGuest: { _, _ in PreparedGuest(Runtime()) {} }, routes: { [] })
         let ps = try await reopened.handle(Request(command: .ps), image: nil)
         #expect(ps.machines.map(\.state) == ["unavailable", "stopped"])
         await #expect(throws: Failure.self) { try await h.call(Request(command: .run, name: "dev")) }
         await #expect(throws: Failure.self) { try await h.call(Request(command: .rm, name: "dev", force: true)) }
         #expect(!fm.fileExists(atPath: paths[0].path))
         try fm.moveItem(at: absent, to: paths[0])
-        let replaced = try Manager(root: h.root, makeGuest: { _,_ in Runtime() }, routes: { [] }, resolveMount: { path in
+        let replaced = try Manager(root: h.root, makeGuest: { _, _ in PreparedGuest(Runtime()) {} }, routes: { [] }, resolveMount: { path in
             let mount = try GuestStorage.mounted(path)
             return path == a ? LibraryLocation(url: mount.url, volume: UUID().uuidString) : mount
         })
@@ -431,7 +446,7 @@ struct DaemonTests {
     @Test func maintenanceBlocksStartsAndReportsPausedGuests() async throws {
         let h = try Host()
         let gate = h.root.appendingPathComponent("maintenance")
-        let manager = try Manager(root: h.root, makeGuest: { _, _ in Runtime() },
+        let manager = try Manager(root: h.root, makeGuest: { _, _ in PreparedGuest(Runtime()) {} },
                                   routes: { [] }, maintenance: { FileManager.default.fileExists(atPath: gate.path) })
         try Data().write(to: gate)
         let ready = try await manager.handle(Request(command: .info), image: nil)
@@ -622,6 +637,58 @@ struct DaemonTests {
         #expect(try await h.call(Request(command: .ps)).machines.isEmpty)
     }
 
+    @Test func suspendPreflightRejectsBeforePausing() async throws {
+        let host = try Host(validateSave: { throw Failure("Unsupported device") })
+        #expect(try await host.status().saveRestoreConfigurationSupported == nil)
+        try await host.call(Request(command: .run, name: "dev"))
+        #expect(try await host.status().saveRestoreConfigurationSupported == false)
+        let failure = try await #require(throws: Failure.self) {
+            try await host.call(Request(command: .suspend, name: "dev"))
+        }
+        #expect(failure.localizedDescription.contains("Unsupported device"))
+        #expect(host.runtime.pauseCount == 0)
+        #expect(host.runtime.state == .running)
+        #expect(try await host.status().machine.savedState == nil)
+        try await host.call(Request(command: .pause, name: "dev"))
+        #expect(host.runtime.state == .paused)
+    }
+
+    @Test func suspendPauseFailureNeverStartsSave() async throws {
+        let host = try Host()
+        try await host.call(Request(command: .run, name: "dev"))
+        host.runtime.failPause = true
+        await #expect(throws: Failure.self) { try await host.call(Request(command: .suspend, name: "dev")) }
+        #expect(try await host.status().state == "running")
+        let events = try await host.call(Request(command: .events)).events ?? []
+        #expect(events.filter { $0.action == "suspend" }.map(\.outcome) == ["requested", "pausing", "failed"])
+    }
+
+    @Test(arguments: [true, false])
+    func suspendLosingRuntimeDiscardsPartialSave(delegateFirst: Bool) async throws {
+        let host = try Host()
+        try await host.call(Request(command: .run, name: "dev"))
+        #expect(try await host.status().saveRestoreConfigurationSupported == true)
+        host.runtime.crashOnSave = true
+        if delegateFirst {
+            host.runtime.notifyOnCrash = { [weak manager = host.manager] vm, error in
+                manager?.runtimeFailed(vm, error: error)
+            }
+        }
+        let failure = try await #require(throws: Failure.self) {
+            try await host.call(Request(command: .suspend, name: "dev"))
+        }
+        #expect(failure.localizedDescription.contains("No saved state"))
+        #expect(host.runtime.state == .error)
+        #expect(try await host.status().state == "stopped")
+        if !delegateFirst { host.manager.runtimeFailed(host.runtime, error: Failure("Late callback")) }
+        let events = try await host.call(Request(command: .events)).events ?? []
+        #expect(events.filter { $0.action == "runtime" && $0.outcome == "failed" }.count == 1)
+        #expect(events.filter { $0.action == "suspend" }.map(\.outcome) == ["requested", "pausing", "saving", "failed"])
+        #expect(try await host.status().machine.savedState == nil)
+        let files = try FileManager.default.contentsOfDirectory(atPath: host.root.appendingPathComponent("machines/dev").path)
+        #expect(!files.contains { $0.hasSuffix(".vzvmsave") })
+    }
+
     @Test(arguments: [Request.Command.resume, .discardState])
     func savedStateIsSingleUse(_ action: Request.Command) async throws {
         let h = try Host()
@@ -644,6 +711,11 @@ struct DaemonTests {
             await #expect(throws: Failure.self) { try await h.call(Request(command: command, name: "dev", force: true)) }
         }
         try await h.call(Request(command: action, name: "dev"))
+        let events = try await h.call(Request(command: .events)).events ?? []
+        let stages = events.filter { $0.action == "suspend" }.map(\.outcome)
+        #expect(Array(stages.suffix(6)) == ["requested", "pausing", "saving", "committing", "stopping", "completed"])
+        let restore = events.filter { $0.action == "resume" }.map(\.outcome)
+        #expect(restore == (action == .resume ? ["requested", "restoring", "resuming", "completed"] : []))
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(try await h.status().state == (action == .resume ? "running" : "stopped"))
         #expect(try await h.status().machine.savedState == nil)

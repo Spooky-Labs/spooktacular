@@ -62,6 +62,9 @@ struct NetworkPolicyTests {
         #expect(!permits(&gate, reply))
         #expect(permits(&gate, syn, outbound: false))
         #expect(permits(&gate, reply))
+        var peer = syn
+        peer[29] = 2
+        #expect(!permits(&gate, peer, outbound: false))
         syn[37] += 1
         #expect(!permits(&gate, syn, outbound: false))
     }
@@ -148,6 +151,25 @@ struct NetworkPolicyTests {
         let offline = try await host.status("worker").machine
         #expect(offline.management == nil && offline.prefixes.isEmpty)
         try await host.call(collision.wireRequest)
+    }
+
+    @Test @MainActor func networkChangeRetainsExplicitAddressUntilReplaced() async throws {
+        var record = sample(subnet: "192.168.90")
+        record.instanceID = UUID()
+        record.network = GuestNetwork(mode: .shared, address: "192.168.90.42")
+        let host = try Host([record])
+        var update = Request(command: .networkSet, name: record.name, expectedInstance: record.instanceID)
+        for mode in [GuestNetwork.Mode.hostOnly, .restricted, .shared] {
+            update.network = GuestNetwork(mode: mode, policy: mode == .restricted ? NetworkPolicy(name: "test", allow: []) : nil)
+            try await host.call(update.wireRequest)
+            let current = try await host.status().machine
+            #expect(current.mode == mode)
+            #expect(current.ip == record.ip)
+            #expect(current.network?.address == record.network?.address)
+        }
+        update.network = GuestNetwork(mode: .none)
+        try await host.call(update.wireRequest)
+        #expect(try await host.status().machine.ip == nil)
     }
 
     @Test @MainActor func updateRequiresStoppedMatchingInstance() async throws {

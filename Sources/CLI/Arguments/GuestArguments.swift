@@ -96,7 +96,8 @@ extension Spook {
 
     struct Suspend: ParsableCommand {
         static let configuration = CommandConfiguration(
-            commandName: "suspend", abstract: "Save a persistent local macOS VM to disk and release its slot.")
+            commandName: "suspend", abstract: "Save a persistent local macOS VM to disk and release its slot.",
+            discussion: "Warning: Disk suspend can stop the VM unexpectedly and lose unsaved work. Test only on disposable guests. Use spook pause for a temporary pause in memory.")
         @Argument(help: "VM name.", completion: .machines) var name: String
         @Flag(help: "Permanently discard a saved state, losing unsaved work.") var discard = false
     }

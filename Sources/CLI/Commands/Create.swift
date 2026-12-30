@@ -30,6 +30,7 @@ extension CLI {
         }
         if let mount = o.storage {
             try validateMountPath(mount)
+            try request.network?.mode.validateDedicatedStorage()
             guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }
         }
         if !o.keys.isEmpty && !o.offlineKeys {

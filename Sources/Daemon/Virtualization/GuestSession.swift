@@ -6,6 +6,7 @@ import Virtualization
 final class GuestSession {
     /// The object used to match Virtualization callbacks to this boot.
     let runtime: any GuestRuntime
+    let saveSupport: Result<Void, Error>
     /// Data volumes reserved before boot and held through shutdown.
     let volumes: [String]
     /// Time of the completed start, absent while the VM is starting.
@@ -17,10 +18,11 @@ final class GuestSession {
     var reconnectAttempts: [Int: Int] = [:]
 
     /// Associate the runtime with its validated attachments before the first suspension.
-    init(runtime: any GuestRuntime, volumes: [String], networkGroup: Network.Group? = nil, relay: NetworkRelay? = nil) {
+    init(guest: PreparedGuest, volumes: [String], networkGroup: Network.Group? = nil, relay: NetworkRelay? = nil) {
         self.relay = relay
         self.networkGroup = networkGroup
-        self.runtime = runtime
+        self.runtime = guest.runtime
+        self.saveSupport = guest.saveSupport
         self.volumes = volumes
     }
 

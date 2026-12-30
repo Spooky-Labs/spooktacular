@@ -723,6 +723,9 @@ OPTIONS:
 ```text
 OVERVIEW: Save a persistent local macOS VM to disk and release its slot.
 
+Warning: Disk suspend can stop the VM unexpectedly and lose unsaved work. Test only on disposable
+guests. Use spook pause for a temporary pause in memory.
+
 USAGE: spook suspend <name> [--discard]
 
 ARGUMENTS:
