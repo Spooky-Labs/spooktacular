@@ -45,7 +45,7 @@ extension CLI {
 
     /// Lays out a bounded dashboard frame from an inventory snapshot and the current selection.
     func dashboardRows(_ rows: [Status], selected: Int, width: Int, height: Int, notice: String) -> [String] {
-        let active = rows.filter { $0.machine.guest == .macos && !["stopped", "unavailable"].contains($0.state) }.count
+        let active = rows.filter { $0.machine.guest == .macos && $0.isActive }.count
         let host = ProcessInfo.processInfo
         let narrow = width < 72
         let capacity = max(1, height - 6)
@@ -64,7 +64,7 @@ extension CLI {
             var line = marker + field(vm.name, nameWidth) + " " + field(row.state, 12)
             if !narrow {
                 line += " " + field(String(vm.cpus), 5) + " " + field(formatSize(vm.memory), 10)
-                line += " " + field(row.uptime.map { "\($0)s" } ?? "—", 9) + " " + vm.ip
+                line += " " + field(row.uptime.map { "\($0)s" } ?? "—", 9) + " " + vm.addressLabel
             }
             lines.append(line)
         }
@@ -121,7 +121,7 @@ extension CLI {
                     switch key {
                     case 65,107: index = max(0,index-1)
                     case 66,106: index = min(rows.count-1,index+1)
-                    case 10,13: notice = "\(name)  \(row.machine.ip)"
+                    case 10,13: notice = "\(name)  \(row.machine.addressLabel)"
                     case 112,80:
                         guard ["running","paused"].contains(row.state) else { notice = "Select a running or paused guest."; continue }
                         notice = try await sendAsync(Request(command: row.state == "paused" ? .resume : .pause, name: name)).message

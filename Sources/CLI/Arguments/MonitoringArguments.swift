@@ -43,11 +43,11 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
-    /// Print the guest address.
+    /// Print the reserved IPv4 address, if one exists.
     struct Ip: ParsableCommand {
         /// Parser settings and help for the `ip` command.
         static let configuration = CommandConfiguration(
-            commandName: "ip", abstract: "Print the guest address.")
+            commandName: "ip", abstract: "Print the reserved IPv4 address, if one exists.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }

@@ -27,6 +27,14 @@ Keep Virtualization objects on the VM’s designated queue. Use service snapshot
 
 [Apple's XPC proxy contract](https://developer.apple.com/documentation/foundation/nsxpcproxycreating/remoteobjectproxywitherrorhandler(_:)) · [Cancellation handlers and locks](https://developer.apple.com/documentation/swift/withtaskcancellationhandler(operation:oncancel:isolation:))
 
+## Connector sessions
+
+[`spook connect`](../../Sources/CLI/Connect/Connection.swift) owns the stream, sampling task and command tasks. When a stream ends, it cancels and joins its children before starting another session. The [controller actor](../../Sources/CLI/Connect/Controller.swift) serializes journal updates and protects in-flight workload IDs. Check cancellation and revalidate the binding after a suspension, before publishing a runner ticket or opening a service tunnel.
+
+A separate cleanup task runs across reconnects. If the stream ends while a runner is waiting for a ticket, a late reply must never reach the guest. If the cancelled task cannot remove the disposable VM, the controller records an expired deadline. Cleanup retries from the journal, including after a restart. The service checks the exact instance before it removes or stops a VM.
+
+The journal keeps replay results for the current session. On a new session ID it drops completed and rejected records, retaining unresolved outcomes, active bindings and retired IDs. At the start limit, the connector reports draining and reserves space for stop and drain commands. See the [connector tests](../../Tests/CLI/ConnectTests.swift) for cancellation, recovery and replay cases.
+
 ## Verification
 
 [Swift tests](../../Tests/CLI/ConcurrencyTests.swift) exercise early, late and simultaneous replies, cancellation before submission, cancellation while waiting and protocol mismatches. [Workflow tests](../../Tests/CLI/WorkflowTests.swift) cover timers, inventory, stats and event streaming. On a disposable host, compare `spook stats --json` with `spook ps -a --json` and interrupt a watch during refresh. The CLI should exit without stopping any guest.

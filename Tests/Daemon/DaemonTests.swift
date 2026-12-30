@@ -24,9 +24,20 @@ private final class Runtime: GuestRuntime {
     }
     func install(from image: URL) async throws { throw Failure("Unexpected real installation") }
     func requestStop() throws { stopRequested = true }
+    var failSave = false
+    var failStop = false
+    func saveMachineStateTo(url: URL) async throws {
+        guard state == .paused, !failSave else { throw Failure("Cannot save") }
+        try Data("saved".utf8).write(to: url)
+    }
+    func restore(from url: URL, delegate: VZVirtualMachineDelegate) async throws {
+        guard state == .stopped, try Data(contentsOf: url) == Data("saved".utf8) else { throw Failure("Bad state") }
+        state = .paused
+    }
     func pause() async throws { state = .paused }
     func resume() async throws { state = .running }
     func stop() async throws {
+        guard !failStop else { throw Failure("Cannot stop") }
         state = .stopped
         duringStop?(self)
     }
@@ -523,7 +534,7 @@ struct DaemonTests {
         try await host.call(Request(command: .templateCreate, name: "dev", source: "base"))
         var attempts = [String]()
         let manager = try Manager(root: host.root, makeGuest: { _, machine in
-            attempts.append(machine.subnet)
+            attempts.append(try #require(machine.subnet))
             throw Failure("Network reservation failed.")
         }, routes: { [] })
         await #expect(throws: Failure.self) {
@@ -609,6 +620,50 @@ struct DaemonTests {
         #expect(try await h.status().state == "stopped")
         try await h.call(Request(command: .rm, name: "dev", force: true))
         #expect(try await h.call(Request(command: .ps)).machines.isEmpty)
+    }
+
+    @Test(arguments: [Request.Command.resume, .discardState])
+    func savedStateIsSingleUse(_ action: Request.Command) async throws {
+        let h = try Host()
+        try await h.call(Request(command: .run, name: "dev"))
+        h.runtime.failSave = true
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .suspend, name: "dev")) }
+        #expect(h.runtime.state == .running)
+        h.runtime.failSave = false
+        h.runtime.failStop = true
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .suspend, name: "dev")) }
+        #expect(h.runtime.state == .running)
+        #expect(try await h.status().machine.savedState == nil)
+        h.runtime.failStop = false
+        try await h.call(Request(command: .suspend, name: "dev"))
+        #expect(try await h.status().state == "suspended")
+        let id = try #require(try await h.status().machine.savedState)
+        let file = h.root.appendingPathComponent("machines/dev/\(id).vzvmsave")
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        for command: Request.Command in [.run, .rm, .networkSet, .storageMove, .templateCreate] {
+            await #expect(throws: Failure.self) { try await h.call(Request(command: command, name: "dev", force: true)) }
+        }
+        try await h.call(Request(command: action, name: "dev"))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(try await h.status().state == (action == .resume ? "running" : "stopped"))
+        #expect(try await h.status().machine.savedState == nil)
+    }
+
+    @Test func corruptSavedStateRequiresExplicitDiscard() async throws {
+        let h = try Host()
+        try await h.call(Request(command: .run, name: "dev"))
+        try await h.call(Request(command: .suspend, name: "dev"))
+        let suspended = try await h.status()
+        #expect(!suspended.isActive)
+        let id = try #require(suspended.machine.savedState)
+        let file = h.root.appendingPathComponent("machines/dev/\(id).vzvmsave")
+        try Data().write(to: file)
+        await #expect(throws: Failure.self) { try await h.call(Request(command: .resume, name: "dev")) }
+        #expect(try await h.status().machine.savedState == id)
+        #expect(h.runtime.state == .stopped)
+        try await h.call(Request(command: .discardState, name: "dev"))
+        try await h.call(Request(command: .run, name: "dev"))
+        #expect(try await h.status().isActive)
     }
 
     @Test func nativeShutdownWaitsForGuest() async throws {

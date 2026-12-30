@@ -21,3 +21,14 @@ User data starts as guest root. Each example switches to `SPOOK_GUEST_USER` befo
 Register separately with short-lived credentials. Keep tokens, keys and runner state out of the script and template. Install Xcode or other job dependencies separately. Limit self-hosted jobs to trusted workloads. Verify the runner is online with your provider before scheduling work.
 
 To update a runner, review the upstream release and change its URL and trusted checksum together. For older JSON recipes see the [migration guide](../Documentation/Guides/Migration.md).
+
+## Build an unbooted image with Packer
+
+Use [image.pkr.hcl](image.pkr.hcl) on an Apple silicon Mac with a configured Spooktacular service, Packer, ORAS and write access to a private repository. Start in an empty build directory. Choose a new tag and confirm that you have permission to distribute the image.
+
+```sh
+packer validate -var reference=registry.example.org/team/macos:v1 /path/to/examples/image.pkr.hcl
+packer build -var reference=registry.example.org/team/macos:v1 /path/to/examples/image.pkr.hcl
+```
+
+Packer runs the CLI locally with no guest connection. Keep the resulting `seed-*.json` as the CI artifact. Distribute its immutable `reference` through reviewed Mac profiles. A failed step leaves its uniquely named resources available for inspection. Check the tag before retrying a timed-out push. Only a successful build removes the temporary local template and seed.

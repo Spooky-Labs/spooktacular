@@ -50,7 +50,10 @@ extension Spook {
         @Flag(help: "Install --ssh-key files before boot on fresh macOS (requires host sudo).") var offlineKeys = false
         /// Disable guest SSH.
         @Flag(help: "Disable guest SSH.") var noRemoteLogin = false
-        /// Delete the guest after shutdown.
+        @Option(help: "Network mode: shared (default), restricted, dual, host-only, private, or none.") var network: String?
+        @Option(help: "Reserve this guest IPv4 address in an available /24.") var networkAddress: String?
+        @Option(help: "Read the host's JSON allowlist and service bindings for restricted mode.") var networkPolicy: String?
+        @Option(help: "Local group of peers on one Mac. Requires --network private.") var networkGroup: String?
         @Flag(help: "Delete the guest after shutdown.") var ephemeral = false
     }
 
@@ -91,11 +94,18 @@ extension Spook {
         @Argument(help: "VM name.", completion: .machines) var name: String
     }
 
-    /// Resume a paused VM.
+    struct Suspend: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "suspend", abstract: "Save a persistent local macOS VM to disk and release its slot.")
+        @Argument(help: "VM name.", completion: .machines) var name: String
+        @Flag(help: "Permanently discard a saved state, losing unsaved work.") var discard = false
+    }
+
+    /// Resume a paused or suspended VM.
     struct Resume: ParsableCommand {
         /// Parser settings and help for the `resume` command.
         static let configuration = CommandConfiguration(
-            commandName: "resume", abstract: "Resume a paused VM.")
+            commandName: "resume", abstract: "Resume a paused or suspended VM.")
         /// VM name.
         @Argument(help: "VM name.", completion: .machines) var name: String
     }

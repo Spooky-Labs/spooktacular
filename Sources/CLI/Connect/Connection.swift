@@ -35,13 +35,17 @@ struct ServerConnection: Sendable {
     let config = runtime.root.appendingPathComponent("profiles.json")
     guard FileManager.default.fileExists(atPath: config.path) else { return [:] }
     let data = try Data(contentsOf: config)
-    let fields: Set<String> = ["kind", "source", "instance", "resultOrigin", "os", "diskGiB", "allowUserData"]
+    let fields: Set<String> = ["kind", "image", "source", "instance", "resultOrigin", "os", "diskGiB", "allowUserData", "networkMode", "networkPolicy", "networkGroup"]
     guard let raw = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]],
       raw.values.allSatisfy({ fields.isSuperset(of: $0.keys) })
     else { throw Failure("Unsupported profile fields in profiles.json. Review the local profile configuration.") }
+    for entry in raw.values where entry["networkPolicy"] != nil {
+      guard let policy = entry["networkPolicy"] as? [String: Any] else { throw ConnectProblem.invalid }
+      try NetworkPolicy.checkKeys(policy)
+    }
     let profiles = try JSONDecoder().decode([String: ConnectProfile].self, from: data)
     guard profiles.count <= 64, profiles.allSatisfy({ name, profile in
-      name.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil && validIdentifier(profile.source) && profile.valid
+      name.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil && profile.validSource && profile.valid
     }) else { throw Failure("Check approved templates and HTTPS result origins in profiles.json.") }
     return profiles
   }
@@ -56,27 +60,54 @@ struct ServerConnection: Sendable {
     }
   }
 
+  static func materialize(_ profiles: [String: ConnectProfile],
+                          resolve: (OCIReference) async throws -> RegistryTemplate) async throws -> [String: ConnectProfile] {
+    var local = profiles
+    var cache: [String: RegistryTemplate] = [:]
+    for (name, profile) in profiles {
+      guard let image = profile.image else { continue }
+      try Task.checkCancellation()
+      let reference = try OCIReference(image)
+      guard profile.validSource, let digest = reference.digest else { throw ConnectProblem.invalid }
+      if cache[digest] == nil { cache[digest] = try await resolve(reference) }
+      guard let template = cache[digest], template.digest == digest,
+            template.template == OCIDigest.templateName(digest) else { throw ConnectProblem.denied }
+      local[name]?.instance = template.instanceID
+      local[name]?.source = template.template
+    }
+    return local
+  }
+
   func run() async throws {
     let url = try Self.parse(endpoint)
     guard let host = url.host else { throw ConnectProblem.invalid }
     let root = runtime.root
     try validateEnrollment()
-    let profiles = try profiles()
+    let approved = try profiles()
     let fd = open(
       root.appendingPathComponent("lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else { if fd >= 0 { close(fd) }; throw Failure("Cannot lock the enrollment directory. Check spook connect status.") }
     defer { close(fd) }
+    let daemon = try await runtime.service()
+    try checkService(daemon, profiles: approved)
+    let profiles = try await Self.materialize(approved, resolve: CLI().resolveTemplate)
     let control = try ConnectController(runtime: runtime, profiles: profiles)
     var intro = ConnectRequest()
     intro.hello.agentVersion = spookVersion
     intro.hello.capabilities = ["inventory", "drain", "fenced-v1", "live-interval-v1"]
-    for (name, p) in profiles {
+    if daemon.networkModes?.contains("restricted") == true {
+      intro.hello.capabilities.append("network-v2")
+      if control.sharing.network == true && profiles.values.contains(where: {
+        $0.kind == .launch && $0.networkPolicy?.services?.contains(where: { $0.tunnel == true }) == true
+      }) { intro.hello.capabilities.append("private-service-v1") }
+    }
+    if daemon.networkModes != nil { intro.hello.capabilities.append("network-v1") }
+    for (name, p) in profiles where p.available(on: daemon) {
       intro.hello.approvedProfileIds.append(name)
       intro.hello.profileSha256[name] = try p.digest
       intro.hello.profileKind[name] = p.kind.rawValue
       if let offer = p.offer { intro.hello.launchProfiles[name] = offer }
     }
-    try await checkService(runtime.service(), profiles: profiles)
     intro.hello.daemonVersion = spookVersion
     try await withThrowingDiscardingTaskGroup { group in
       defer { group.cancelAll() }
@@ -128,7 +159,11 @@ struct ServerConnection: Sendable {
             try await writer.write(hello)
             try await output.write { try await writer.write($0) }
           } onResponse: { response in
-            try await session(response.messages, control: control, output: output) { request in
+            try await session(response.messages, control: control, output: output, tunnel: { open in
+              guard let port = try? await control.reserveService(open) else { return }
+              try? await ServiceTunnel.run(ConnectService.Client(wrapping: client), open: open, port: port)
+              await control.releaseService(open.ticket)
+            }) { request in
               var options = CallOptions.defaults
               options.timeout = .seconds(40)
               return try await runner.fetchJitConfig(request, options: options).guestTicket
@@ -148,7 +183,8 @@ struct ServerConnection: Sendable {
   // End the whole session when either side terminates. Wait for inventory
   // and command work to stop before resetting the controller for a reconnect.
   func session<Messages: AsyncSequence & Sendable>(
-    _ messages: Messages, control: ConnectController, output: ConnectOutput, fetch: @escaping ConnectDeliver
+    _ messages: Messages, control: ConnectController, output: ConnectOutput,
+    tunnel: @escaping @Sendable (ServiceInvitation) async -> Void = { _ in }, fetch: @escaping ConnectDeliver
   ) async throws where Messages.Element == ConnectService.Method.Connect.Output {
     defer { output.finish() }
     do {
@@ -171,10 +207,12 @@ struct ServerConnection: Sendable {
               switch message.event {
               case .welcome(let welcome) where !welcomed && !welcome.sessionID.isEmpty:
                 welcomed = true
-                await control.begin(welcome.sessionID, sampling: output.sampling)
+                try await control.begin(welcome.sessionID, sampling: output.sampling)
                 output.sampling.update(welcome.snapshotIntervalSeconds)
               case .sampling(let sampling) where welcomed:
                 output.sampling.update(sampling.intervalSeconds)
+              case .openService(let invitation) where welcomed:
+                commands.addTask { await tunnel(invitation) }
               case .command(let command) where welcomed:
                 try await output.reserveCommand()
                 commands.addTask {

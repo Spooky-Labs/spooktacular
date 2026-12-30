@@ -564,6 +564,98 @@ public nonisolated struct Spooktacular_Server_V1alpha1_Guest: @unchecked Sendabl
     set {_uniqueStorage()._dedicatedStorage = newValue}
   }
 
+  public var networkMode: String {
+    get {_storage._networkMode}
+    set {_uniqueStorage()._networkMode = newValue}
+  }
+
+  public var networkState: String {
+    get {_storage._networkState}
+    set {_uniqueStorage()._networkState = newValue}
+  }
+
+  public var networkPolicy: String {
+    get {_storage._networkPolicy ?? String()}
+    set {_uniqueStorage()._networkPolicy = newValue}
+  }
+  /// Returns true if `networkPolicy` has been explicitly set.
+  public var hasNetworkPolicy: Bool {_storage._networkPolicy != nil}
+  /// Clears the value of `networkPolicy`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkPolicy() {_uniqueStorage()._networkPolicy = nil}
+
+  public var networkGroup: String {
+    get {_storage._networkGroup ?? String()}
+    set {_uniqueStorage()._networkGroup = newValue}
+  }
+  /// Returns true if `networkGroup` has been explicitly set.
+  public var hasNetworkGroup: Bool {_storage._networkGroup != nil}
+  /// Clears the value of `networkGroup`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkGroup() {_uniqueStorage()._networkGroup = nil}
+
+  public var networkSentBytes: UInt64 {
+    get {_storage._networkSentBytes ?? 0}
+    set {_uniqueStorage()._networkSentBytes = newValue}
+  }
+  /// Returns true if `networkSentBytes` has been explicitly set.
+  public var hasNetworkSentBytes: Bool {_storage._networkSentBytes != nil}
+  /// Clears the value of `networkSentBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkSentBytes() {_uniqueStorage()._networkSentBytes = nil}
+
+  public var networkReceivedBytes: UInt64 {
+    get {_storage._networkReceivedBytes ?? 0}
+    set {_uniqueStorage()._networkReceivedBytes = newValue}
+  }
+  /// Returns true if `networkReceivedBytes` has been explicitly set.
+  public var hasNetworkReceivedBytes: Bool {_storage._networkReceivedBytes != nil}
+  /// Clears the value of `networkReceivedBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkReceivedBytes() {_uniqueStorage()._networkReceivedBytes = nil}
+
+  public var networkDeniedPackets: UInt64 {
+    get {_storage._networkDeniedPackets ?? 0}
+    set {_uniqueStorage()._networkDeniedPackets = newValue}
+  }
+  /// Returns true if `networkDeniedPackets` has been explicitly set.
+  public var hasNetworkDeniedPackets: Bool {_storage._networkDeniedPackets != nil}
+  /// Clears the value of `networkDeniedPackets`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkDeniedPackets() {_uniqueStorage()._networkDeniedPackets = nil}
+
+  public var networkIoErrors: UInt64 {
+    get {_storage._networkIoErrors ?? 0}
+    set {_uniqueStorage()._networkIoErrors = newValue}
+  }
+  /// Returns true if `networkIoErrors` has been explicitly set.
+  public var hasNetworkIoErrors: Bool {_storage._networkIoErrors != nil}
+  /// Clears the value of `networkIoErrors`. Subsequent reads from it will return its default value.
+  public mutating func clearNetworkIoErrors() {_uniqueStorage()._networkIoErrors = nil}
+
+  public var listeningServices: [String] {
+    get {_storage._listeningServices}
+    set {_uniqueStorage()._listeningServices = newValue}
+  }
+
+  public var tunnelServices: [String] {
+    get {_storage._tunnelServices}
+    set {_uniqueStorage()._tunnelServices = newValue}
+  }
+
+  public var managementIp: String {
+    get {_storage._managementIp ?? String()}
+    set {_uniqueStorage()._managementIp = newValue}
+  }
+  /// Returns true if `managementIp` has been explicitly set.
+  public var hasManagementIp: Bool {_storage._managementIp != nil}
+  /// Clears the value of `managementIp`. Subsequent reads from it will return its default value.
+  public mutating func clearManagementIp() {_uniqueStorage()._managementIp = nil}
+
+  public var managementMac: String {
+    get {_storage._managementMac ?? String()}
+    set {_uniqueStorage()._managementMac = newValue}
+  }
+  /// Returns true if `managementMac` has been explicitly set.
+  public var hasManagementMac: Bool {_storage._managementMac != nil}
+  /// Clears the value of `managementMac`. Subsequent reads from it will return its default value.
+  public mutating func clearManagementMac() {_uniqueStorage()._managementMac = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -602,14 +694,71 @@ public nonisolated struct Spooktacular_Server_V1alpha1_ConnectResponse: Sendable
     set {event = .sampling(newValue)}
   }
 
+  public var openService: Spooktacular_Server_V1alpha1_OpenService {
+    get {
+      if case .openService(let v)? = event {return v}
+      return Spooktacular_Server_V1alpha1_OpenService()
+    }
+    set {event = .openService(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Event: Equatable, Sendable {
     case welcome(Spooktacular_Server_V1alpha1_Welcome)
     case command(Spooktacular_Server_V1alpha1_Command)
     case sampling(Spooktacular_Server_V1alpha1_Sampling)
+    case openService(Spooktacular_Server_V1alpha1_OpenService)
 
   }
+
+  public init() {}
+}
+
+/// A one-use rendezvous. No address or port is accepted from a remote caller.
+public nonisolated struct Spooktacular_Server_V1alpha1_OpenService: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ticket: String = String()
+
+  public var workload: String = String()
+
+  public var instance: String = String()
+
+  public var service: String = String()
+
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Send the ticket once, followed by bounded TCP payloads on this stream only.
+public nonisolated struct Spooktacular_Server_V1alpha1_TunnelRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ticket: String = String()
+
+  public var payload: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Spooktacular_Server_V1alpha1_TunnelResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var payload: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
@@ -641,57 +790,48 @@ public nonisolated struct Spooktacular_Server_V1alpha1_Welcome: Sendable {
   public init() {}
 }
 
-public nonisolated struct Spooktacular_Server_V1alpha1_Command: @unchecked Sendable {
+public nonisolated struct Spooktacular_Server_V1alpha1_Command: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var sessionID: String {
-    get {_storage._sessionID}
-    set {_uniqueStorage()._sessionID = newValue}
-  }
+  public var sessionID: String = String()
 
-  public var commandID: String {
-    get {_storage._commandID}
-    set {_uniqueStorage()._commandID = newValue}
-  }
+  public var commandID: String = String()
 
   public var acceptBefore: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_storage._acceptBefore ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_uniqueStorage()._acceptBefore = newValue}
+    get {_acceptBefore ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_acceptBefore = newValue}
   }
   /// Returns true if `acceptBefore` has been explicitly set.
-  public var hasAcceptBefore: Bool {_storage._acceptBefore != nil}
+  public var hasAcceptBefore: Bool {self._acceptBefore != nil}
   /// Clears the value of `acceptBefore`. Subsequent reads from it will return its default value.
-  public mutating func clearAcceptBefore() {_uniqueStorage()._acceptBefore = nil}
+  public mutating func clearAcceptBefore() {self._acceptBefore = nil}
 
-  public var operation: OneOf_Operation? {
-    get {return _storage._operation}
-    set {_uniqueStorage()._operation = newValue}
-  }
+  public var operation: Spooktacular_Server_V1alpha1_Command.OneOf_Operation? = nil
 
   public var start: Spooktacular_Server_V1alpha1_StartWorkload {
     get {
-      if case .start(let v)? = _storage._operation {return v}
+      if case .start(let v)? = operation {return v}
       return Spooktacular_Server_V1alpha1_StartWorkload()
     }
-    set {_uniqueStorage()._operation = .start(newValue)}
+    set {operation = .start(newValue)}
   }
 
   public var stop: Spooktacular_Server_V1alpha1_StopWorkload {
     get {
-      if case .stop(let v)? = _storage._operation {return v}
+      if case .stop(let v)? = operation {return v}
       return Spooktacular_Server_V1alpha1_StopWorkload()
     }
-    set {_uniqueStorage()._operation = .stop(newValue)}
+    set {operation = .stop(newValue)}
   }
 
   public var setDrain: Spooktacular_Server_V1alpha1_SetDrain {
     get {
-      if case .setDrain(let v)? = _storage._operation {return v}
+      if case .setDrain(let v)? = operation {return v}
       return Spooktacular_Server_V1alpha1_SetDrain()
     }
-    set {_uniqueStorage()._operation = .setDrain(newValue)}
+    set {operation = .setDrain(newValue)}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -705,48 +845,59 @@ public nonisolated struct Spooktacular_Server_V1alpha1_Command: @unchecked Senda
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _acceptBefore: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// Profiles are installed and approved locally. No arbitrary host commands.
-public nonisolated struct Spooktacular_Server_V1alpha1_StartWorkload: Sendable {
+public nonisolated struct Spooktacular_Server_V1alpha1_StartWorkload: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var workloadID: String = String()
+  public var workloadID: String {
+    get {_storage._workloadID}
+    set {_uniqueStorage()._workloadID = newValue}
+  }
 
-  public var generation: UInt64 = 0
+  public var generation: UInt64 {
+    get {_storage._generation}
+    set {_uniqueStorage()._generation = newValue}
+  }
 
-  public var profileID: String = String()
+  public var profileID: String {
+    get {_storage._profileID}
+    set {_uniqueStorage()._profileID = newValue}
+  }
 
-  public var profileSha256: Data = Data()
+  public var profileSha256: Data {
+    get {_storage._profileSha256}
+    set {_uniqueStorage()._profileSha256 = newValue}
+  }
 
   /// Only valid for a locally approved job profile.
   public var job: Spooktacular_Server_V1alpha1_Job {
-    get {_job ?? Spooktacular_Server_V1alpha1_Job()}
-    set {_job = newValue}
+    get {_storage._job ?? Spooktacular_Server_V1alpha1_Job()}
+    set {_uniqueStorage()._job = newValue}
   }
   /// Returns true if `job` has been explicitly set.
-  public var hasJob: Bool {self._job != nil}
+  public var hasJob: Bool {_storage._job != nil}
   /// Clears the value of `job`. Subsequent reads from it will return its default value.
-  public mutating func clearJob() {self._job = nil}
+  public mutating func clearJob() {_uniqueStorage()._job = nil}
 
   public var launch: Spooktacular_Server_V1alpha1_LaunchConfiguration {
-    get {_launch ?? Spooktacular_Server_V1alpha1_LaunchConfiguration()}
-    set {_launch = newValue}
+    get {_storage._launch ?? Spooktacular_Server_V1alpha1_LaunchConfiguration()}
+    set {_uniqueStorage()._launch = newValue}
   }
   /// Returns true if `launch` has been explicitly set.
-  public var hasLaunch: Bool {self._launch != nil}
+  public var hasLaunch: Bool {_storage._launch != nil}
   /// Clears the value of `launch`. Subsequent reads from it will return its default value.
-  public mutating func clearLaunch() {self._launch = nil}
+  public mutating func clearLaunch() {_uniqueStorage()._launch = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _job: Spooktacular_Server_V1alpha1_Job? = nil
-  fileprivate var _launch: Spooktacular_Server_V1alpha1_LaunchConfiguration? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// Transient over the authenticated stream. Never journal the payload or capability.
@@ -881,6 +1032,13 @@ public nonisolated struct Spooktacular_Server_V1alpha1_LaunchProfile: Sendable {
 
   public var allowUserData: Bool = false
 
+  /// An empty mode means shared NAT for older connectors.
+  public var networkMode: String = String()
+
+  public var networkPolicy: String = String()
+
+  public var networkGroup: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -901,6 +1059,12 @@ public nonisolated struct Spooktacular_Server_V1alpha1_LaunchConfiguration: Send
 
   /// Guest-only, transient. Never store in the command journal.
   public var userData: Data = Data()
+
+  public var networkMode: String = String()
+
+  public var networkPolicy: String = String()
+
+  public var networkGroup: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1569,7 +1733,7 @@ nonisolated extension Spooktacular_Server_V1alpha1_CloudInterface: SwiftProtobuf
 
 nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Guest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}instance_id\0\u{1}state\0\u{1}vcpus\0\u{3}memory_bytes\0\u{3}workload_id\0\u{3}profile_id\0\u{1}generation\0\u{1}phase\0\u{1}os\0\u{1}name\0\u{3}disk_bytes\0\u{3}reserved_ip\0\u{1}mac\0\u{1}subnet\0\u{1}started\0\u{3}source_template\0\u{1}disposable\0\u{3}dedicated_storage\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}instance_id\0\u{1}state\0\u{1}vcpus\0\u{3}memory_bytes\0\u{3}workload_id\0\u{3}profile_id\0\u{1}generation\0\u{1}phase\0\u{1}os\0\u{1}name\0\u{3}disk_bytes\0\u{3}reserved_ip\0\u{1}mac\0\u{1}subnet\0\u{1}started\0\u{3}source_template\0\u{1}disposable\0\u{3}dedicated_storage\0\u{3}network_mode\0\u{4}\u{2}network_state\0\u{3}network_policy\0\u{3}network_group\0\u{3}network_sent_bytes\0\u{3}network_received_bytes\0\u{3}network_denied_packets\0\u{3}network_io_errors\0\u{3}listening_services\0\u{3}tunnel_services\0\u{3}management_ip\0\u{3}management_mac\0\u{b}network_interface\0\u{c}\u{14}\u{1}")
 
   fileprivate class _StorageClass {
     var _instanceID: String = String()
@@ -1590,6 +1754,18 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
     var _sourceTemplate: String = String()
     var _disposable: Bool = false
     var _dedicatedStorage: Bool = false
+    var _networkMode: String = String()
+    var _networkState: String = String()
+    var _networkPolicy: String? = nil
+    var _networkGroup: String? = nil
+    var _networkSentBytes: UInt64? = nil
+    var _networkReceivedBytes: UInt64? = nil
+    var _networkDeniedPackets: UInt64? = nil
+    var _networkIoErrors: UInt64? = nil
+    var _listeningServices: [String] = []
+    var _tunnelServices: [String] = []
+    var _managementIp: String? = nil
+    var _managementMac: String? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1618,6 +1794,18 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
       _sourceTemplate = source._sourceTemplate
       _disposable = source._disposable
       _dedicatedStorage = source._dedicatedStorage
+      _networkMode = source._networkMode
+      _networkState = source._networkState
+      _networkPolicy = source._networkPolicy
+      _networkGroup = source._networkGroup
+      _networkSentBytes = source._networkSentBytes
+      _networkReceivedBytes = source._networkReceivedBytes
+      _networkDeniedPackets = source._networkDeniedPackets
+      _networkIoErrors = source._networkIoErrors
+      _listeningServices = source._listeningServices
+      _tunnelServices = source._tunnelServices
+      _managementIp = source._managementIp
+      _managementMac = source._managementMac
     }
   }
 
@@ -1654,6 +1842,18 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
         case 16: try { try decoder.decodeSingularStringField(value: &_storage._sourceTemplate) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._disposable) }()
         case 18: try { try decoder.decodeSingularBoolField(value: &_storage._dedicatedStorage) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._networkMode) }()
+        case 21: try { try decoder.decodeSingularStringField(value: &_storage._networkState) }()
+        case 22: try { try decoder.decodeSingularStringField(value: &_storage._networkPolicy) }()
+        case 23: try { try decoder.decodeSingularStringField(value: &_storage._networkGroup) }()
+        case 24: try { try decoder.decodeSingularUInt64Field(value: &_storage._networkSentBytes) }()
+        case 25: try { try decoder.decodeSingularUInt64Field(value: &_storage._networkReceivedBytes) }()
+        case 26: try { try decoder.decodeSingularUInt64Field(value: &_storage._networkDeniedPackets) }()
+        case 27: try { try decoder.decodeSingularUInt64Field(value: &_storage._networkIoErrors) }()
+        case 28: try { try decoder.decodeRepeatedStringField(value: &_storage._listeningServices) }()
+        case 29: try { try decoder.decodeRepeatedStringField(value: &_storage._tunnelServices) }()
+        case 30: try { try decoder.decodeSingularStringField(value: &_storage._managementIp) }()
+        case 31: try { try decoder.decodeSingularStringField(value: &_storage._managementMac) }()
         default: break
         }
       }
@@ -1662,6 +1862,10 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
       if !_storage._instanceID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._instanceID, fieldNumber: 1)
       }
@@ -1716,6 +1920,42 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
       if _storage._dedicatedStorage != false {
         try visitor.visitSingularBoolField(value: _storage._dedicatedStorage, fieldNumber: 18)
       }
+      if !_storage._networkMode.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._networkMode, fieldNumber: 19)
+      }
+      if !_storage._networkState.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._networkState, fieldNumber: 21)
+      }
+      try { if let v = _storage._networkPolicy {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 22)
+      } }()
+      try { if let v = _storage._networkGroup {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 23)
+      } }()
+      try { if let v = _storage._networkSentBytes {
+        try visitor.visitSingularUInt64Field(value: v, fieldNumber: 24)
+      } }()
+      try { if let v = _storage._networkReceivedBytes {
+        try visitor.visitSingularUInt64Field(value: v, fieldNumber: 25)
+      } }()
+      try { if let v = _storage._networkDeniedPackets {
+        try visitor.visitSingularUInt64Field(value: v, fieldNumber: 26)
+      } }()
+      try { if let v = _storage._networkIoErrors {
+        try visitor.visitSingularUInt64Field(value: v, fieldNumber: 27)
+      } }()
+      if !_storage._listeningServices.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._listeningServices, fieldNumber: 28)
+      }
+      if !_storage._tunnelServices.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._tunnelServices, fieldNumber: 29)
+      }
+      try { if let v = _storage._managementIp {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 30)
+      } }()
+      try { if let v = _storage._managementMac {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 31)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1743,6 +1983,18 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
         if _storage._sourceTemplate != rhs_storage._sourceTemplate {return false}
         if _storage._disposable != rhs_storage._disposable {return false}
         if _storage._dedicatedStorage != rhs_storage._dedicatedStorage {return false}
+        if _storage._networkMode != rhs_storage._networkMode {return false}
+        if _storage._networkState != rhs_storage._networkState {return false}
+        if _storage._networkPolicy != rhs_storage._networkPolicy {return false}
+        if _storage._networkGroup != rhs_storage._networkGroup {return false}
+        if _storage._networkSentBytes != rhs_storage._networkSentBytes {return false}
+        if _storage._networkReceivedBytes != rhs_storage._networkReceivedBytes {return false}
+        if _storage._networkDeniedPackets != rhs_storage._networkDeniedPackets {return false}
+        if _storage._networkIoErrors != rhs_storage._networkIoErrors {return false}
+        if _storage._listeningServices != rhs_storage._listeningServices {return false}
+        if _storage._tunnelServices != rhs_storage._tunnelServices {return false}
+        if _storage._managementIp != rhs_storage._managementIp {return false}
+        if _storage._managementMac != rhs_storage._managementMac {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -1754,7 +2006,7 @@ nonisolated extension Spooktacular_Server_V1alpha1_Guest: SwiftProtobuf.Message,
 
 nonisolated extension Spooktacular_Server_V1alpha1_ConnectResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ConnectResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}welcome\0\u{1}command\0\u{1}sampling\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}welcome\0\u{1}command\0\u{1}sampling\0\u{3}open_service\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1801,6 +2053,19 @@ nonisolated extension Spooktacular_Server_V1alpha1_ConnectResponse: SwiftProtobu
           self.event = .sampling(v)
         }
       }()
+      case 4: try {
+        var v: Spooktacular_Server_V1alpha1_OpenService?
+        var hadOneofValue = false
+        if let current = self.event {
+          hadOneofValue = true
+          if case .openService(let m) = current {v = m; self.event = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.event = .openService(v)
+        }
+      }()
       default: break
       }
     }
@@ -1824,6 +2089,10 @@ nonisolated extension Spooktacular_Server_V1alpha1_ConnectResponse: SwiftProtobu
       guard case .sampling(let v)? = self.event else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     }()
+    case .openService?: try {
+      guard case .openService(let v)? = self.event else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -1831,6 +2100,121 @@ nonisolated extension Spooktacular_Server_V1alpha1_ConnectResponse: SwiftProtobu
 
   public static func ==(lhs: Spooktacular_Server_V1alpha1_ConnectResponse, rhs: Spooktacular_Server_V1alpha1_ConnectResponse) -> Bool {
     if lhs.event != rhs.event {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Spooktacular_Server_V1alpha1_OpenService: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OpenService"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ticket\0\u{1}workload\0\u{1}instance\0\u{1}service\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ticket) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.workload) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.instance) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.service) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ticket.isEmpty {
+      try visitor.visitSingularStringField(value: self.ticket, fieldNumber: 1)
+    }
+    if !self.workload.isEmpty {
+      try visitor.visitSingularStringField(value: self.workload, fieldNumber: 2)
+    }
+    if !self.instance.isEmpty {
+      try visitor.visitSingularStringField(value: self.instance, fieldNumber: 3)
+    }
+    if !self.service.isEmpty {
+      try visitor.visitSingularStringField(value: self.service, fieldNumber: 4)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Spooktacular_Server_V1alpha1_OpenService, rhs: Spooktacular_Server_V1alpha1_OpenService) -> Bool {
+    if lhs.ticket != rhs.ticket {return false}
+    if lhs.workload != rhs.workload {return false}
+    if lhs.instance != rhs.instance {return false}
+    if lhs.service != rhs.service {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Spooktacular_Server_V1alpha1_TunnelRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TunnelRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ticket\0\u{1}payload\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ticket) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.payload) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ticket.isEmpty {
+      try visitor.visitSingularStringField(value: self.ticket, fieldNumber: 1)
+    }
+    if !self.payload.isEmpty {
+      try visitor.visitSingularBytesField(value: self.payload, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Spooktacular_Server_V1alpha1_TunnelRequest, rhs: Spooktacular_Server_V1alpha1_TunnelRequest) -> Bool {
+    if lhs.ticket != rhs.ticket {return false}
+    if lhs.payload != rhs.payload {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Spooktacular_Server_V1alpha1_TunnelResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TunnelResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}payload\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.payload) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.payload.isEmpty {
+      try visitor.visitSingularBytesField(value: self.payload, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Spooktacular_Server_V1alpha1_TunnelResponse, rhs: Spooktacular_Server_V1alpha1_TunnelResponse) -> Bool {
+    if lhs.payload != rhs.payload {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1905,11 +2289,112 @@ nonisolated extension Spooktacular_Server_V1alpha1_Command: SwiftProtobuf.Messag
   public static let protoMessageName: String = _protobuf_package + ".Command"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}command_id\0\u{3}accept_before\0\u{1}start\0\u{1}stop\0\u{3}set_drain\0")
 
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._acceptBefore) }()
+      case 4: try {
+        var v: Spooktacular_Server_V1alpha1_StartWorkload?
+        var hadOneofValue = false
+        if let current = self.operation {
+          hadOneofValue = true
+          if case .start(let m) = current {v = m; self.operation = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.operation = .start(v)
+        }
+      }()
+      case 5: try {
+        var v: Spooktacular_Server_V1alpha1_StopWorkload?
+        var hadOneofValue = false
+        if let current = self.operation {
+          hadOneofValue = true
+          if case .stop(let m) = current {v = m; self.operation = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.operation = .stop(v)
+        }
+      }()
+      case 6: try {
+        var v: Spooktacular_Server_V1alpha1_SetDrain?
+        var hadOneofValue = false
+        if let current = self.operation {
+          hadOneofValue = true
+          if case .setDrain(let m) = current {v = m; self.operation = nil}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.operation = .setDrain(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.commandID.isEmpty {
+      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 2)
+    }
+    try { if let v = self._acceptBefore {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    switch self.operation {
+    case .start?: try {
+      guard case .start(let v)? = self.operation else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case .stop?: try {
+      guard case .stop(let v)? = self.operation else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    }()
+    case .setDrain?: try {
+      guard case .setDrain(let v)? = self.operation else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    }()
+    case nil: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Spooktacular_Server_V1alpha1_Command, rhs: Spooktacular_Server_V1alpha1_Command) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.commandID != rhs.commandID {return false}
+    if lhs._acceptBefore != rhs._acceptBefore {return false}
+    if lhs.operation != rhs.operation {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Spooktacular_Server_V1alpha1_StartWorkload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartWorkload"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}workload_id\0\u{1}generation\0\u{3}profile_id\0\u{3}profile_sha256\0\u{1}job\0\u{1}launch\0")
+
   fileprivate class _StorageClass {
-    var _sessionID: String = String()
-    var _commandID: String = String()
-    var _acceptBefore: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-    var _operation: Spooktacular_Server_V1alpha1_Command.OneOf_Operation?
+    var _workloadID: String = String()
+    var _generation: UInt64 = 0
+    var _profileID: String = String()
+    var _profileSha256: Data = Data()
+    var _job: Spooktacular_Server_V1alpha1_Job? = nil
+    var _launch: Spooktacular_Server_V1alpha1_LaunchConfiguration? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1920,10 +2405,12 @@ nonisolated extension Spooktacular_Server_V1alpha1_Command: SwiftProtobuf.Messag
     private init() {}
 
     init(copying source: _StorageClass) {
-      _sessionID = source._sessionID
-      _commandID = source._commandID
-      _acceptBefore = source._acceptBefore
-      _operation = source._operation
+      _workloadID = source._workloadID
+      _generation = source._generation
+      _profileID = source._profileID
+      _profileSha256 = source._profileSha256
+      _job = source._job
+      _launch = source._launch
     }
   }
 
@@ -1942,48 +2429,12 @@ nonisolated extension Spooktacular_Server_V1alpha1_Command: SwiftProtobuf.Messag
         // allocates stack space for every case branch when no optimizations are
         // enabled. https://github.com/apple/swift-protobuf/issues/1034
         switch fieldNumber {
-        case 1: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
-        case 2: try { try decoder.decodeSingularStringField(value: &_storage._commandID) }()
-        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._acceptBefore) }()
-        case 4: try {
-          var v: Spooktacular_Server_V1alpha1_StartWorkload?
-          var hadOneofValue = false
-          if let current = _storage._operation {
-            hadOneofValue = true
-            if case .start(let m) = current {v = m; _storage._operation = nil}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._operation = .start(v)
-          }
-        }()
-        case 5: try {
-          var v: Spooktacular_Server_V1alpha1_StopWorkload?
-          var hadOneofValue = false
-          if let current = _storage._operation {
-            hadOneofValue = true
-            if case .stop(let m) = current {v = m; _storage._operation = nil}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._operation = .stop(v)
-          }
-        }()
-        case 6: try {
-          var v: Spooktacular_Server_V1alpha1_SetDrain?
-          var hadOneofValue = false
-          if let current = _storage._operation {
-            hadOneofValue = true
-            if case .setDrain(let m) = current {v = m; _storage._operation = nil}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._operation = .setDrain(v)
-          }
-        }()
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._workloadID) }()
+        case 2: try { try decoder.decodeSingularUInt64Field(value: &_storage._generation) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._profileID) }()
+        case 4: try { try decoder.decodeSingularBytesField(value: &_storage._profileSha256) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._job) }()
+        case 6: try { try decoder.decodeSingularMessageField(value: &_storage._launch) }()
         default: break
         }
       }
@@ -1996,106 +2447,43 @@ nonisolated extension Spooktacular_Server_V1alpha1_Command: SwiftProtobuf.Messag
       // allocates stack space for every if/case branch local when no optimizations
       // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
       // https://github.com/apple/swift-protobuf/issues/1182
-      if !_storage._sessionID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 1)
+      if !_storage._workloadID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._workloadID, fieldNumber: 1)
       }
-      if !_storage._commandID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._commandID, fieldNumber: 2)
+      if _storage._generation != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._generation, fieldNumber: 2)
       }
-      try { if let v = _storage._acceptBefore {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-      } }()
-      switch _storage._operation {
-      case .start?: try {
-        guard case .start(let v)? = _storage._operation else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      }()
-      case .stop?: try {
-        guard case .stop(let v)? = _storage._operation else { preconditionFailure() }
+      if !_storage._profileID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._profileID, fieldNumber: 3)
+      }
+      if !_storage._profileSha256.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._profileSha256, fieldNumber: 4)
+      }
+      try { if let v = _storage._job {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-      }()
-      case .setDrain?: try {
-        guard case .setDrain(let v)? = _storage._operation else { preconditionFailure() }
+      } }()
+      try { if let v = _storage._launch {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-      }()
-      case nil: break
-      }
+      } }()
     }
-    try unknownFields.traverse(visitor: &visitor)
-  }
-
-  public static func ==(lhs: Spooktacular_Server_V1alpha1_Command, rhs: Spooktacular_Server_V1alpha1_Command) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._sessionID != rhs_storage._sessionID {return false}
-        if _storage._commandID != rhs_storage._commandID {return false}
-        if _storage._acceptBefore != rhs_storage._acceptBefore {return false}
-        if _storage._operation != rhs_storage._operation {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
-    if lhs.unknownFields != rhs.unknownFields {return false}
-    return true
-  }
-}
-
-nonisolated extension Spooktacular_Server_V1alpha1_StartWorkload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".StartWorkload"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}workload_id\0\u{1}generation\0\u{3}profile_id\0\u{3}profile_sha256\0\u{1}job\0\u{1}launch\0")
-
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.workloadID) }()
-      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.generation) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.profileID) }()
-      case 4: try { try decoder.decodeSingularBytesField(value: &self.profileSha256) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._job) }()
-      case 6: try { try decoder.decodeSingularMessageField(value: &self._launch) }()
-      default: break
-      }
-    }
-  }
-
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.workloadID.isEmpty {
-      try visitor.visitSingularStringField(value: self.workloadID, fieldNumber: 1)
-    }
-    if self.generation != 0 {
-      try visitor.visitSingularUInt64Field(value: self.generation, fieldNumber: 2)
-    }
-    if !self.profileID.isEmpty {
-      try visitor.visitSingularStringField(value: self.profileID, fieldNumber: 3)
-    }
-    if !self.profileSha256.isEmpty {
-      try visitor.visitSingularBytesField(value: self.profileSha256, fieldNumber: 4)
-    }
-    try { if let v = self._job {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
-    try { if let v = self._launch {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Spooktacular_Server_V1alpha1_StartWorkload, rhs: Spooktacular_Server_V1alpha1_StartWorkload) -> Bool {
-    if lhs.workloadID != rhs.workloadID {return false}
-    if lhs.generation != rhs.generation {return false}
-    if lhs.profileID != rhs.profileID {return false}
-    if lhs.profileSha256 != rhs.profileSha256 {return false}
-    if lhs._job != rhs._job {return false}
-    if lhs._launch != rhs._launch {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._workloadID != rhs_storage._workloadID {return false}
+        if _storage._generation != rhs_storage._generation {return false}
+        if _storage._profileID != rhs_storage._profileID {return false}
+        if _storage._profileSha256 != rhs_storage._profileSha256 {return false}
+        if _storage._job != rhs_storage._job {return false}
+        if _storage._launch != rhs_storage._launch {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2271,7 +2659,7 @@ nonisolated extension Spooktacular_Server_V1alpha1_CommandResult.Stage: SwiftPro
 
 nonisolated extension Spooktacular_Server_V1alpha1_LaunchProfile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LaunchProfile"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}os\0\u{3}disk_bytes\0\u{3}allow_user_data\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}os\0\u{3}disk_bytes\0\u{3}allow_user_data\0\u{3}network_mode\0\u{4}\u{2}network_policy\0\u{3}network_group\0\u{b}network_uplink\0\u{c}\u{5}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2282,6 +2670,9 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchProfile: SwiftProtobuf.
       case 1: try { try decoder.decodeSingularStringField(value: &self.os) }()
       case 2: try { try decoder.decodeSingularUInt64Field(value: &self.diskBytes) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.allowUserData) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.networkMode) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.networkPolicy) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.networkGroup) }()
       default: break
       }
     }
@@ -2297,6 +2688,15 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchProfile: SwiftProtobuf.
     if self.allowUserData != false {
       try visitor.visitSingularBoolField(value: self.allowUserData, fieldNumber: 3)
     }
+    if !self.networkMode.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkMode, fieldNumber: 4)
+    }
+    if !self.networkPolicy.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkPolicy, fieldNumber: 6)
+    }
+    if !self.networkGroup.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkGroup, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2304,6 +2704,9 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchProfile: SwiftProtobuf.
     if lhs.os != rhs.os {return false}
     if lhs.diskBytes != rhs.diskBytes {return false}
     if lhs.allowUserData != rhs.allowUserData {return false}
+    if lhs.networkMode != rhs.networkMode {return false}
+    if lhs.networkPolicy != rhs.networkPolicy {return false}
+    if lhs.networkGroup != rhs.networkGroup {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2311,7 +2714,7 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchProfile: SwiftProtobuf.
 
 nonisolated extension Spooktacular_Server_V1alpha1_LaunchConfiguration: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LaunchConfiguration"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}os\0\u{1}vcpus\0\u{3}memory_bytes\0\u{3}disk_bytes\0\u{3}user_data\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}os\0\u{1}vcpus\0\u{3}memory_bytes\0\u{3}disk_bytes\0\u{3}user_data\0\u{3}network_mode\0\u{4}\u{2}network_policy\0\u{3}network_group\0\u{b}network_uplink\0\u{c}\u{7}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2324,6 +2727,9 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchConfiguration: SwiftPro
       case 3: try { try decoder.decodeSingularUInt64Field(value: &self.memoryBytes) }()
       case 4: try { try decoder.decodeSingularUInt64Field(value: &self.diskBytes) }()
       case 5: try { try decoder.decodeSingularBytesField(value: &self.userData) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.networkMode) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.networkPolicy) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.networkGroup) }()
       default: break
       }
     }
@@ -2345,6 +2751,15 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchConfiguration: SwiftPro
     if !self.userData.isEmpty {
       try visitor.visitSingularBytesField(value: self.userData, fieldNumber: 5)
     }
+    if !self.networkMode.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkMode, fieldNumber: 6)
+    }
+    if !self.networkPolicy.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkPolicy, fieldNumber: 8)
+    }
+    if !self.networkGroup.isEmpty {
+      try visitor.visitSingularStringField(value: self.networkGroup, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2354,6 +2769,9 @@ nonisolated extension Spooktacular_Server_V1alpha1_LaunchConfiguration: SwiftPro
     if lhs.memoryBytes != rhs.memoryBytes {return false}
     if lhs.diskBytes != rhs.diskBytes {return false}
     if lhs.userData != rhs.userData {return false}
+    if lhs.networkMode != rhs.networkMode {return false}
+    if lhs.networkPolicy != rhs.networkPolicy {return false}
+    if lhs.networkGroup != rhs.networkGroup {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -2,9 +2,88 @@ import Foundation
 import Virtualization
 
 extension Manager {
-    private func allocateSubnet() throws -> String {
+    private func allocateSubnet(_ spec: GuestNetwork? = nil) throws -> String {
+        if let prefix = spec?.reservation?.prefix {
+            guard Network.validSubnet(prefix), !records.values.contains(where: { $0.prefixes.contains(prefix) }),
+                  try !routes().contains(where: { $0.intersects(prefix) }) else {
+                throw Failure("Choose a free /24 in 192.168, 172.30 or 10.231 with a third octet from 64 through 254.")
+            }
+            return prefix
+        }
         let destinations = try routes()
-        return try Network.allocate(excluding: Set(records.values.map(\.subnet)), destinations: destinations)
+        return try Network.allocate(excluding: Set(records.values.flatMap(\.prefixes)), destinations: destinations)
+    }
+
+    func changeNetwork(_ request: Request, record: Machine) throws -> Response {
+        let name = record.name
+        guard let spec = request.network, request.expectedInstance != nil, live[name] == nil,
+              installing == nil, placements[name] == nil, record.ephemeral != true,
+              record.network?.pooled == nil, spec.pooled == nil else {
+            throw Failure("Choose a stopped, persistent library VM with a current instance ID and no installation in progress.")
+        }
+        let history = history(name)
+        if FileManager.default.fileExists(atPath: history.path),
+           try !FileManager.default.contentsOfDirectory(atPath: history.path).isEmpty {
+            throw Failure("This VM has snapshots. Clone it to change networks without invalidating those snapshots.")
+        }
+        if let group = record.network?.group, live.values.contains(where: { $0.networkGroup?.name == group }) {
+            throw Failure("Stop the private group before changing its membership.")
+        }
+        var updated = record
+        if record.network == spec { return Response(message: "Network unchanged.") }
+        if let prefix = record.prefix, [.shared, .restricted, .hostOnly].contains(record.mode),
+           [.shared, .restricted, .hostOnly].contains(spec.mode), spec.reservation?.prefix ?? prefix == prefix {
+            updated.network = spec
+            updated.subnet = spec.mode == .shared ? prefix : nil
+            updated.hostOnlySubnet = spec.mode == .shared ? nil : prefix
+            try Network.validate(updated)
+        } else {
+            updated.subnet = nil
+            updated.hostOnlySubnet = nil
+            updated.groupAddress = nil
+            updated.management = nil
+            try reserveNetwork(spec, for: &updated)
+        }
+        try MachineFiles.save(updated, to: folder(name))
+        remember(updated)
+        return Response(message: "Saved \(spec.mode.rawValue) networking for \(name).")
+    }
+
+    private func reserveNetwork(_ spec: GuestNetwork?, for machine: inout Machine) throws {
+        machine.network = spec
+        switch machine.mode {
+        case .shared:
+            machine.subnet = try allocateSubnet(spec)
+        case .dual:
+            let first = try allocateSubnet()
+            let second = try Network.allocate(excluding: Set(records.values.flatMap(\.prefixes)).union([first]), destinations: routes())
+            machine.hostOnlySubnet = first
+            machine.management = .init(prefix: second, mac: VZMACAddress.randomLocallyAdministered().string)
+        case .hostOnly, .restricted:
+            machine.hostOnlySubnet = try allocateSubnet(spec)
+        case .privateLAN:
+            guard let group = spec?.group else {
+                throw Failure("Stop all members before adding a VM to a private network.")
+            }
+            let members = records.values.filter { $0.network?.group == group }
+            guard members.allSatisfy({ $0.network?.pooled == spec?.pooled }) else {
+                throw Failure("Choose a separate group for managed private networking.")
+            }
+            if let active = live.values.compactMap(\.networkGroup).first(where: { $0.name == group }) {
+                try active.lease(for: &machine, excluding: Set(members.compactMap(\.groupAddress)))
+                break
+            }
+            if !members.isEmpty { _ = try Network.Group(name: group, members: members) }
+            machine.hostOnlySubnet = try members.first?.prefix ?? allocateSubnet()
+            let reserved = Set(members.compactMap(\.groupAddress))
+            let slots = spec?.pooled == true ? Network.Group.slots : 10...254
+            guard let address = slots.first(where: { !reserved.contains($0) }) else {
+                throw Failure("Private network \(group) has no free reservations.")
+            }
+            machine.groupAddress = address
+        case .none: break
+        }
+        try Network.validate(machine)
     }
 
     /// Validate a fresh install or template clone and reserve its destination before publishing.
@@ -12,6 +91,12 @@ extension Manager {
         let name = request.name
         guard records[name] == nil, installing == nil else {
             throw Failure("Machine already exists or another installation is in progress.")
+        }
+        try request.network?.validate()
+        if request.network?.mode.requiresLocalLibrary == true {
+            guard request.storageMount == nil, request.command != .createPlaced else {
+                throw Failure("Dual, private and restricted networks require a local library VM.")
+            }
         }
         guard validIdentifier(request.user) else { throw Failure("Invalid guest username.") }
         if request.command == .createOfflineKeys || request.account?.offlineKeys == true {
@@ -66,12 +151,13 @@ extension Manager {
         defer { if !keepAttachedDisk { try? fm.removeItem(at: stage) } }
         let hardware = Hardware(folder: stage)
         let (cpu, memory, disk, restore) = try await hardware.prepareInstallation(request, image: image, latest: latest)
-        let record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
+        var record = Machine(name: name, guest: request.guest, user: request.user, cpus: cpu,
                              memory: memory, disk: disk, mac: VZMACAddress.randomLocallyAdministered().string,
-                             subnet: try allocateSubnet(),
+                             subnet: nil,
                              firstBoot: request.guest == .macos, account: request.account, ephemeral: request.ephemeral,
                              instanceID: UUID(), stagedUserData: request.command.stagesGuestFiles)
-        Activity.current?(JobProgress(stage: "Reserving private network"))
+        Activity.current?(JobProgress(stage: "Configuring guest network"))
+        try reserveNetwork(request.network, for: &record)
         do {
             let vm = try makeGuest(hardware, record)
             if let restore {
@@ -98,6 +184,9 @@ extension Manager {
         let template = templates.appendingPathComponent(source)
         try MachineFiles.requireEntry(template)
         let base = try MachineFiles.readRecord(template)
+        if base.mode != .shared && request.network == nil {
+            throw Failure("Choose --network explicitly when cloning this template.")
+        }
         if let expected = request.expectedInstance, base.instanceID != expected {
             throw Failure("Template source instance changed. Check the original VM UUID.")
         }
@@ -135,11 +224,11 @@ extension Manager {
             if base.guest == .macos {
                 try VZMacMachineIdentifier().dataRepresentation.write(to: hardware.identifier, options: .atomic)
             }
-            let child = Machine(name: request.name, guest: base.guest,
+            var child = Machine(name: request.name, guest: base.guest,
                                 user: base.firstBoot && request.account != nil ? request.user : base.user,
                                 cpus: request.cpus ?? base.cpus, memory: request.memory ?? base.memory, disk: base.disk,
                                 mac: VZMACAddress.randomLocallyAdministered().string,
-                                subnet: try allocateSubnet(),
+                                subnet: nil,
                                 firstBoot: base.firstBoot, account: request.account ?? base.account,
                                 layers: count + 1, template: source, ephemeral: request.ephemeral,
                                 instanceID: UUID(), imageDigest: base.imageDigest,
@@ -149,7 +238,10 @@ extension Manager {
                 catch let error as GuestPreparation.AttachedDisk { keepAttachedDisk = true; throw error }
                 try Task.checkCancellation()
             }
-            _ = try makeGuest(hardware, child)
+            try reserveNetwork(request.network, for: &child)
+            var validation = hardware
+            validation.networkGroup = live.values.compactMap(\.networkGroup).first { $0.name == child.network?.group }
+            _ = try makeGuest(validation, child)
             try MachineFiles.save(child, to: stage)
             try publish(child, stage: stage, mount: mount)
             let hint = child.guest == .macos && !child.firstBoot

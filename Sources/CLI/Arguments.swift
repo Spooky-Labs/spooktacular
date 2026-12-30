@@ -14,7 +14,7 @@ struct Spook: AsyncParsableCommand {
             Template.self, Snapshot.self, Config.self, System.self,
             Create.self, Install.self, Run.self, Restart.self,
             Ps.self, Top.self, Stats.self, Inspect.self, Ip.self,
-            Pause.self, Resume.self,
+            Pause.self, Suspend.self, Resume.self,
             Stop.self, Rm.self, Logs.self, Events.self,
         ])
     /// Flags shared by all command groups.

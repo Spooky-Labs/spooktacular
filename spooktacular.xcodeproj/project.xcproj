@@ -103,6 +103,7 @@
       "build-settings": {
         "ARCHS": "arm64",
         "ASSETCATALOG_COMPILER_APPICON_NAME": "Spooktacular",
+        "ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR": "all",
         "CODE_SIGN_ENTITLEMENTS": "Sources/Daemon/Spook.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
@@ -115,7 +116,7 @@
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Spooky Labs",
         "INFOPLIST_KEY_NSRemovableVolumesUsageDescription": "Spooktacular reads and writes virtual machines and snapshots on storage volumes you select.",
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
-        "MARKETING_VERSION": "0.10.0",
+        "MARKETING_VERSION": "0.11.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.spooktacular.app",
         "PRODUCT_NAME": "Spooktacular",
         "SDKROOT": "macosx",

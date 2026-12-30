@@ -20,7 +20,7 @@ struct GuestVolumeReader: Sendable {
         try GuestStorage.validateFiles(entry.folder)
         let record = try MachineFiles.readRecord(entry.folder)
         guard record.name == entry.machine.name, record.instanceID == entry.machine.instanceID,
-              record.mac == entry.machine.mac, record.subnet == entry.machine.subnet,
+              record.mac == entry.machine.mac, record.sameNetwork(as: entry.machine),
               record.guest == entry.machine.guest, record.ephemeral != true,
               try MachineFiles.platformID(record, at: entry.folder) == entry.macIdentifier else {
             throw Failure("Guest identity changed. Check the mounted volume.")

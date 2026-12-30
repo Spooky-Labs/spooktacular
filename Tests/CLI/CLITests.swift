@@ -146,6 +146,8 @@ struct CLITests {
         ("volume rm cache --yes", "volumeRemove"),
         ("info", "info"), ("service status", "info"), ("image pull", "image"),
         ("create dev", "create"), ("run dev", "run"), ("inspect dev", "inspect"),
+        ("network set dev --network none", "networkSet"),
+        ("suspend dev", "suspend"), ("suspend dev --discard", "discardState"),
         ("pause dev", "pause"), ("resume dev", "resume"), ("ps", "ps"),
         ("stop dev --force", "stop"), ("rm dev --yes", "rm"),
         ("template list", "templateList"), ("template create gold --from dev", "templateCreate"),

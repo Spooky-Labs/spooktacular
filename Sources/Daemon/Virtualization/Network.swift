@@ -2,7 +2,7 @@ import Foundation
 import Virtualization
 import vmnet
 
-/// Chooses nonoverlapping guest subnets and constructs shared-mode vmnet attachments.
+/// Chooses nonoverlapping guest subnets and constructs the requested native attachments.
 ///
 /// Separate DHCP reservations give the host predictable addresses. They do not enforce a firewall policy between guests.
 enum Network {
@@ -135,37 +135,163 @@ enum Network {
         throw Failure("No free guest subnet in the configured address pools.")
     }
 
-    /// Builds a virtio Ethernet device with a fixed MAC and a DHCP reservation on a shared vmnet network.
-    ///
-    /// The gateway uses .1 and the guest uses .10. The attachment retains the network for the VM's lifetime.
-    static func device(for machine: Machine) throws -> VZVirtioNetworkDeviceConfiguration {
+    /// The first attachment owns the shared vmnet reference. Its lifetime follows
+    /// this Mac's active sessions. All DHCP reservations precede activation.
+    @MainActor final class Group {
+        let name: String
+        let members: [Machine]
+        private var first: VZVmnetNetworkDeviceAttachment?
+        // vmnet freezes DHCP reservations when a network starts. Reserve spare MAC/IP
+        // pairs up front only for host-approved, managed private groups.
+        private var spare = [Int: Machine]()
+        static let slots = 10...25
+
+        init(name: String, members: [Machine]) throws {
+            guard let prefix = members.first?.prefix, !members.isEmpty,
+                  Set(members.compactMap(\.ip)).count == members.count,
+                  Set(members.map { $0.mac.lowercased() }).count == members.count else {
+                throw Failure("Missing or duplicate private network reservations.")
+            }
+            for member in members {
+                try Network.validate(member)
+                guard member.mode == .privateLAN, member.network?.group == name, member.prefix == prefix,
+                      member.network?.pooled == members.first?.network?.pooled else {
+                    throw Failure("Inconsistent private network membership.")
+                }
+            }
+            self.name = name
+            self.members = members
+            if let seed = members.first, seed.network?.pooled == true {
+                let used = Set(members.compactMap(\.groupAddress))
+                guard used.isSubset(of: Self.slots) else { throw Failure("Invalid managed private lease.") }
+                for address in Self.slots where !used.contains(address) {
+                    var lease = seed
+                    lease.groupAddress = address
+                    lease.mac = VZMACAddress.randomLocallyAdministered().string
+                    spare[address] = lease
+                }
+            }
+        }
+
+        func lease(for machine: inout Machine, excluding used: Set<Int>) throws {
+            guard machine.network?.pooled == true,
+                  let index = spare.keys.sorted().first(where: { !used.contains($0) }),
+                  let lease = spare[index] else { throw Failure("No spare private lease. Stop the group before adding more members.") }
+            machine.mac = lease.mac
+            machine.groupAddress = index
+            machine.hostOnlySubnet = lease.prefix
+        }
+
+        func deviceAttachment(for machine: Machine) throws -> VZVmnetNetworkDeviceAttachment {
+            let lease = machine.groupAddress.flatMap { spare[$0] }
+            let reserved = lease?.mac == machine.mac && lease?.sameNetwork(as: machine) == true
+            guard reserved || members.contains(where: {
+                $0.name == machine.name && $0.mac == machine.mac &&
+                $0.instanceID == machine.instanceID && $0.sameNetwork(as: machine)
+            }) else { throw Failure("Private membership changed. Stop the group before restarting.") }
+            if let first { return VZVmnetNetworkDeviceAttachment(network: first.network) }
+            let device = try Network.attachment(members + spare.values)
+            first = device
+            return device
+        }
+    }
+
+    /// Reject inconsistent records before constructing any attachments.
+    static func validate(_ machine: Machine) throws {
+        try machine.network?.validate()
+        guard (machine.mode == .shared) == (machine.subnet != nil),
+              ([.dual, .restricted, .hostOnly, .privateLAN].contains(machine.mode)) == (machine.hostOnlySubnet != nil),
+              (machine.mode == .dual) == (machine.management != nil),
+              machine.management.map({ validSubnet($0.prefix) && $0.prefix != machine.prefix &&
+                  GuestNetwork.usableAdapter($0.mac.lowercased()) && $0.mac.lowercased() != machine.mac.lowercased() }) ?? true,
+              (machine.mode == .privateLAN) == (machine.groupAddress != nil),
+              machine.groupAddress.map({ (10...254).contains($0) }) ?? true,
+              machine.network?.address == nil || machine.network?.address == machine.ip,
+              machine.prefix.map(validSubnet) ?? true else {
+            throw Failure("Invalid network reservation for \(machine.name).")
+        }
+    }
+
+    @MainActor static func devices(for machine: Machine, group: Group? = nil, relay: NetworkRelay? = nil) throws -> [VZVirtioNetworkDeviceConfiguration] {
+        try validate(machine)
+        guard machine.mode != .none else { return [] }
+        guard let mac = VZMACAddress(string: machine.mac) else { throw Failure("Invalid network MAC address.") }
+        let device = VZVirtioNetworkDeviceConfiguration()
+        device.macAddress = mac
+        if machine.mode == .restricted {
+            guard let relay, relay.matches(machine) else { throw Failure("Missing network policy enforcement.") }
+            device.attachment = VZFileHandleNetworkDeviceAttachment(fileHandle: relay.guest)
+        } else if let group {
+            device.attachment = try group.deviceAttachment(for: machine)
+        } else {
+            // A new VM can be validated/installed before its group is started.
+            device.attachment = try attachment([machine])
+        }
+        guard machine.management != nil else { return [device] }
+        return try [device] + devices(for: adapter(1, of: machine))
+    }
+
+    /// Reattach only the failed interface. Its sibling may still own the other vmnet subnet.
+    static func adapter(_ index: Int, of machine: Machine) throws -> Machine {
+        try validate(machine)
+        if index == 0 {
+            guard machine.mode == .dual else { return machine }
+            var primary = machine
+            primary.network = GuestNetwork(mode: .shared)
+            primary.subnet = machine.hostOnlySubnet
+            primary.hostOnlySubnet = nil
+            primary.management = nil
+            return primary
+        }
+        guard index == 1, let management = machine.management else { throw Failure("Unknown VM adapter.") }
+        var secondary = machine
+        secondary.network = GuestNetwork(mode: .hostOnly)
+        secondary.hostOnlySubnet = management.prefix
+        secondary.mac = management.mac
+        secondary.management = nil
+        return secondary
+    }
+
+    static func attachment(_ members: [Machine]) throws -> VZVmnetNetworkDeviceAttachment {
+        guard let first = members.first, let subnet = first.prefix else { throw Failure("Missing network reservation.") }
+        let hostOnly = first.mode == .hostOnly || first.mode == .privateLAN
         func check(_ result: vmnet_return_t) throws {
             guard result == .VMNET_SUCCESS else {
-                throw Failure("vmnet failed (\(result.rawValue)) on \(machine.subnet).0/24.")
+                throw Failure("vmnet failed (\(result.rawValue)) on \(subnet).0/24.")
             }
         }
         var result = vmnet_return_t.VMNET_SUCCESS
-        guard let config = vmnet_network_configuration_create(.VMNET_SHARED_MODE, &result) else {
+        guard let config = vmnet_network_configuration_create(hostOnly ? .VMNET_HOST_MODE : .VMNET_SHARED_MODE, &result) else {
             throw Failure("Cannot configure vmnet (\(result.rawValue)). Check com.apple.developer.networking.vmnet.")
         }
         defer { release(config) }
+        if first.mode == .restricted {
+            vmnet_network_configuration_disable_nat66(config)
+            vmnet_network_configuration_disable_dns_proxy(config)
+            vmnet_network_configuration_disable_router_advertisement(config)
+        }
+        if hostOnly {
+            vmnet_network_configuration_disable_nat44(config)
+            vmnet_network_configuration_disable_nat66(config)
+            vmnet_network_configuration_disable_dns_proxy(config)
+            vmnet_network_configuration_disable_router_advertisement(config)
+        }
         // vmnet.h specifies the host's address here, which is also the shared-mode router.
         var gateway = in_addr(), mask = in_addr(), guest = in_addr()
-        guard inet_pton(AF_INET, machine.subnet + ".1", &gateway) == 1,
-              inet_pton(AF_INET, "255.255.255.0", &mask) == 1,
-              inet_pton(AF_INET, machine.ip, &guest) == 1,
-              let mac = VZMACAddress(string: machine.mac) else { throw Failure("Invalid network configuration.") }
+        guard inet_pton(AF_INET, subnet + ".1", &gateway) == 1,
+              inet_pton(AF_INET, "255.255.255.0", &mask) == 1 else { throw Failure("Invalid network configuration.") }
         try check(vmnet_network_configuration_set_ipv4_subnet(config, &gateway, &mask))
-        var hardware = mac.ethernetAddress
-        try check(vmnet_network_configuration_add_dhcp_reservation(config, &hardware, &guest))
+        for member in members {
+            guard let ip = member.ip, let mac = VZMACAddress(string: member.mac),
+                  inet_pton(AF_INET, ip, &guest) == 1 else { throw Failure("Invalid DHCP reservation.") }
+            var hardware = mac.ethernetAddress
+            try check(vmnet_network_configuration_add_dhcp_reservation(config, &hardware, &guest))
+        }
         guard let network = vmnet_network_create(config, &result) else {
-            throw Failure("Cannot reserve \(machine.subnet).0/24 (vmnet error \(result.rawValue)). Check vmnet signing and subnet conflicts.")
+            throw Failure("Cannot reserve \(subnet).0/24 (vmnet error \(result.rawValue)). Check vmnet signing and subnet conflicts.")
         }
         // The attachment retains its network for the lifetime of the VM.
         defer { release(network) }
-        let device = VZVirtioNetworkDeviceConfiguration()
-        device.macAddress = mac
-        device.attachment = VZVmnetNetworkDeviceAttachment(network: network)
-        return device
+        return VZVmnetNetworkDeviceAttachment(network: network)
     }
 }

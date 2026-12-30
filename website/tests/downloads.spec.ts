@@ -277,7 +277,7 @@ test('the product pages and hub offer identical public artifacts without JavaScr
     const main = p.getByRole('main')
     if (route !== 'desktop/') {
       await expect(
-        main.getByText('docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0', {
+        main.getByText('docker pull ghcr.io/spooky-labs/spooktacular-server:v0.3.0', {
           exact: true,
         }),
       ).toBeVisible()

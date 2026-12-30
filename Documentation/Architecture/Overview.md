@@ -31,17 +31,21 @@ For `spook run dev`, `Spook.Run` describes the arguments and `CLI.run(_:)` selec
 
 ### Hardware and networking
 
-`Hardware.makeVM(_:)` combines platform identity, storage, and networking. Each machine has a dedicated shared-mode vmnet network with a DHCP reservation.
+`Hardware.makeVM(_:)` combines platform identity, storage, and networking. By default, each machine has a dedicated shared-mode vmnet network with a DHCP reservation.
+
+The [guest networking modes](../Guides/GuestAccess.md#choose-a-guest-network) change the attachments created at boot. Host-only networks use vmnet without NAT. A private group shares one of these networks among peers on a single Mac. Dual guests have a shared adapter and a separate host-only adapter. Offline guests have no Ethernet device. Restricted guests use a local policy to limit traffic over shared networking.
 
 With the [default vmnet configuration](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_create(_:_:)), the system chooses a private /24. The host can read the subnet after creating the network. Spooktacular needs the guest’s address earlier to [reserve it for the guest’s MAC address](https://developer.apple.com/documentation/vmnet/vmnet_network_configuration_add_dhcp_reservation(_:_:_:)) and keep `spook ip` stable across starts.
 
 When creating a machine, `Network.routes()` reads the host’s IPv4 routes through Darwin’s `sysctl` API. The allocator skips overlapping destinations, including specific VPN routes, and subnets assigned to stopped guests. It ignores the default route and `/1` split defaults. For example, on `192.168.64.0/24`, the service gives vmnet the host gateway `192.168.64.1` and reserves `192.168.64.10` for the guest. If vmnet refuses the network, check the reported prefix, the vmnet entitlement and competing networks.
 
-Separate network reservations are not a firewall. Verify the host routing and filtering policy before running mutually untrusted guests.
+Reservations alone provide no packet filtering. In restricted mode, a datagram socket connects the guest adapter to a relay inside `spookd`. The relay checks Ethernet frames in each direction before passing them to vmnet or the guest. Its rules cover IPv4 TCP and UDP traffic and the ARP and DHCP exchanges required for a lease. It discards unsupported traffic and counts denied packets. The relay runs in the daemon process. Treat its isolation as experimental and retain the host firewall.
+
+A Mac administrator can approve a named TCP service for an operator launch. The connector checks the VM instance, profile and active loopback listener before opening a separate mutual TLS stream to Server. The application still needs to verify its peer. The management stream carries no guest service traffic.
 
 ## 5. Observe the guest
 
-Use `spook ps` and `spook inspect dev` to check VM state. `spook stats` reads allocations and uptime through `CLI.sendAsync(_:)`. Both the CLI and service leave guest connections to you. Neither probes the guest network or manages host trust.
+Use `spook ps` and `spook inspect dev` to check VM state. `spook stats` reads allocations and uptime through `CLI.sendAsync(_:)`. The CLI and service leave SSH, host trust and application readiness checks to you. An attached network and a listening host port do not establish guest readiness.
 
 For remote access, use `spook ip dev` and your own SSH client. For automation, have the workload report completion to your CI system. A successful start only confirms the VM started. See [Connect from CI or an EC2 Mac](../Guides/GuestAccess.md) and [Stop and restart a guest safely](../Guides/Lifecycle.md).
 

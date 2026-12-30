@@ -68,16 +68,22 @@ private actor SimulatedDaemon {
     func reply(_ request: Request, _: ContinuousClock.Instant) throws -> Response {
         operations.append(request.command)
         switch request.command {
-        case .info: return Response(serviceVersion: spookVersion, volumeFree: 512 * gib, canShareOperatorDirectory: true)
+        case .info: return Response(serviceVersion: spookVersion, volumeFree: 512 * gib,
+                                    networkModes: ["host-only", "shared", "none", "restricted"], canShareOperatorDirectory: true)
         case .ps, .inspect: return Response(machines: rows)
         case .create:
-            guard request.protocolVersion == guardedRequestVersion, request.expectedInstance?.uuidString == Self.identity,
+            let mode = request.network?.mode ?? .shared
+            guard request.protocolVersion == (mode == .restricted ? managedNetworkVersion : request.network == nil ? guardedRequestVersion : networkRequestVersion),
+                  request.expectedInstance?.uuidString == Self.identity,
                   request.source == "pristine", request.ephemeral == true,
                   (request.guest == .linux ? request.account == nil : request.account?.remoteLogin == false),
                   request.password == nil, rows.isEmpty else { throw ConnectProblem.denied }
             let machine = Machine(name: request.name, guest: request.guest, user: request.user, cpus: request.cpus ?? 2,
                                   memory: request.memory ?? 4 * gib, disk: request.disk ?? 32 * gib, mac: "02:00:00:00:00:01",
-                                  subnet: "192.168.64", firstBoot: request.guest == .macos, ephemeral: true, instanceID: UUID())
+                                  subnet: mode == .shared ? "192.168.64" : nil, network: request.network,
+                                  hostOnlySubnet: mode == .hostOnly || mode == .restricted ? "192.168.64" : nil,
+                                  firstBoot: request.guest == .macos, ephemeral: true, instanceID: UUID())
+            try Network.validate(machine)
             rows = [Status(machine: machine, state: "stopped")]
             return Response(machines: rows)
         case .run, .stop, .rm:
@@ -90,7 +96,10 @@ private actor SimulatedDaemon {
                         try Data(share.utf8).write(to: root.appendingPathComponent("share"), options: .atomic)
                     }
                 } else if request.password != nil { throw ConnectProblem.denied }
-                rows = [Status(machine: machine, state: "running")]
+                let traffic = machine.network?.policy.map { policy in
+                    NetworkTraffic(listening: (policy.services ?? []).map(\.name))
+                }
+                rows = [Status(machine: machine, state: "running", networkState: "attached", traffic: traffic)]
             } else if machine.ephemeral == true {
                 guard request.force else { throw ConnectProblem.denied }
                 rows.removeAll()
@@ -199,14 +208,60 @@ func connectLoopbackFixture() async throws {
     let daemon = try SimulatedDaemon(root: root, installed: env["SPOOK_LOOPBACK_MODE"] == "agent")
     let connection = ServerConnection(endpoint: "https://localhost:\(port)",
         runtime: simulator(root.appendingPathComponent("pki/host"), daemon))
-    let task = Task { try await connection.run() }
-    defer { task.cancel() }
-    while FileManager.default.fileExists(atPath: root.path) && !FileManager.default.fileExists(atPath: root.appendingPathComponent("finish").path) {
-        try await Task.sleep(for: .milliseconds(200))
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask {
+            try await connection.run()
+            if !Task.isCancelled { Issue.record("Connector stopped before the fixture finished") }
+        }
+        group.addTask {
+            let finish = root.appendingPathComponent("finish").path
+            while FileManager.default.fileExists(atPath: root.path) && !FileManager.default.fileExists(atPath: finish) {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        defer { group.cancelAll() }
+        try await group.next()
     }
 }
 
 struct ConnectSessionTests {
+  @Test func controlCapacityAtStartLimit() {
+    let limit = ConnectJournal.startLimit
+    let start = ConnectCommand.with { $0.start.workloadID = "task" }
+    let stop = ConnectCommand.with { $0.stop.workloadID = "task" }
+    let drain = ConnectCommand.with { $0.setDrain.enabled = true }
+    #expect(ConnectJournal.canAdmit(start, count: limit - 1))
+    #expect(!ConnectJournal.canAdmit(start, count: limit))
+    #expect(ConnectJournal.canAdmit(stop, count: limit))
+    #expect(ConnectJournal.canAdmit(drain, count: limit))
+    #expect(!ConnectJournal.canAdmit(stop, count: limit + ConnectJournal.controlReserve))
+  }
+
+  @Test func reconnectPreservesUncertainWorkAndReplayFences() throws {
+    var journal = ConnectJournal()
+    journal.retired = ["previous"]
+    journal.drained = true
+    let binding = ConnectBinding(name: "vm", profile: "ci", generation: 1, instance: UUID(),
+                                 disposable: true, digest: nil)
+    journal.work["active"] = binding
+    let stages: [String: ConnectOutcome.Stage] = ["accepted": .accepted, "completed": .completed,
+                                                  "failed": .failed, "rejected": .rejected]
+    for (id, stage) in stages {
+      let result = ConnectOutcome.with { $0.commandID = id; $0.stage = stage }
+      journal.commands[id] = .init(digest: Data(), response: try result.serializedData())
+    }
+    journal.commands["unknown"] = .init(digest: Data(), response: Data([255]))
+    journal.begin("first")
+    journal = try JSONDecoder().decode(ConnectJournal.self, from: JSONEncoder().encode(journal))
+    journal.begin("first")
+    #expect(journal.commands.count == 5)
+    journal.begin("second")
+    #expect(Set(journal.commands.keys) == ["accepted", "failed", "unknown"])
+    #expect(journal.work["active"]?.instance == binding.instance)
+    #expect(journal.retired == ["previous"])
+    #expect(journal.drained)
+  }
+
   func apply(_ c: ConnectCommand, to host: ConnectController) async -> ConnectOutcome? {
     let out = ConnectOutput()
     await host.handle(c, output: out) { _ in throw ConnectProblem.denied }
@@ -221,7 +276,7 @@ struct ConnectSessionTests {
     defer { try? FileManager.default.removeItem(at: dir) }
     let runtime = ConnectRuntime(root: dir)
     let host = try ConnectController(runtime: runtime, profiles: [:])
-    await host.begin("current")
+    try await host.begin("current")
     var c = ConnectCommand.with {
       $0.commandID = String(repeating: "a", count: 32)
       $0.acceptBefore = .init(date: Date().addingTimeInterval(30))
@@ -232,7 +287,7 @@ struct ConnectSessionTests {
     c.sessionID = "current"
     #expect(await apply(c, to: host)?.stage == .completed)
     let restarted = try ConnectController(runtime: runtime, profiles: [:])
-    await restarted.begin("current")
+    try await restarted.begin("current")
     #expect(await apply(c, to: restarted)?.stage == .completed)
     c.setDrain.enabled = false
     #expect(await apply(c, to: restarted)?.stage == .rejected)
@@ -261,7 +316,8 @@ func rejectsUnpinnedOrigins(origin: String) {
   #expect(!profile.valid)
 }
 
-@Test func runnerStagesSingleUseTicketAfterBoot() async throws {
+@Test(arguments: [false, true])
+func runnerTicketAfterBoot(cancelDuringFetch: Bool) async throws {
     let root = try enrollment()
     defer { try? FileManager.default.removeItem(at: root) }
     let daemon = try SimulatedDaemon(root: root, installed: false)
@@ -269,7 +325,7 @@ func rejectsUnpinnedOrigins(origin: String) {
     let source = try #require(UUID(uuidString: SimulatedDaemon.identity))
     let profile = ConnectProfile(kind: .runner, source: "pristine", instance: source, resultOrigin: "https://runner.example")
     let control = try ConnectController(runtime: runtime, profiles: ["ci": profile])
-    await control.begin("live")
+    try await control.begin("live")
     var command = ConnectCommand()
     command.commandID = String(repeating: "c", count: 32)
     command.sessionID = "live"
@@ -280,18 +336,39 @@ func rejectsUnpinnedOrigins(origin: String) {
     command.start.workloadID = "gh-build"
     let out = ConnectOutput()
     let ticket = String(repeating: "d", count: 64)
-    await control.handle(command, output: out) { request in
-        #expect(request.guestRedemption)
-        #expect(request.sessionID == "live")
-        #expect(await daemon.operations == [.create, .run])
-        let instance = await daemon.rows.first?.machine.instanceID?.uuidString
-        #expect(request.instanceID == instance)
-        return ticket
+    let fetching = AsyncStream<Void>.makeStream()
+    let waiting = AsyncStream<Void>.makeStream()
+    let delivery = Task { [command] in
+        defer { fetching.continuation.finish() }
+        await control.handle(command, output: out) { request in
+            #expect(request.guestRedemption)
+            #expect(request.sessionID == "live")
+            #expect(await daemon.operations == [.create, .run])
+            let instance = await daemon.rows.first?.machine.instanceID?.uuidString
+            #expect(request.instanceID == instance)
+            if cancelDuringFetch {
+                fetching.continuation.yield()
+                // Model a transport returning a late reply despite cancellation.
+                for await _ in waiting.stream {}
+            }
+            return ticket
+        }
     }
+    for await _ in fetching.stream { delivery.cancel() }
+    await delivery.value
     out.finish()
     let rows = await daemon.rows
     let instance = try #require(rows.first?.machine.instanceID)
     let dir = runtime.jobDirectory(instance)
+    if cancelDuringFetch {
+        #expect(!FileManager.default.fileExists(atPath: dir.path))
+        let restarted = try ConnectController(runtime: runtime, profiles: ["ci": profile])
+        await restarted.reapJobs()
+        await restarted.reapJobs()
+        #expect(await daemon.rows.isEmpty)
+        #expect(await daemon.operations == [.create, .run, .ps, .stop])
+        return
+    }
     #expect(try String(contentsOf: dir.appendingPathComponent("runner-url"), encoding: .utf8) == "https://runner.example/v1/runners/gh-build")
     #expect(try String(contentsOf: dir.appendingPathComponent("runner-header"), encoding: .utf8) == "Authorization: Bearer " + ticket + "\n")
     let state = try String(contentsOf: root.appendingPathComponent("state.json"), encoding: .utf8)
@@ -324,6 +401,21 @@ func rejectsUnpinnedOrigins(origin: String) {
     #expect(try connection.profiles().isEmpty)
     let invalid = #"{"ci":{"source":"seed","kind":"agent","instance":"B7782789-2739-4794-B706-1C31697CE357","publicKey":"ignored"}}"#
     try Data(invalid.utf8).write(to: root.appendingPathComponent("profiles.json"))
+    #expect(throws: Failure.self) { try connection.profiles() }
+}
+
+@Test(arguments: ["networkUplink", "bridgeInterface", "bridgeAddress"])
+func rejectUnsupportedProfileFields(_ field: String) throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let connection = ServerConnection(endpoint: "https://localhost", runtime: ConnectRuntime(root: root))
+    let file = root.appendingPathComponent("profiles.json")
+    var profile: [String: Any] = ["kind": "launch", "source": "seed", "instance": UUID().uuidString,
+                                  "os": "macos", "diskGiB": 64, "networkMode": "shared"]
+    try JSONSerialization.data(withJSONObject: ["ci": profile]).write(to: file)
+    #expect(try connection.profiles()["ci"]?.networkMode == .shared)
+    profile[field] = "lab"
+    try JSONSerialization.data(withJSONObject: ["ci": profile]).write(to: file)
     #expect(throws: Failure.self) { try connection.profiles() }
 }
 
@@ -366,4 +458,70 @@ func ec2InventoryUsesOnlySelectedMetadata(network: Bool) async throws {
     let metrics = InventorySharing().report(cloud: EC2Report())
     #expect(!metrics.hasEc2 && metrics.addresses.isEmpty)
     #expect(metrics.processors > 0 && metrics.memoryBytes > 0)
+}
+
+@Test func tunnelRequiresMatchingLocalPolicyAndLiveInstance() async throws {
+    let root = try enrollment()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let service = NetworkPolicy.Service(name: "mcp", transport: .tcp, hostPort: 9080, guestPort: 8443, tunnel: true)
+    var profile = ConnectProfile(kind: .launch, source: "base", instance: UUID(), os: "macos", diskGiB: 32)
+    profile.networkMode = .restricted
+    profile.networkPolicy = NetworkPolicy(name: "agent", allow: [], services: [service])
+    var proposal = Spooktacular_Server_V1alpha1_LaunchConfiguration()
+    proposal.networkMode = "restricted"
+    #expect(throws: ConnectProblem.self) { _ = try profile.network(for: proposal) }
+    proposal.networkPolicy = "agent"
+    let approved = try profile.network(for: proposal)
+    var machine = sample()
+    let instance = UUID()
+    machine.instanceID = instance
+    machine.network = approved
+    machine.hostOnlySubnet = machine.subnet
+    machine.subnet = nil
+    let row = Status(machine: machine, state: "running", networkState: "attached", traffic: .init(listening: ["mcp"]))
+    let runtime = ConnectRuntime(root: root, transport: { _,_ in Response(machines: [row]) })
+    var journal = ConnectJournal()
+    journal.work["job"] = ConnectBinding(name: machine.name, profile: "test", generation: 1, instance: instance,
+                                          disposable: true, digest: try profile.digest)
+    try JSONEncoder().encode(journal).write(to: root.appendingPathComponent("state.json"))
+    let config = root.appendingPathComponent("inventory.json")
+    try Data(#"{"network":true}"#.utf8).write(to: config)
+    let controller = try ConnectController(runtime: runtime, profiles: ["test": profile])
+    try await controller.begin("session")
+    var request = ServiceInvitation()
+    request.ticket = String(repeating: "a", count: 32)
+    request.service = "mcp"
+    request.workload = "job"
+    request.sessionID = "session"
+    request.instance = UUID().uuidString
+    await #expect(throws: ConnectProblem.self) { try await controller.reserveService(request) }
+    request.instance = instance.uuidString
+    #expect(try await controller.reserveService(request) == 9080)
+    await #expect(throws: ConnectProblem.self) { try await controller.reserveService(request) }
+    await controller.releaseService(request.ticket)
+    request.service = "other"
+    await #expect(throws: ConnectProblem.self) { try await controller.reserveService(request) }
+    await controller.end()
+}
+
+@Test func registryProfilesShareOnePullButFenceClonesLocally() async throws {
+    let digest = "sha256:" + String(repeating: "a", count: 64)
+    let image = "ghcr.io/example/base@" + digest
+    let profile = ConnectProfile(kind: .disposable, image: image)
+    #expect(profile.validSource)
+    #expect(!ConnectProfile(kind: .agent, image: image).validSource)
+    #expect(!ConnectProfile(kind: .disposable, image: "ghcr.io/example/base:latest").validSource)
+    #expect(!ConnectProfile(kind: .disposable, source: "seed", instance: UUID(), image: image).validSource)
+    let id = UUID()
+    var calls = 0
+    let resolved = try await ServerConnection.materialize(["one": profile, "two": profile]) { ref in
+        calls += 1
+        return RegistryTemplate(reference: ref.value, digest: digest, template: OCIDigest.templateName(digest),
+                                instanceID: id, cached: false)
+    }
+    #expect(calls == 1)
+    for value in resolved.values {
+        #expect(value.instance == id)
+        #expect(try value.digest == profile.digest)
+    }
 }

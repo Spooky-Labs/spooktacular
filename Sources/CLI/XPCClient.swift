@@ -77,7 +77,7 @@ func exchange(_ request: Request, image: FileHandle?, over connection: NSXPCConn
     defer { connection.invalidate() }
     submit(data, image: image, over: connection, finish: pending.finish)
     let slow: [Request.Command] = [.create, .createPlaced, .createUserData, .createOfflineKeys, .storageMove, .image,
-                                   .templateCreate, .templateExport, .templateImport, .snapshotCreate, .snapshotRestore]
+                                   .templateCreate, .templateExport, .templateImport, .snapshotCreate, .snapshotRestore, .suspend, .resume]
     let deadline = timeout ?? (slow.contains(request.command) ? .distantFuture : .now() + 60)
     return try decodeResponse(pending.receive(until: deadline))
 }
@@ -160,10 +160,10 @@ func exchangeAsync(_ request: Request, image: FileHandle? = nil, over connection
 }
 
 extension Request {
-    /// Older daemons must reject requests with an instance precondition.
+    /// Older daemons must reject network settings and instance guards they cannot enforce.
     var wireRequest: Request {
         var wire = self
-        if expectedInstance != nil { wire.protocolVersion = guardedRequestVersion }
+        wire.protocolVersion = requiredVersion
         return wire
     }
 }

@@ -10,12 +10,21 @@ final class GuestSession {
     let volumes: [String]
     /// Time of the completed start, absent while the VM is starting.
     var startedAt: Date?
+    var hasShare = false
+    var networkDisconnected = false
+    let networkGroup: Network.Group?
+    let relay: NetworkRelay?
+    var reconnectAttempts: [Int: Int] = [:]
 
     /// Associate the runtime with its validated attachments before the first suspension.
-    init(runtime: any GuestRuntime, volumes: [String]) {
+    init(runtime: any GuestRuntime, volumes: [String], networkGroup: Network.Group? = nil, relay: NetworkRelay? = nil) {
+        self.relay = relay
+        self.networkGroup = networkGroup
         self.runtime = runtime
         self.volumes = volumes
     }
+
+    deinit { relay?.stop() }
 
     /// Report a stopped runtime as transitioning until the delegate confirms the outcome.
     var state: String {

@@ -11,13 +11,38 @@ struct ConnectBinding: Codable {
   var deadline: Date?
 }
 struct ConnectJournal: Codable {
+  static let startLimit = 100_000
+  // A full journal must still admit a drain and stops for the host's guests.
+  static let controlReserve = 1_024
+  static func canAdmit(_ command: ConnectCommand, count: Int) -> Bool {
+    switch command.operation {
+    case .stop, .setDrain: count < startLimit + controlReserve
+    default: count < startLimit
+    }
+  }
+
   var drained = false
+  var commandSession: String?
   var retired: Set<String>?
   var work: [String: ConnectBinding] = [:]
   var commands: [String: Entry] = [:]
   struct Entry: Codable {
     let digest: Data
     var response: Data
+  }
+
+  mutating func begin(_ session: String) {
+    // Server issues a fresh ID for every stream. Old commands fail the session
+    // check before lookup. Keep legacy journals through the first session,
+    // along with all uncertain outcomes, active bindings and retired IDs.
+    if let commandSession, commandSession != session {
+      commands = commands.filter { id, entry in
+        guard let saved = try? ConnectOutcome(serializedBytes: entry.response),
+          saved.commandID == id else { return true }
+        return saved.stage != .completed && saved.stage != .rejected
+      }
+    }
+    commandSession = session
   }
 }
 
@@ -33,6 +58,32 @@ actor ConnectController {
   private let file: URL
   private var busy = Set<String>()
   private var session = ""
+  private var tunnels = Set<String>()
+
+  func reserveService(_ open: ServiceInvitation) async throws -> UInt16 {
+    guard !session.isEmpty, open.sessionID == session, sharing.network == true, !draining,
+          tunnels.count < 16, open.ticket.wholeMatch(of: #/[a-f0-9]{32}/#) != nil,
+          let binding = state.work[open.workload], binding.instance.uuidString == open.instance,
+          let profile = profiles[binding.profile], profile.kind == .launch,
+          binding.digest == (try profile.digest), let policy = profile.networkPolicy,
+          let service = policy.services?.first(where: { $0.name == open.service && $0.tunnel == true }),
+          profile.valid, tunnels.insert(open.ticket).inserted else { throw ConnectProblem.denied }
+    do {
+      let rows = try await runtime.inventory()
+      try Task.checkCancellation()
+      guard session == open.sessionID, !draining, state.work[open.workload]?.instance == binding.instance,
+            let row = rows.first(where: { $0.machine.instanceID == binding.instance }),
+            row.state == "running", row.networkState == "attached",
+            row.machine.network == profile.approvedNetwork,
+            row.traffic?.listening.contains(service.name) == true else { throw ConnectProblem.denied }
+      return service.hostPort
+    } catch {
+      tunnels.remove(open.ticket)
+      throw error
+    }
+  }
+
+  func releaseService(_ ticket: String) { tunnels.remove(ticket) }
   private var sequence: UInt64 = 0
   private var draining: Bool {
     state.drained
@@ -48,7 +99,12 @@ actor ConnectController {
       FileManager.default.fileExists(atPath: file.path)
       ? try JSONDecoder().decode(ConnectJournal.self, from: Data(contentsOf: file)) : ConnectJournal()
   }
-  func begin(_ id: String, sampling: ConnectSampling? = nil) {
+  func begin(_ id: String, sampling: ConnectSampling? = nil) throws {
+    guard !id.isEmpty else { throw ConnectProblem.invalid }
+    // Inventory-only connections need no journal write on welcome.
+    let needsCheckpoint = !state.commands.isEmpty && state.commandSession != id
+    state.begin(id)
+    if needsCheckpoint { try persist() }
     session = id
     sequence = 0
     resources.resetCPU()
@@ -79,11 +135,12 @@ actor ConnectController {
     request.snapshot.metrics.activity = activity
     request.snapshot.sequence = sequence
     request.snapshot.observedAt = .init(date: Date())
-    request.snapshot.draining = draining
+    let unavailable = draining || state.commands.count >= ConnectJournal.startLimit
+    request.snapshot.draining = unavailable
     let count = rows.filter {
-      $0.machine.guest == .macos && !["stopped", "unavailable"].contains($0.state)
+      $0.machine.guest == .macos && $0.isActive
     }.count
-    request.snapshot.freeMacosSlots = draining ? 0 : UInt32(max(0, 2 - count))
+    request.snapshot.freeMacosSlots = unavailable ? 0 : UInt32(max(0, 2 - count))
     request.snapshot.freeDiskBytes = (try? await runtime.service().volumeFree) ?? 0
     request.snapshot.guests = rows.map { row in
       .with { guest in
@@ -97,9 +154,24 @@ actor ConnectController {
         guest.dedicatedStorage = row.storageUUID != nil
         if let date = row.startedAt { guest.started = Int64(date.timeIntervalSince1970) }
         if sharing.network == true {
-          guest.reservedIp = m.ip
-          guest.mac = m.mac
-          guest.subnet = m.subnet + ".0/24"
+          guest.networkMode = m.mode.rawValue
+          if let management = m.management {
+            guest.managementIp = management.ip
+            guest.managementMac = management.mac
+          }
+          guest.networkState = row.networkState ?? ""
+          if let name = m.network?.policy?.name { guest.networkPolicy = name }
+          if let name = m.network?.group { guest.networkGroup = name }
+          if let traffic = row.traffic {
+            guest.networkSentBytes = traffic.sent
+            guest.networkReceivedBytes = traffic.received
+            guest.networkDeniedPackets = traffic.denied
+            guest.networkIoErrors = traffic.errors
+            guest.listeningServices = traffic.listening
+          }
+          guest.reservedIp = m.ip ?? ""
+          guest.mac = m.mode == .none ? "" : m.mac
+          guest.subnet = m.cidr ?? ""
         }
         guest.state = row.state
         guest.vcpus = UInt32(clamping: m.cpus)
@@ -110,6 +182,12 @@ actor ConnectController {
           guest.workloadID = id
           guest.generation = b.generation
           guest.profileID = b.profile
+          if sharing.network == true, let profile = profiles[b.profile], profile.kind == .launch,
+            profile.approvedNetwork == m.network, b.digest == (try? profile.digest) {
+            guest.tunnelServices = (profile.networkPolicy?.services ?? []).filter {
+              $0.tunnel == true && guest.listeningServices.contains($0.name)
+            }.map(\.name)
+          }
         }
       }
     }
@@ -137,7 +215,12 @@ actor ConnectController {
       }
       return
     }
-    guard busy.count < (c.start.hasLaunch ? 16 : 4), state.commands.count < 100_000 else {
+    guard ConnectJournal.canAdmit(c, count: state.commands.count) else {
+      result.reasonCode = "journal_full"
+      output.emit(result)
+      return
+    }
+    guard busy.count < (c.start.hasLaunch ? 16 : 4) else {
       output.emit(result)
       return
     }
@@ -199,7 +282,7 @@ actor ConnectController {
           try await runtime.boot(machine, profile: profile, job: start.hasJob ? start.job : nil,
                                  userData: start.hasLaunch ? start.launch.userData : Data())
         } catch {
-          if binding.disposable, (try? await runtime.discardJob(binding)) != nil { retire(id) }
+          if binding.disposable { await discardOrScheduleCleanup(id, binding) }
           throw error
         }
       case nil: throw ConnectProblem.denied
@@ -228,10 +311,23 @@ actor ConnectController {
     state.retired = (state.retired ?? []).union([id])
   }
 
+  // A cancelled stream cannot issue new XPC requests. Leave the binding for
+  // the independent reaper, including across restart, if immediate cleanup fails.
+  private func discardOrScheduleCleanup(_ id: String, _ binding: ConnectBinding) async {
+    do {
+      try await runtime.discardJob(binding)
+      retire(id)
+    } catch {
+      state.work[id]?.deadline = .distantPast
+    }
+  }
+
   // Enforce the deadline locally even across a stream outage or CLI restart.
   func reapJobs() async {
     for (id, b) in state.work {
+      guard !Task.isCancelled else { return }
       guard let deadline = b.deadline, deadline.timeIntervalSinceNow <= 0, !busy.contains(id),
+        state.work[id]?.instance == b.instance,
         let profile = profiles[b.profile], b.disposable, let digest = b.digest,
         (try? profile.digest) == digest else { continue }
       busy.insert(id)
@@ -249,6 +345,7 @@ actor ConnectController {
   private func runner(_ command: ConnectCommand, _ binding: ConnectBinding, _ fetch: ConnectDeliver) async {
     let id = command.start.workloadID
     do {
+      try Task.checkCancellation()
       guard session == command.sessionID, !draining else { throw ConnectProblem.denied }
       let ticket = try await fetch(.with {
         $0.guestRedemption = true
@@ -257,6 +354,7 @@ actor ConnectController {
         $0.generation = binding.generation
         $0.instanceID = binding.instance.uuidString
       })
+      try Task.checkCancellation()
       guard session == command.sessionID, !draining, let origin = profiles[binding.profile]?.resultOrigin,
         ticket.wholeMatch(of: #/[0-9a-f]{64}/#) != nil else { throw ConnectProblem.denied }
       let share = runtime.jobDirectory(binding.instance)
@@ -266,10 +364,8 @@ actor ConnectController {
         to: share.appendingPathComponent("runner-url"), options: .atomic)
     } catch {
       FileHandle.standardError.write(Data("Runner configuration unavailable. Check the assignment.\n".utf8))
-      if (try? await runtime.discardJob(binding)) != nil {
-        retire(id)
-        try? persist()
-      }
+      await discardOrScheduleCleanup(id, binding)
+      do { try persist() } catch { FileHandle.standardError.write(Data("Could not save runner cleanup state.\n".utf8)) }
     }
   }
 }

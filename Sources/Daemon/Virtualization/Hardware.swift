@@ -10,6 +10,8 @@ struct Hardware {
     var dataDisks: [URL] = []
     /// A single read-only installation directory for this boot.
     var share: URL?
+    var networkGroup: Network.Group?
+    var relay: NetworkRelay?
     /// The base disk image.
     var disk: URL { folder.appendingPathComponent("disk.img") }
     /// The macOS auxiliary storage file.
@@ -33,7 +35,7 @@ struct Hardware {
     ///
     /// - Returns: A configured VM that has not yet started.
     /// - Throws: A configuration, storage, or network error before boot.
-    func makeVM(_ machine: Machine) throws -> VZVirtualMachine {
+    @MainActor func makeVM(_ machine: Machine) throws -> VZVirtualMachine {
         let config = VZVirtualMachineConfiguration()
         config.cpuCount = machine.cpus
         config.memorySize = machine.memory
@@ -76,8 +78,12 @@ struct Hardware {
             device.share = VZSingleDirectoryShare(directory: VZSharedDirectory(url: share, readOnly: true))
             config.directorySharingDevices = [device]
         }
-        config.networkDevices = [try Network.device(for: machine)]
+        // Validation and offline restore have no active session. Never give them unfiltered access.
+        if machine.mode != .restricted || relay != nil {
+            config.networkDevices = try Network.devices(for: machine, group: networkGroup, relay: relay)
+        }
         try config.validate()
+        if machine.savedState != nil { try config.validateSaveRestoreSupport() }
         return VZVirtualMachine(configuration: config)
     }
 }

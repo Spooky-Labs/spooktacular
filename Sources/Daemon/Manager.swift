@@ -35,7 +35,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     /// Sessions occupying capacity or holding disk attachments.
     private(set) var live = [String: GuestSession]()
     /// Build a runtime for validated hardware and a machine record.
-    let makeGuest: (Hardware, Machine) throws -> any GuestRuntime
+    let makeGuest: @MainActor (Hardware, Machine) throws -> any GuestRuntime
     private let fetchImage: (URL) async throws -> URL
     /// Host routes excluded from guest subnet allocation.
     let routes: () throws -> [Network.Route]
@@ -67,7 +67,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     ///   - maintenance: A check for operations restricted during installer maintenance.
     /// - Throws: An error if the service cannot validate or open its storage.
     init(root: URL, operatorID: uid_t = geteuid(),
-         makeGuest: @escaping (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
+         makeGuest: @escaping @MainActor (Hardware, Machine) throws -> any GuestRuntime = { try $0.makeVM($1) },
          fetchImage: @escaping (URL) async throws -> URL = Images.latest,
          routes: @escaping () throws -> [Network.Route] = Network.routes,
          resolveMount: @escaping @Sendable (String) throws -> LibraryLocation = GuestStorage.mounted,
@@ -141,10 +141,14 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         let session = live[name]
         let placement = placements[name]
         let unavailable = placement != nil && refreshed == nil
-        return Status(machine: refreshed ?? machine, state: session?.state ?? (unavailable ? "unavailable" : "stopped"),
+        let idle = (refreshed ?? machine).savedState == nil ? "stopped" : "suspended"
+        return Status(machine: refreshed ?? machine, state: session?.state ?? (unavailable ? "unavailable" : idle),
                       lastError: unavailable ? "Check the registered storage volume for \(name)." : errors[name],
                       startedAt: session?.startedAt, storageMount: placement?.mount.url.path,
-                      storageUUID: placement?.mount.volume)
+                      storageUUID: placement?.mount.volume,
+                      networkState: machine.mode == .none ? "disabled" : session.map {
+                          $0.networkDisconnected ? "disconnected" : ($0.startedAt == nil ? "starting" : "attached")
+                      } ?? "inactive", traffic: session?.relay?.traffic)
     }
 
     /// Count active sessions and the macOS installer against the host limit.
@@ -176,12 +180,18 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     /// - Returns: Output and observations for the selected command.
     /// - Throws: A validation, storage, or runtime error if the operation cannot complete.
     func handle(_ request: Request, image: FileHandle?) async throws -> Response {
-        guard request.protocolVersion == (request.expectedInstance == nil ? spookProtocolVersion : guardedRequestVersion) else {
+        guard request.protocolVersion == request.requiredVersion else {
             throw Failure("Unsupported XPC protocol version. Update the CLI and daemon together.")
+        }
+        if let spec = request.network {
+            guard request.command.stagesGuestFiles || [.create, .createPlaced, .networkSet].contains(request.command) else {
+                throw Failure("Use create or network set to change networking.")
+            }
+            try spec.validate()
         }
         if request.expectedInstance != nil {
             let cloning = request.command.stagesGuestFiles || [.create, .createPlaced].contains(request.command)
-            guard cloning ? request.source != nil : [.run, .stop, .rm].contains(request.command) else {
+            guard cloning ? request.source != nil : [.run, .stop, .rm, .networkSet].contains(request.command) else {
                 throw Failure("Invalid instance guard.")
             }
         }
@@ -253,16 +263,18 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         }
         let virtualization = enabled("com.apple.security.virtualization")
         let vmnet = enabled("com.apple.developer.networking.vmnet")
+        let modes = ["none"] + (vmnet ? ["shared", "host-only", "private", "restricted", "dual"] : [])
         return Response(serviceVersion: spookVersion, message: """
         Service          spookd \(spookVersion) online
         Virtualization   \(virtualization ? "entitled" : "missing entitlement")
         vmnet            \(vmnet ? "entitled" : "missing entitlement")
+        Networks         \(modes.joined(separator: ", "))
         Active machines  \(live.count)
         Storage          \(root.path)
         """ + (locked ? "\nMaintenance      " + (idle ? "ready" : "busy") : ""), volumeFree: try? LibraryStorage.available(root), storagePath: root.path,
             storageWritable: FileManager.default.isWritableFile(atPath: root.path),
             virtualizationEntitled: virtualization,
-            vmnetEntitled: vmnet, canShareOperatorDirectory: operatorID == geteuid(), upgradeBlockers: blockers)
+            vmnetEntitled: vmnet, networkModes: modes, canShareOperatorDirectory: operatorID == geteuid(), upgradeBlockers: blockers)
     }
 
     private func dispatchNamed(_ request: Request, image: FileHandle?) async throws -> Response {
@@ -364,6 +376,21 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     private func operate(_ request: Request, machine: Machine) async throws -> Response {
         let name = machine.name
         var record = machine
+        if let state = machine.savedState {
+            if live[name] != nil && request.command == .stop && request.force {
+                return try await control(request, record: machine)
+            }
+            guard live[name] == nil, placements[name] == nil, root == home else {
+                throw Failure("Restore requires the original local library and an inactive VM.")
+            }
+            switch request.command {
+            case .resume: return try await start(Request(command: .resume, name: name), record: machine)
+            case .discardState:
+                try consumeState(state, of: machine)
+                return Response(message: "Discarded saved memory for \(name).")
+            default: throw Failure("Resume \(name) or discard saved memory with spook suspend \(name) --discard first.")
+            }
+        }
         if request.command == .storageDetach { return try detach(request) }
         if let entry = placements[name], ![.stop, .pause, .resume].contains(request.command) {
             do { record = try await StorageIO.read { [reader] in try reader.current(entry) } }
@@ -375,6 +402,8 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
         switch request.command {
         case .templateCreate, .snapshotList, .snapshotCreate, .snapshotRemove, .snapshotRestore:
             return try await capture(request, machine: record)
+        case .networkSet:
+            return try changeNetwork(request, record: record)
         case .diskInspect:
             guard live[name] == nil else { throw Failure("Stop the machine before inspecting its disk.") }
             return Response(disks: try Disks.inspect(folder(name), count: record.layers ?? 0))
@@ -384,7 +413,7 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
             guard live[name] == nil, request.force else { throw Failure("Stop the machine and confirm removal first.") }
             try removeMachine(name)
             return Response(message: "Removed \(name).")
-        case .pause, .resume, .stop:
+        case .pause, .resume, .suspend, .stop:
             return try await control(request, record: record)
         default: throw Failure("Unsupported command.")
         }
@@ -425,6 +454,37 @@ final class Manager: NSObject, @preconcurrency VZVirtualMachineDelegate {
     }
 
     // MARK: - Virtual machine delegate
+
+    func virtualMachine(_ virtualMachine: VZVirtualMachine, networkDevice: VZNetworkDevice,
+                        attachmentWasDisconnectedWithError error: any Error) {
+        guard let (name, session) = live.first(where: { $0.value.runtime === virtualMachine }) else { return }
+        session.networkDisconnected = true
+        errors[name] = "Network attachment disconnected. Check the host network before restarting."
+        activity.record(name, "network", "disconnected")
+        guard let record = records[name], record.mode != .none,
+              let adapterIndex = virtualMachine.networkDevices.firstIndex(where: { $0 === networkDevice }),
+              session.reconnectAttempts[adapterIndex, default: 0] < 3 else { return }
+        let attempt = session.reconnectAttempts[adapterIndex, default: 0] + 1
+        session.reconnectAttempts[adapterIndex] = attempt
+        Task { @MainActor [weak self, weak session, weak networkDevice] in
+            try? await Task.sleep(for: .seconds(1 << (attempt - 1)))
+            guard let self, let session, self.live[name] === session, session.reconnectAttempts[adapterIndex] == attempt,
+                  let networkDevice, session.runtime.state == .running, networkDevice.attachment == nil else { return }
+            do {
+                let adapter = try Network.adapter(adapterIndex, of: record)
+                let devices = try Network.devices(for: adapter, group: session.networkGroup, relay: session.relay)
+                guard let replacement = devices.first?.attachment else { return }
+                networkDevice.attachment = replacement
+                guard let vm = session.runtime as? VZVirtualMachine, vm.networkDevices.allSatisfy({ $0.attachment != nil }),
+                      session.reconnectAttempts[adapterIndex] == attempt else { return }
+                session.networkDisconnected = false
+                if self.errors[name]?.hasPrefix("Network attachment disconnected.") == true { self.errors[name] = nil }
+                self.activity.record(name, "network", "reattached")
+            } catch {
+                self.errors[name] = "Network attachment disconnected. " + error.localizedDescription
+            }
+        }
+    }
 
     /// Handles Virtualization's confirmation that the guest operating system stopped.
     func guestDidStop(_ virtualMachine: VZVirtualMachine) {

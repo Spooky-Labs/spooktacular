@@ -52,19 +52,28 @@ extension Spook {
             commandName: "status", abstract: "Check the local daemon.")
     }
 
-    /// Show NAT reservations.
+    /// Show guest network settings.
     struct Network: ParsableCommand {
         /// Parser settings and help for the `network` command.
         static let configuration = CommandConfiguration(
-            commandName: "network", abstract: "Show NAT reservations.",
-            subcommands: [NetworkList.self])
+            commandName: "network", abstract: "Show guest network settings.",
+            subcommands: [NetworkList.self, NetworkSet.self])
     }
 
-    /// Show guest subnets and MAC addresses.
+    struct NetworkSet: ParsableCommand {
+        static let configuration = CommandConfiguration(commandName: "set", abstract: "Change a stopped library VM's network.")
+        @Argument(help: "VM name.") var name: String
+        @Option(help: "Choose shared, restricted, dual, host-only, private, or none.") var network: String
+        @Option(help: "Guest IPv4 reservation.") var networkAddress: String?
+        @Option(help: "Host JSON policy for restricted mode.") var networkPolicy: String?
+        @Option(help: "Name of a local private network.") var networkGroup: String?
+    }
+
+    /// List network modes, attachments and address reservations.
     struct NetworkList: ParsableCommand {
         /// Parser settings and help for the `list` command.
         static let configuration = CommandConfiguration(
-            commandName: "list", abstract: "Show guest subnets and MAC addresses.")
+            commandName: "list", abstract: "List network modes, attachments and address reservations.")
     }
 
     /// Set defaults and named profiles.

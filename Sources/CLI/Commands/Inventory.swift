@@ -31,16 +31,18 @@ extension CLI {
 
     /// Renders a completed inventory using the same filters for snapshots and watches.
     func renderMachines(_ machines: [Status], network: Bool, all: Bool) throws {
-        let rows = machines.filter { all || !["stopped", "unavailable"].contains($0.state) }
+        let rows = machines.filter { all || $0.isActive }
         if asJSON { try json(rows); return }
         if network {
-            table([["NAME", "MODE", "SUBNET", "RESERVED IP", "MAC"]] + rows.map {
-                [$0.machine.name, "shared", $0.machine.subnet + ".0/24", $0.machine.ip, $0.machine.mac]
+            table([["NAME", "MODE", "GROUP / POLICY", "ATTACHMENT", "SUBNET", "RESERVED IP", "MAC", "MANAGEMENT IP", "DENIED"]] + rows.map {
+                let m = $0.machine
+                return [m.name, m.mode.rawValue, m.network?.policy?.name ?? m.network?.group ?? "—", $0.networkState ?? "—", m.cidr ?? "—", m.addressLabel, m.mode == .none ? "—" : m.mac,
+                        m.management?.ip ?? "—", $0.traffic.map { String($0.denied) } ?? "—"]
             })
         } else {
             table([["NAME", "OS", "STATE", "CPUS", "MEMORY", "RESERVED IP"]] + rows.map {
                 let m = $0.machine
-                return [m.name, m.guest.rawValue, $0.state, String(m.cpus), "\(m.memory / gib)G", m.ip]
+                return [m.name, m.guest.rawValue, $0.state, String(m.cpus), "\(m.memory / gib)G", m.addressLabel]
             })
         }
     }

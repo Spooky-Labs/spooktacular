@@ -41,9 +41,9 @@
     ],
     [
       'Are guests isolated from each other?',
-      'Guests have separate NAT subnets, but the host or a VPN can route traffic between them. Check the routes on your host before running untrusted workloads.',
-      'Networking and host services',
-      'architecture/',
+      'Shared networking gives each guest its own NAT subnet. The host or a VPN can still route traffic. Use a private group for trusted peers, restrict traffic to approved endpoints or leave the guest offline.',
+      'Choose a guest network',
+      'guestaccess/#choose-a-guest-network',
     ],
     [
       'Should I use a snapshot or a template?',

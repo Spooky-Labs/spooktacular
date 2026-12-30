@@ -76,7 +76,7 @@ Collect the build output before you run `spook stop job`. Shutdown deletes the e
 
 [Keep data across rebuilds](Documentation/Guides/Storage.md#keep-data-separate) · [Save and restore a snapshot](Documentation/Guides/Storage.md) · [Import an ARM64 Linux disk](Documentation/Guides/Linux.md)
 
-**New in v0.10.0.** [Share a template through an OCI registry](Documentation/Guides/Registry.md) to give multiple Macs the same starting disk. Pin the digest in CI so builds keep using the approved image even if someone moves the tag.
+**New in v0.11.0.** [Choose how a VM connects](Documentation/Guides/GuestAccess.md#choose-a-guest-network). Give a test pair a private network, allow specific endpoints for a build or remove the network adapter entirely. On the same Mac, [suspend a compatible guest](Documentation/Guides/Lifecycle.md#release-a-slot-without-quitting-applications) to free its slot without quitting its apps.
 
 <a id="first-boot"></a>
 
@@ -142,7 +142,7 @@ Use the public CLI to [share a VM template through a private OCI registry](Docum
 
 For coordinated scheduling, the public Mac package includes `spook connect`. Get both companion products from [Downloads](https://spooktacular.io/downloads/).
 
-- [Spooktacular Server](https://spooktacular.io/server/) runs on Linux arm64 or amd64. Pull it with `docker pull ghcr.io/spooky-labs/spooktacular-server:v0.2.0`. [Enroll one Mac](Documentation/Guides/Server.md) before adding more hosts.
+- [Spooktacular Server](https://spooktacular.io/server/) runs on Linux arm64 or amd64. Pull it with `docker pull ghcr.io/spooky-labs/spooktacular-server:v0.3.0`. [Enroll one Mac](Documentation/Guides/Server.md) before adding more hosts.
 - [Spooktacular Desktop](https://spooktacular.io/desktop/) is a signed and notarized beta for Apple Silicon Macs. Open it to try the offline demo. [Connect as a viewer](Documentation/Guides/Desktop.md) or use operator access to [preview a YAML or TOML launch](Documentation/Guides/LaunchTemplates.md).
 
 <a id="architecture"></a>
@@ -183,8 +183,8 @@ For an installed release, use `spook --help`. Prefix each command with `spook`. 
 | Installation | [`install cancel`](Documentation/Reference/GeneratedCommands.md#spook-install-cancel) |
 | Restore images | [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image list`](Documentation/Reference/GeneratedCommands.md#spook-image-list) · [`image rm`](Documentation/Reference/GeneratedCommands.md#spook-image-rm) |
 | [OCI templates](Documentation/Guides/Registry.md) | [`image push`](Documentation/Reference/GeneratedCommands.md#spook-image-push) · [`image pull`](Documentation/Reference/GeneratedCommands.md#spook-image-pull) · [`image inspect`](Documentation/Reference/GeneratedCommands.md#spook-image-inspect) · [`image cache`](Documentation/Reference/GeneratedCommands.md#spook-image-cache) · [`image prune`](Documentation/Reference/GeneratedCommands.md#spook-image-prune) · [`create --from`](Documentation/Reference/GeneratedCommands.md#spook-create) |
-| VM lifecycle | [`create`](Documentation/Reference/GeneratedCommands.md#spook-create) · [`run`](Documentation/Reference/GeneratedCommands.md#spook-run) · [`pause`](Documentation/Reference/GeneratedCommands.md#spook-pause) · [`resume`](Documentation/Reference/GeneratedCommands.md#spook-resume) · [`restart`](Documentation/Reference/GeneratedCommands.md#spook-restart) · [`stop`](Documentation/Reference/GeneratedCommands.md#spook-stop) · [`rm`](Documentation/Reference/GeneratedCommands.md#spook-rm) |
-| Inventory and networking | [`ps`](Documentation/Reference/GeneratedCommands.md#spook-ps) · [`inspect`](Documentation/Reference/GeneratedCommands.md#spook-inspect) · [`ip`](Documentation/Reference/GeneratedCommands.md#spook-ip) · [`network list`](Documentation/Reference/GeneratedCommands.md#spook-network-list) |
+| VM lifecycle | [`create`](Documentation/Reference/GeneratedCommands.md#spook-create) · [`run`](Documentation/Reference/GeneratedCommands.md#spook-run) · [`pause`](Documentation/Reference/GeneratedCommands.md#spook-pause) · [`suspend`](Documentation/Reference/GeneratedCommands.md#spook-suspend) · [`resume`](Documentation/Reference/GeneratedCommands.md#spook-resume) · [`restart`](Documentation/Reference/GeneratedCommands.md#spook-restart) · [`stop`](Documentation/Reference/GeneratedCommands.md#spook-stop) · [`rm`](Documentation/Reference/GeneratedCommands.md#spook-rm) |
+| Inventory and networking | [`ps`](Documentation/Reference/GeneratedCommands.md#spook-ps) · [`inspect`](Documentation/Reference/GeneratedCommands.md#spook-inspect) · [`ip`](Documentation/Reference/GeneratedCommands.md#spook-ip) · [`network list`](Documentation/Reference/GeneratedCommands.md#spook-network-list) · [`network set`](Documentation/Reference/GeneratedCommands.md#spook-network-set) |
 | Observability | [`top`](Documentation/Reference/GeneratedCommands.md#spook-top) · [`stats`](Documentation/Reference/GeneratedCommands.md#spook-stats) · [`logs`](Documentation/Reference/GeneratedCommands.md#spook-logs) · [`events`](Documentation/Reference/GeneratedCommands.md#spook-events) |
 | Reusable guests | [`template create`](Documentation/Reference/GeneratedCommands.md#spook-template-create) · [`template list`](Documentation/Reference/GeneratedCommands.md#spook-template-list) · [`template rm`](Documentation/Reference/GeneratedCommands.md#spook-template-rm) |
 | Rollback | [`snapshot create`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-create) · [`snapshot list`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-list) · [`snapshot restore`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-restore) · [`snapshot rm`](Documentation/Reference/GeneratedCommands.md#spook-snapshot-rm) |

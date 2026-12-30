@@ -328,11 +328,33 @@ OPTIONS:
 ## spook network list
 
 ```text
-OVERVIEW: Show guest subnets and MAC addresses.
+OVERVIEW: List network modes, attachments and address reservations.
 
 USAGE: spook network list
 
 OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
+## spook network set
+
+```text
+OVERVIEW: Change a stopped library VM's network.
+
+USAGE: spook network set <name> --network <network> [--network-address <network-address>] [--network-policy <network-policy>] [--network-group <network-group>]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --network <network>     Choose shared, restricted, dual, host-only, private, or none.
+  --network-address <network-address>
+                          Guest IPv4 reservation.
+  --network-policy <network-policy>
+                          Host JSON policy for restricted mode.
+  --network-group <network-group>
+                          Name of a local private network.
   --version               Show the version.
   -h, --help              Show help information.
 ```
@@ -545,6 +567,14 @@ OPTIONS:
   --ssh-key <ssh-key>     Public key file for --offline-keys. Repeat for multiple keys.
   --offline-keys          Install --ssh-key files before boot on fresh macOS (requires host sudo).
   --no-remote-login       Disable guest SSH.
+  --network <network>     Network mode: shared (default), restricted, dual, host-only, private, or
+                          none.
+  --network-address <network-address>
+                          Reserve this guest IPv4 address in an available /24.
+  --network-policy <network-policy>
+                          Read the host's JSON allowlist and service bindings for restricted mode.
+  --network-group <network-group>
+                          Local group of peers on one Mac. Requires --network private.
   --ephemeral             Delete the guest after shutdown.
   --version               Show the version.
   -h, --help              Show help information.
@@ -661,7 +691,7 @@ OPTIONS:
 ## spook ip
 
 ```text
-OVERVIEW: Print the guest address.
+OVERVIEW: Print the reserved IPv4 address, if one exists.
 
 USAGE: spook ip <name>
 
@@ -688,10 +718,26 @@ OPTIONS:
   -h, --help              Show help information.
 ```
 
+## spook suspend
+
+```text
+OVERVIEW: Save a persistent local macOS VM to disk and release its slot.
+
+USAGE: spook suspend <name> [--discard]
+
+ARGUMENTS:
+  <name>                  VM name.
+
+OPTIONS:
+  --discard               Permanently discard a saved state, losing unsaved work.
+  --version               Show the version.
+  -h, --help              Show help information.
+```
+
 ## spook resume
 
 ```text
-OVERVIEW: Resume a paused VM.
+OVERVIEW: Resume a paused or suspended VM.
 
 USAGE: spook resume <name>
 

@@ -21,7 +21,7 @@ Use an Apple Silicon Mac with macOS 27 or later, Xcode and Swift 6.2 or later. I
 In the parent directory of the matching `spooktacular` checkout, clone the server repository and enter its root directory. If the CLI checkout is elsewhere, export `SPOOK_CHECKOUT` with its absolute path first. It contains `go.mod`, `Package.swift` and `test/check.sh`. Keep this working directory for the examples below.
 
 ```shell
-git clone --branch v0.2.0 https://github.com/Spooky-Labs/spooktacular-server.git
+git clone --branch v0.3.0 https://github.com/Spooky-Labs/spooktacular-server.git
 cd spooktacular-server
 command -v swift go buf protoc protoc-gen-go protoc-gen-go-grpc openssl jq curl python3 initdb pg_ctl
 openssl version
@@ -63,7 +63,7 @@ For a live test, follow `JOBS.md` in the server checkout. It requires matching s
 
 ## Read inventory from an installed Mac
 
-This optional check requires matching signed v0.10.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
+This optional check requires matching signed v0.11.0 builds of the CLI and daemon. It uses `/usr/local/bin/spook`. Run it as the registered operator of the installed service. If the service is offline, follow [Installation](../Guides/Installation.md) before continuing.
 
 ```shell
 /usr/local/bin/spook service status
@@ -135,11 +135,28 @@ If the connection drops during a launch, check the guest and any runner registra
 Include the product versions, macOS and tool versions, test mode, last successful step and a redacted error message. Distinguish a simulation from a live guest. Omit keys, enrollment files, runner configuration, host identifiers and raw logs. Report suspected vulnerabilities through the [private security channel](https://github.com/Spooky-Labs/spooktacular/security/policy).
 
 
+## Verify guest networking
+
+Use Server v0.3.0, Desktop Beta 5 and the v0.11.0 CLI and daemon. Create disposable guests in an isolated lab. See [guest networking](../Guides/GuestAccess.md#choose-a-guest-network) and [launch profiles](../Guides/LaunchTemplates.md#match-the-network-to-the-profile).
+
+1. Record a shared VM's MAC and reservation before upgrading. Check both after reboot and after restoring its snapshot. An unchanged launch file should still preview shared NAT.
+2. Request `none` on a matching profile. Inside the guest, verify there is no virtual Ethernet device. On the Mac, `spook ip NAME` should exit 3. A preview against a legacy connector or a shared-only profile must refuse the request and queue nothing.
+3. Request `host-only`. Verify the reservation and connect to a controlled service on the Mac. Check DNS and IPv4 and IPv6 reachability against test destinations on and off the subnet. Record the host’s firewall, routes and VPN state.
+4. On one Mac, create two local `private` peers before boot. Verify distinct leases, traffic in both directions, refusal of another join while active and removal of the live network after both stop. Repeat with a separate group to check address allocation.
+5. Verify Desktop hides guest network details with reporting off. Turn reporting on and compare attachment state and addresses with `spook network list`. Change an approved profile and restart the idle connector. Confirmation of an old preview should fail.
+6. In both YAML and TOML, try an unsupported network mode, then add an unknown field to a valid network. Each preview must report an error, return no placements and queue no work. Check that the server never substitutes shared NAT.
+7. Launch a `dual` guest on library storage. Check both DHCP leases, distinct MAC addresses, host access on the management subnet and a default route through the shared adapter. Stop it and confirm a second guest cannot claim either subnet. Change the first guest to `none` and retry.
+8. For `restricted`, start with an empty allowlist and loopback TCP and UDP listeners. Test a specific approved public destination and compare denied traffic counters against an unapproved port. Check that a port conflict prevents startup and that stopping a VM releases its listeners. Repeat with the host firewall and VPN settings used in deployment.
+9. Launch two guests in one managed `private` group. Confirm the preview keeps them on one Mac or refuses the entire plan. Test peer connectivity after each starts. Launches in separate requests have no cross-host guarantee.
+10. To test a private service, approve one loopback TCP service with `tunnel` enabled. Connect through the Server forwarder, verify the guest’s TLS identity and make a request. Check that a wrong instance ID, an unknown service and a drained Mac all fail. Stop the VM and verify the stream closes.
+
+Stop and remove only the guests you created. Restore the original sharing settings and profiles.
+
 ## Test a launch file
 
 Use the same Desktop beta and Server versions as the inventory check. Connect Desktop with an operator token and follow the [launch template guide](../Guides/LaunchTemplates.md) with test-only templates. Confirm the source UUID and disk size independently on each Mac.
 
-For a simulated check, run `sh test/integration.sh --launch` from the v0.2.0 server checkout after the local suite. It exercises gRPC preview, launch, progress and exact-instance stop with temporary credentials. The simulated guests cover macOS YAML and Linux TOML launches.
+For a simulated check, run `sh test/integration.sh --launch` from the v0.3.0 server checkout after the local suite. It exercises gRPC preview, launch, progress and exact-instance stop with temporary credentials. The simulated guests cover macOS YAML and Linux TOML launches.
 
 From the same checkout, run `sh test/cluster.sh yaml` and `sh test/cluster.sh toml` for a four-Mac simulation with PostgreSQL and the Desktop client code. These checks require the matching Desktop checkout alongside Server. They test placement and replay after restart without creating guests.
 

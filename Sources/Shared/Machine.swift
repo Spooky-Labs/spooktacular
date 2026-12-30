@@ -26,6 +26,58 @@ struct Account: Codable {
     var offlineKeys: Bool?
 }
 
+/// Only network intent crosses XPC. The daemon owns reservations and network handles.
+struct GuestNetwork: Codable, Equatable, Sendable {
+    enum Mode: String, Codable, Sendable, CaseIterable {
+        case shared, restricted, dual, hostOnly = "host-only", privateLAN = "private", none
+
+        var requiresLocalLibrary: Bool {
+            switch self {
+            case .dual, .privateLAN, .restricted: true
+            case .shared, .hostOnly, .none: false
+            }
+        }
+    }
+    let mode: Mode
+    var group: String?
+    var policy: NetworkPolicy?
+    var pooled: Bool?
+    var address: String?
+
+    var reservation: (prefix: String, last: Int)? {
+        guard let address, NetworkPolicy.address(address) != nil,
+              let dot = address.lastIndex(of: "."), let last = Int(address[address.index(after: dot)...]),
+              (10...254).contains(last) else { return nil }
+        return (String(address[..<dot]), last)
+    }
+
+    static func usableAdapter(_ address: String) -> Bool {
+        guard address.wholeMatch(of: #/([0-9a-f]{2}:){5}[0-9a-f]{2}/#) != nil,
+              let first = UInt8(address.prefix(2), radix: 16), first & 1 == 0 else { return false }
+        return address != "00:00:00:00:00:00" && address != "02:00:00:00:00:00"
+    }
+
+    func validate() throws {
+        guard (mode == .restricted) == (policy != nil) else {
+            throw Failure("Choose --network restricted with a --network-policy file.", code: 2)
+        }
+        try policy?.validate()
+        if address != nil && (reservation == nil || ![.shared, .restricted, .hostOnly].contains(mode)) {
+            throw Failure("Choose an IPv4 reservation ending in 10 through 254 for shared, restricted or host-only mode.", code: 2)
+        }
+        if pooled != nil && (pooled != true || mode != .privateLAN) {
+            throw Failure("Only managed private networks can reserve extra leases.")
+        }
+        if mode == .privateLAN {
+            guard let group, validIdentifier(group) else {
+                throw Failure("Private networking requires a valid --network-group name.", code: 2)
+            }
+        } else if group != nil {
+            throw Failure("Use --network-group only with private networking.", code: 2)
+        }
+    }
+}
+
 /// The saved identity, resource allocation, and boot settings of one VM.
 ///
 /// The daemon persists this value across launches. Read ``Status`` for the live state.
@@ -48,11 +100,35 @@ struct Machine: Codable {
     /// The virtual disk capacity in bytes, independent of host allocation.
     let disk: UInt64
     /// The virtual Ethernet address used for the DHCP reservation.
-    let mac: String
-    /// The first three octets of the reserved IPv4 /24.
-    let subnet: String
-    /// The guest address reserved by vmnet, ending in .10.
-    var ip: String { subnet + ".10" }
+    var mac: String
+    /// Only shared guests encode the legacy prefix. Older readers must reject other modes.
+    var subnet: String?
+    var network: GuestNetwork?
+    var hostOnlySubnet: String?
+    var groupAddress: Int?
+    struct ManagementNIC: Codable, Equatable, Sendable {
+        let prefix: String
+        let mac: String
+        var ip: String { prefix + ".10" }
+    }
+    var management: ManagementNIC?
+    var prefixes: [String] { [prefix, management?.prefix].compactMap { $0 } }
+    var mode: GuestNetwork.Mode { network?.mode ?? .shared }
+    var prefix: String? {
+        switch mode {
+        case .shared: subnet
+        case .dual, .restricted, .hostOnly, .privateLAN: hostOnlySubnet
+        case .none: nil
+        }
+    }
+    var ip: String? { prefix.map { "\($0).\(groupAddress ?? network?.reservation?.last ?? 10)" } }
+    var cidr: String? { prefix.map { $0 + ".0/24" } }
+    var addressLabel: String { ip ?? "—" }
+
+    func sameNetwork(as other: Machine) -> Bool {
+        network == other.network && subnet == other.subnet && hostOnlySubnet == other.hostOnlySubnet
+            && groupAddress == other.groupAddress && management == other.management
+    }
     /// Whether the next start must supply macOS account provisioning options.
     var firstBoot: Bool
     /// Optional setup choices saved at creation.
@@ -63,6 +139,8 @@ struct Machine: Codable {
     var template: String?
     /// Whether stopping the guest normally or explicitly powering it off removes its files.
     var ephemeral: Bool?
+    /// Single-use, host-local Virtualization state. Never copied into templates.
+    var savedState: UUID?
     /// The identity used to distinguish machines that reuse a name.
     var instanceID: UUID?
     /// Digest of the OCI manifest from which this disk lineage was cloned.
@@ -77,6 +155,8 @@ struct Status: Codable {
     let machine: Machine
     /// The daemon's lifecycle label, such as running, paused, or stopped.
     let state: String
+    /// Paused VMs retain their slot. Suspended VMs have released it.
+    var isActive: Bool { !["stopped", "suspended", "unavailable"].contains(state) }
     /// The most recent recorded runtime or cleanup error, when available.
     var lastError: String?
     /// The time the current boot completed on the host.
@@ -85,6 +165,9 @@ struct Status: Codable {
     var storageMount: String?
     /// Expected filesystem identifier of the dedicated volume.
     var storageUUID: String?
+    /// Network attachment lifecycle only. A guest service can still be unavailable.
+    var networkState: String?
+    var traffic: NetworkTraffic?
 }
 
 /// One file in a validated boot chain or an independent data disk.

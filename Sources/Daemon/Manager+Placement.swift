@@ -76,20 +76,25 @@ extension Manager {
 
     private func register(_ request: Request, entry: GuestStorage) throws -> Response {
         let record = entry.machine
+        guard !record.mode.requiresLocalLibrary else {
+            throw Failure("Dual, private and restricted networks require a local library VM.")
+        }
         let id = entry.macIdentifier
         try Hardware.checkResources(record.cpus, record.memory)
         let name = record.name
         let mount = entry.mount
         for other in records.values {
             guard other.instanceID != record.instanceID, other.mac.lowercased() != record.mac.lowercased(),
-                  other.subnet != record.subnet else { throw Failure("VM identity, MAC or subnet already registered.") }
+                  Set(record.prefixes).isDisjoint(with: other.prefixes) else { throw Failure("VM identity, MAC or subnet already registered.") }
             if let id, other.guest == .macos {
                 let otherID = try placements[other.name]?.macIdentifier ?? MachineFiles.platformID(other, at: folder(other.name))
                 guard id != otherID else { throw Failure("Virtual Mac identity already registered.") }
             }
         }
-        guard Network.validSubnet(record.subnet),
-              !(try routes()).contains(where: { $0.intersects(record.subnet) }) else { throw Failure("Invalid or conflicting subnet.") }
+        try Network.validate(record)
+        if let prefix = record.prefix, try routes().contains(where: { $0.intersects(prefix) }) {
+            throw Failure("Invalid or conflicting subnet.")
+        }
         if request.dryRun == true { return Response(message: "Would attach \(name).") }
         try persist(name, entry)
         remember(record)
@@ -110,6 +115,9 @@ extension Manager {
     /// Migrate an idle library VM while preserving the original for rollback.
     func move(_ request: Request, record: Machine) async throws -> Response {
         let name = record.name
+        guard !record.mode.requiresLocalLibrary else {
+            throw Failure("Dual, private and restricted networks require a local library VM.")
+        }
         guard placements[name] == nil, live[name] == nil, installing == nil, record.ephemeral != true else {
             throw Failure("Move requires a stopped persistent library VM and an idle installer.")
         }

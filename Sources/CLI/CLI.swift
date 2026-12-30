@@ -99,12 +99,26 @@ struct CLI {
             try startMachine(a.name, restart: true, force: a.force)
         case let a as Spook.Stop: try controlMachine(.stop, a.name, force: a.force, expected: a.ifInstance)
         case let a as Spook.Pause: try controlMachine(.pause, a.name)
+        case let a as Spook.Suspend: try controlMachine(a.discard ? .discardState : .suspend, a.name)
         case let a as Spook.Resume: try controlMachine(.resume, a.name)
         case let a as Spook.Rm: try controlMachine(.rm, a.name, force: a.yes, expected: a.ifInstance)
         case let a as Spook.Inspect: try json(inspect(a.name))
         case let a as Spook.Ip:
-            let ip = try inspect(a.name).machine.ip
+            let machine = try inspect(a.name).machine
+            guard let ip = machine.ip else {
+                throw Failure("\(machine.name) has no network adapter.", code: 3)
+            }
             if asJSON { try json(["ip": ip]) } else { output(ip) }
+        case let a as Spook.NetworkSet:
+            guard let mode = GuestNetwork.Mode(rawValue: a.network) else { throw Failure("Unknown network mode.", code: 2) }
+            let policy = try a.networkPolicy.map { try NetworkPolicy.load(URL(fileURLWithPath: $0)) }
+            let spec = GuestNetwork(mode: mode, group: a.networkGroup, policy: policy, address: a.networkAddress)
+            try spec.validate()
+            let machine = try inspect(a.name).machine
+            var request = Request(command: .networkSet, name: a.name, expectedInstance: machine.instanceID)
+            request.network = spec
+            let reply = try send(request)
+            if asJSON { try json(reply) } else { output(reply.message) }
         case is Spook.NetworkList: try listMachines(network: true, all: true)
         case let a as Spook.Ps:
             try checkInterval(a.interval)

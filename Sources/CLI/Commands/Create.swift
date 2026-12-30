@@ -19,6 +19,15 @@ extension CLI {
         }
         let user = o.user ?? defaults["user"]
         var request = Request(command: o.storage == nil ? .create : .createPlaced, name: name, guest: guest, user: user ?? "developer", storageMount: o.storage)
+        if o.networkAddress != nil || o.networkPolicy != nil || o.network != nil || o.networkGroup != nil {
+            guard let mode = GuestNetwork.Mode(rawValue: o.network ?? "shared") else {
+                throw Failure("Choose shared, restricted, dual, host-only, private, or none for --network.", code: 2)
+            }
+            let policy = try o.networkPolicy.map { try NetworkPolicy.load(URL(fileURLWithPath: $0)) }
+            let network = GuestNetwork(mode: mode, group: o.networkGroup, policy: policy, address: o.networkAddress)
+            try network.validate()
+            request.network = network
+        }
         if let mount = o.storage {
             try validateMountPath(mount)
             guard !o.ephemeral else { throw Failure("Dedicated VM storage requires a persistent guest.", code: 2) }

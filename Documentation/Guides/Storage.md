@@ -33,7 +33,7 @@ spook disk inspect test
 spook network list
 ```
 
-A clone gets a new machine identity, MAC address and subnet. For disposable jobs, add `--ephemeral` to `spook create test --from base`. Review [Stop and restart a guest safely](Lifecycle.md) before stopping one. A provisioned disk may already contain accounts, credentials, and SSH host keys. Use an unprovisioned template when different operators need separate identities. Removing the template later does not delete existing clones.
+A default shared clone gets a new machine identity, MAC address and subnet. See [guest networking](GuestAccess.md#choose-a-guest-network) for other modes. For disposable jobs, add `--ephemeral` to `spook create test --from base`. Review [Stop and restart a guest safely](Lifecycle.md) before stopping one. A provisioned disk may already contain accounts, credentials, and SSH host keys. Use an unprovisioned template when different operators need separate identities. Removing the template later does not delete existing clones.
 
 ![The stopped template branches into two separate disk stacks. Only each clone’s top overlay receives writes.](../Assets/layers.svg)
 
